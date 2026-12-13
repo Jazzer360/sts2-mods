@@ -18,6 +18,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - With Burning Sticks unused, the Ethereal copy Music Box or Juggling makes no longer leaves the end of your turn `?`: the copy is known to be the card it copies (an Attack, which Burning Sticks doesn't copy) as it exhausts.
 - The Waterfall Giant coming back about to blow gets its new max HP in the simulation, as in the game (its HP was set and its max left as it was).
 - Juggling's copies of a Hexed Attack, and Burning Sticks' copy of a Hexed Skill, are Ethereal only while Hex stays, as in the game: with Hex's caster killed before your turn ends, they stay in your hand in the prediction, where they exhausted (Feel No Pain's block, Dark Embrace's draw, Charon's Ashes' damage).
+- A card an auto-play can't play (Sloth or another limit refusing it, or no enemy left to aim at) goes into your discard pile in the prediction, as in the game: a later draw that shuffles your discard pile in counts it, and Regret counts one card fewer in your hand as your turn ends after Stampede picks a card it can't play. One that would exhaust instead shows `?`.
 - The settings menu's Ki Verse row says it plays your Wah and Cho cards twice, as v0.115.0 changed it, where it named Ki cards too (its tabs already followed the game).
 
 ### Spire QoL 2.2.1

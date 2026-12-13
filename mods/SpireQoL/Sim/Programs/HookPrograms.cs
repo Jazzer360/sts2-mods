@@ -1531,7 +1531,7 @@ public sealed record MadeMove(string Performer, IReadOnlyList<string> Intents)
     public bool Equals(MadeMove? other) =>
         other is not null && Performer == other.Performer && MustPerformOnce == other.MustPerformOnce && Intents.SequenceEqual(other.Intents);
 
-    public override int GetHashCode() => HashCode.Combine(Performer, MustPerformOnce, Intents.Count);
+    public override int GetHashCode() => HashCode.Combine<string, bool, int>(Performer, MustPerformOnce, Intents.Count);
 }
 
 /// <summary>

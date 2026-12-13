@@ -169,7 +169,10 @@ public class LookAtTopTests
         var branches = SimEngine.IntoDrawPile(state, Who.You, "Soot").ToList();
         Assert.Equal(2, branches.Count);
         Assert.Equal(1.0, branches.Sum(branch => branch.Weight), precision: 9);
-        Assert.Equal(0.2, Assert.Single(branches, branch => branch.You.Draw!.Top.Count == 3 && branch.You.Draw.Top[1] == soot).Weight, precision: 9);
+        var between = Assert.Single(branches, branch => branch.You.Draw!.Top.Count == 3 && branch.You.Draw.Top[1] == soot);
+        Assert.Equal(0.2, between.Weight, precision: 9);
+        // Beneath the held card, the Soot isn't held for the put-back: the held card is still the only one.
+        Assert.Equal(1, between.You.Draw!.MixedTop);
         Assert.Equal(0.8, Assert.Single(branches, branch => branch.You.Draw!.Rest.Any(group => group.Card == soot)).Weight, precision: 9);
     }
 }

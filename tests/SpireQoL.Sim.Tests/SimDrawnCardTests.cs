@@ -365,6 +365,64 @@ public class SimDrawnCardTests
         Assert.All(outcome.Branches, branch => Assert.Equal(44, branch.Enemies[0].Hp));
     }
 
+    /// <summary>
+    /// A Strike drawn past Sloth's limit (one card a turn: the card that drew it is the one): a listener's ShouldPlay says no, so CardCmd.AutoPlay sends it to
+    /// your discard pile unplayed (MoveToResultPileWithoutPlaying, decision #820). It has left your hand all the same, so as your turn ends Stampede has no
+    /// card to pick and Regret counts the hand without it: 2 (Regret and the other card), the card that drew it played, the Strike in and out.
+    /// </summary>
+    [Fact]
+    public void AStrikeHellraiserCantPlayIsntInYourHandForStampedeEither()
+    {
+        var state = Hellraised(Pile((HellStrike(targets: 1) with { Pickable = true }, 2)), hand: 3);
+        state.You.Powers = state.You.Powers.With(PowerId.Sloth, amount: 1);
+        state.You.Stampede = 1;
+        state.You.AutoHand = new();
+        state.You.TurnEndCards.Add(new TurnEndCard(CardId.Regret.Name, "Regret", Amount: 0));
+        state.You.Cards = state.You.Cards.With(CardId.Regret, amount: 1);
+        var outcome = SimEngine.Run(state, new SimPlay { Name = "Draw1", HandCard = 7, HandDelta = -1, Body = { new CardEventAction(CardEvent.Drawn, Count: 1) } });
+        Assert.All(outcome.Branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(outcome.Branches, branch => Assert.Equal(0, branch.AutoPlayed));
+        Assert.All(outcome.Branches, branch => Assert.Equal(50, branch.Enemies[0].Hp));
+        Assert.All(outcome.Branches, branch => Assert.Equal(50 - 10 - 2, branch.You.Hp)); // the enemy's 10, Regret's 2
+    }
+
+    /// <summary>
+    /// The Strike Sloth keeps from playing goes to your discard pile (CardCmd.AutoPlay's MoveToResultPileWithoutPlaying, decision #820): a second draw from
+    /// the draw pile it emptied shuffles it in and draws it again (refused again), two draws where the pile held one card.
+    /// </summary>
+    [Fact]
+    public void AStrikeHellraiserCantPlayIsInYourDiscardPileForTheNextDrawToShuffleIn()
+    {
+        var state = Hellraised(Pile((HellStrike(targets: 1), 1)), hand: 3);
+        state.You.Powers = state.You.Powers.With(PowerId.Sloth, amount: 1);
+        var played = ThePlay.Leaves(state, new SimPlay { Name = "Draw2", HandCard = 7, HandDelta = -1, Body = { new CardEventAction(CardEvent.Drawn, Count: 2) } });
+        var branch = Assert.Single(played);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(0, branch.AutoPlayed);
+        Assert.Equal(2, branch.You.Drawn);
+        Assert.Equal("strike", Assert.Single(branch.You.Draw!.Discard, group => group.Card.Key == "strike").Card.Key);
+        Assert.Equal(50, branch.Enemies[0].Hp);
+    }
+
+    /// <summary>
+    /// One that exhausts itself, or a replay's copy, goes to the exhaust pile or out of the fight unplayed (CardModel.MoveToResultPileWithoutPlaying), which
+    /// the simulation doesn't follow there: unknown, never into the discard pile (decision #820).
+    /// </summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void AStrikeHellraiserCantPlayThatWouldntGoToYourDiscardPileIsUnknown(bool exhausts, bool dupe)
+    {
+        var strike = HellStrike(targets: 1);
+        var play = strike.Auto!.Plays[0];
+        play.Card = play.Card! with { Card = play.Card.Card with { ExhaustsSelf = exhausts, Dupe = dupe } };
+        var state = Hellraised(Pile((strike, 1)), hand: 3);
+        state.You.Powers = state.You.Powers.With(PowerId.Sloth, amount: 1);
+        var branch = Assert.Single(ThePlay.Leaves(state, new SimPlay { Name = "Draw1", HandCard = 7, HandDelta = -1, Body = { new CardEventAction(CardEvent.Drawn, Count: 1) } }));
+        Assert.Equal(SimEngine.UnplayedElsewhere, branch.Unmodelled);
+        Assert.DoesNotContain(branch.You.Draw!.Discard, group => group.Card.Key == "strike");
+    }
+
     [Fact]
     public void ADrawInsideADrawThatActsOnItKeepsTheOuterOnesRecord()
     {

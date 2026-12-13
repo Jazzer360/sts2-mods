@@ -204,6 +204,74 @@ public class LeavingGuardScanTests
         Assert.Equal(new[] { "Caught:info" }, TryAssigned(CSharpSyntaxTree.ParseText(Source, path: "sample.cs").GetRoot()).Select(local => local.Key));
     }
 
+    /// <summary>
+    /// A collection's <c>Count</c> where its mutant fails outside itself (decision #821): mutation testing changes a <c>Count</c> to a <c>Sum</c> (its Linq
+    /// mutator), which never builds, wrapped as <c>(active ? list.Sum : list.Count)</c>. Most places the build fails at that wrap, the mutant's own, and only
+    /// it goes; but where the <c>Count</c> is a branch of a <c>?:</c> passed as an argument (<c>Insert(at &lt; 0 ? list.Count : at, ...)</c>: the argument
+    /// fails as a whole), or an argument of a <c>HashCode.Combine</c> whose type arguments are inferred (the call fails), Stryker traces the error to no mutant
+    /// and rolls back every mutant of the method. Set the value apart (<c>if (at &lt; 0) at = list.Count;</c>) or name the type arguments.
+    /// </summary>
+    [Fact]
+    public void NoCountInTheSimulatorFailsItsMutantOutsideItself()
+    {
+        var found = new List<string>();
+        foreach (var (path, lines) in MutatedFiles())
+        {
+            found.AddRange(CountsFailingOutside(CSharpSyntaxTree.ParseText(string.Join('\n', lines), path: path).GetRoot()).Select(count => $"{path}:{count.Line}: {count.Key}"));
+        }
+        Assert.True(found.Count == 0, $"Counts whose mutant fails outside itself ({found.Count}): mutation testing rolls back every mutant of their method as a build error "
+            + "(decision #821). Set the value apart before the call, or name the type arguments. " + string.Join("; ", found));
+    }
+
+    [Fact]
+    public void ACountWhoseMutantFailsOutsideItselfIsFound()
+    {
+        const string Source = """
+            class Sample
+            {
+                void Argument(List<int> list, int at) => list.Insert(at < 0 ? list.Count : at, 1);
+                void SetApart(List<int> list, int at) { if (at < 0) at = list.Count; list.Insert(at, 1); }
+                void Declared(List<int> list, int at) { var index = at < 0 ? list.Count : at; list.Insert(index, 1); }
+                void Summed(List<int> list, int at) => list.Insert(at < 0 ? list.Count + 1 : at, 1);
+                void Counted(List<int> list, int at) => list.Insert(at < 0 ? list.Count(item => item > 0) : at, 1);
+                int Inferred(List<int> list) => HashCode.Combine(list, list.Count);
+                int Named(List<int> list) => HashCode.Combine<List<int>, int>(list, list.Count);
+                int NoCount(List<int> list, int at) => HashCode.Combine(list, at);
+            }
+            """;
+        Assert.Equal(new[] { "Argument:list.Count", "Inferred:list.Count" },
+            CountsFailingOutside(CSharpSyntaxTree.ParseText(Source, path: "sample.cs").GetRoot()).Select(count => count.Key));
+    }
+
+    /// <summary>
+    /// Every <c>Count</c> property a file reads where its mutant's build error falls outside it: a branch of a <c>?:</c> that is itself an argument, or an
+    /// argument of a <c>HashCode.Combine</c> without type arguments. Keyed by the member and the expression, with its line.
+    /// </summary>
+    internal static IEnumerable<(string Key, int Line)> CountsFailingOutside(SyntaxNode root)
+    {
+        foreach (var count in root.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Where(access => access.Name.Identifier.Text == "Count"))
+        {
+            if (count.Parent is InvocationExpressionSyntax) continue;
+            var outside = Unparenthesized(count) switch
+            {
+                (ConditionalExpressionSyntax conditional, var branch) when conditional.Condition != branch => Unparenthesized(conditional).Parent is ArgumentSyntax,
+                (ArgumentSyntax argument, _) => argument.Parent?.Parent is InvocationExpressionSyntax
+                {
+                    Expression: MemberAccessExpressionSyntax { Name: IdentifierNameSyntax { Identifier.Text: "Combine" }, Expression: IdentifierNameSyntax { Identifier.Text: "HashCode" } },
+                },
+                _ => false,
+            };
+            if (outside) yield return ($"{MemberOf(count)}:{count}", count.GetLocation().GetLineSpan().StartLinePosition.Line + 1);
+        }
+    }
+
+    /// <summary>What holds an expression past its parentheses, and the outermost of them (the node that parent holds).</summary>
+    private static (SyntaxNode? Parent, SyntaxNode Held) Unparenthesized(SyntaxNode node)
+    {
+        while (node.Parent is ParenthesizedExpressionSyntax parenthesized) node = parenthesized;
+        return (node.Parent, node);
+    }
+
     /// <summary>Every local a file declares without a value and assigns inside a <c>try</c> after it: keyed by the member and the variable, with its line.</summary>
     internal static IEnumerable<(string Key, int Line)> TryAssigned(SyntaxNode root)
     {

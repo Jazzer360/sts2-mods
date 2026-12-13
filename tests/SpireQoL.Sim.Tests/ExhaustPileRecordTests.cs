@@ -227,4 +227,26 @@ public class ExhaustPileRecordTests
         var outcome = SimEngine.Run(state, eidolon);
         Assert.Equal(!alike, outcome.UnmodelledReasons.Any(reason => reason.Contains("in an order not held, differ", StringComparison.Ordinal)));
     }
+
+    /// <summary>
+    /// A card taken out of the list (SimExhaustList.Without: an auto-play of the pile's, a copy leaving it) from cards that went there together in an order not
+    /// held: the card after it is first of what's left of that group only where the one taken was its first; taken from the group's middle, the cards around
+    /// it are still in an order not held; a card that went there on its own after the group stays as it was.
+    /// </summary>
+    [Fact]
+    public void ACardTakenFromCardsInAnOrderNotHeldLeavesTheRestUnorderedButAtTheGroupsFirst()
+    {
+        var shiv = new SimDrawCard("shiv");
+        var strike = new SimDrawCard("strike");
+        var defend = new SimDrawCard("defend");
+        var list = new SimExhaustList(new[] { new SimExhaustedCard(shiv), new SimExhaustedCard(strike) { AfterUnordered = true }, new SimExhaustedCard(defend) { AfterUnordered = true } });
+        bool[] Unordered(SimExhaustList left) => left.Cards.Select(card => card.AfterUnordered).ToArray();
+        // The group's first taken: the Strike is first of the two left, the Defend still after it in an order not held.
+        Assert.Equal(new[] { false, true }, Unordered(list.Without(at: 0)));
+        // Its middle taken: the Defend is still in an order not held with the Shiv.
+        Assert.Equal(new[] { false, true }, Unordered(list.Without(at: 1)));
+        // A card that went there on its own after the group: taking the group's last card changes nothing about it.
+        var alone = list.With(new[] { list.Cards[0], list.Cards[1], new SimExhaustedCard(defend) });
+        Assert.Equal(new[] { false, false }, Unordered(alone.Without(at: 1)));
+    }
 }

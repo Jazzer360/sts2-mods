@@ -235,15 +235,14 @@ public static partial class SimEngine
             // A listener's ShouldPlay says no (Smoggy's Smog cards, decision #475): to the discard pile unplayed (CardCmd.AutoPlay).
             if (RefusesToPlay(branch, card.Plays))
             {
-                HandCopyAutoPlayed(simPlayer, card.Name);
-                simPlayer.HandCount = Math.Max(0, simPlayer.HandCount - 1);
+                LeavesHandUnplayed(branch, owner, card);
                 result.Add(branch);
                 continue;
             }
             if (yours) branch.AutoPlayed++;
             if (card.Plays.Count == 0)
             {
-                HandCopyAutoPlayed(simPlayer, card.Name);
+                HandCopyAutoPlayed(simPlayer, card.Name, landsAs: null);
                 branch.AutoPlaysUnknown = true;
                 branch.Unmodelled ??= $"{action.Key}: {card.Name} auto-played from your hand, a play that isn't simulated";
                 result.Add(branch);
@@ -256,8 +255,7 @@ public static partial class SimEngine
             if (plays.Count == 0)
             {
                 // No enemy to hit: it goes to the discard pile unplayed (CardCmd.AutoPlay).
-                HandCopyAutoPlayed(simPlayer, card.Name);
-                simPlayer.HandCount = Math.Max(0, simPlayer.HandCount - 1);
+                LeavesHandUnplayed(branch, owner, card);
                 result.Add(branch);
                 continue;
             }

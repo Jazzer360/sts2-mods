@@ -2497,6 +2497,19 @@ public static partial class SimEngine
         });
 
     /// <summary>
+    /// A card from its owner's hand that an auto-play doesn't play (a listener's ShouldPlay says no, no enemy to aim at): out of their hand into their discard
+    /// pile (decision #820: CardCmd.AutoPlay's MoveToResultPileWithoutPlaying) as its play's profile, before what counts the hand after (Regret as the turn
+    /// ends) or shuffles that pile in; a followed copy goes with it.
+    /// </summary>
+    internal static void LeavesHandUnplayed(SimState state, int player, SimHandCard card)
+    {
+        var simPlayer = state.MutablePlayer(player);
+        HandCopyAutoPlayed(simPlayer, card.Name, UnplayedProfile(card));
+        simPlayer.HandCount = Math.Max(0, simPlayer.HandCount - 1);
+        UnplayedIntoDiscardPile(state, player, UnplayedProfile(card), UnplayedCard(card));
+    }
+
+    /// <summary>
     /// One auto-play from a player's hand: a branch per card <paramref name="pick"/> allows, by its share (CombatCardSelection.NextItem: each equally
     /// likely; among rolled costs, each card's exact chance: decision #533), and per hittable target for a card aimed at one (SimPlay.TargetId). A card
     /// that changes the hand (it draws or makes cards) still plays; later auto-plays in that branch aren't predicted (CardResolved). One with no play
@@ -2541,6 +2554,7 @@ public static partial class SimEngine
             if (RefusesToPlay(branch, card.Plays))
             {
                 branch.MutablePlayer(player).AutoHand = branch.Player(player)!.AutoHand!.Where(handCard => handCard.Id != card.Id).ToList();
+                LeavesHandUnplayed(branch, player, card);
                 result.Add(branch);
                 continue;
             }
@@ -2560,7 +2574,9 @@ public static partial class SimEngine
                 : card.Plays.Where(play => branch.Enemy(play.TargetId) is { Alive: true, Hittable: true }).ToList();
             if (plays.Count == 0)
             {
-                result.Add(branch); // no target: it goes to the discard pile unplayed (CardCmd.AutoPlay)
+                // No target: it goes to the discard pile unplayed (CardCmd.AutoPlay).
+                LeavesHandUnplayed(branch, player, card);
+                result.Add(branch);
                 continue;
             }
             var targetWeight = branch.Weight / plays.Count;

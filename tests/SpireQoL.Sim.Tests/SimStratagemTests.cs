@@ -112,6 +112,22 @@ public class SimStratagemTests
     }
 
     [Fact]
+    public void APickOfTheKnownCardBeneathTheHeldOnesLeavesThemHeld()
+    {
+        // A plain card held for the put-back, a Burn known beneath it (the card a shuffle puts on top) and two plain cards in the rest, a pick of one:
+        // picking the Burn takes it from beneath the held card, which is still held (and still first); picking a plain card, a held one by its share
+        // (1 of 3) lowers the count, one from the rest leaves it.
+        var state = new SimState();
+        state.You.Draw = new SimDrawPile { Top = new() { Plain, Burn }, Rest = { new SimDrawGroup(Plain, 2) }, MixedTop = 1 };
+        var branches = SimEngine.PickFromDrawToHand(state, Who.You, count: 1).ToList();
+        var burnPicked = Assert.Single(branches, branch => branch.You.Draw!.Top.All(card => card.Key != "burn"));
+        Assert.Equal(1, burnPicked.You.Draw!.MixedTop);
+        Assert.Equal("plain", Assert.Single(burnPicked.You.Draw.Top).Key);
+        Assert.Contains(branches, branch => branch.You.Draw!.MixedTop == 0 && branch.You.Draw.Top.Count == 1);
+        Assert.Contains(branches, branch => branch.You.Draw!.MixedTop == 1 && branch.You.Draw.Top.Count == 2);
+    }
+
+    [Fact]
     public void APileOfFewerCardsGivesEveryOne()
     {
         // Stratagem 3 with two cards shuffled in: both, no pick to make; the draw then finds none.

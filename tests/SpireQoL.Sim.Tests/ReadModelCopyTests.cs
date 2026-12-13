@@ -58,6 +58,25 @@ public class ReadModelCopyTests
     }
 
     [Fact]
+    public void AStrangleKeptAsOneThenAppliedAgainKeepsItsAmountAsItsFirstCopy()
+    {
+        // The power's entry alone (4, yours), then an application lands: the entry is the total (4 + 3), so the copy before it is the total less what
+        // just landed (4), listed as copy 1 beside the new one. Your teammate's 3 starts a copy of their own; your 2 stacks onto yours (6).
+        var strangle = Assert.IsType<ReadModel>(SimModels.Get(PowerId.Strangle.Name));
+        var state = Board();
+        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Strangle, amount: 4, data: DataCreature.Of(Who.You));
+        Assert.True(SimEngine.ApplyPower(state, Who.Teammate(0), 0, PowerId.Strangle, amount: 3, debuff: true));
+        Assert.Equal(new[] { 1, 2 }, strangle.CopiesOrOne(state, 0));
+        Assert.Equal(40 - 4, Play(strangle, state.Clone(), 0, Played(Who.You)).Enemies[0].Hp);
+        Assert.Equal(40 - 3, Play(strangle, state.Clone(), 0, Played(Who.Teammate(0))).Enemies[0].Hp);
+        var yoursAgain = Board();
+        yoursAgain.Enemies[0].Powers = yoursAgain.Enemies[0].Powers.With(PowerId.Strangle, amount: 4, data: DataCreature.Of(Who.You));
+        Assert.True(SimEngine.ApplyPower(yoursAgain, Who.You, 0, PowerId.Strangle, amount: 2, debuff: true));
+        Assert.Equal(new[] { 1 }, strangle.CopiesOrOne(yoursAgain, 0));
+        Assert.Equal(40 - 6, Play(strangle, yoursAgain, 0, Played(Who.You)).Enemies[0].Hp);
+    }
+
+    [Fact]
     public void EachKnockdownMultipliesOnItsOwnAndSparesItsApplier()
     {
         // KnockdownPower is Instanced: each copy multiplies powered attacks on its owner by its own amount, except its own applier's.

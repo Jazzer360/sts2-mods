@@ -104,6 +104,8 @@ public class AutoPlayUnfollowedTests
         Assert.Null(branch.Unmodelled);
         Assert.Equal(50, branch.Enemy(id: 1)!.Hp);
         Assert.Equal(5 - 1 - 1, branch.You.HandCount); // the card played, and the Strike gone to the discard pile
+        // Both in your discard pile (decision #820), the Strike as a card of unknown kind there: its play carries no profile.
+        Assert.Equal(2, branch.You.Draw!.DiscardCount);
     }
 
     [Fact]

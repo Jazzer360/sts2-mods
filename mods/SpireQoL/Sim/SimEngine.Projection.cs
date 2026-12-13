@@ -898,7 +898,8 @@ public static partial class SimEngine
     private static void AddInIdOrder(SimState state, SimEnemy enemy)
     {
         var at = state.Enemies.FindIndex(other => other.Id > enemy.Id);
-        state.Enemies.Insert(at < 0 ? state.Enemies.Count : at, enemy);
+        if (at < 0) at = state.Enemies.Count;
+        state.Enemies.Insert(at, enemy);
         ListenerStamps.Changed();
     }
 

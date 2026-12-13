@@ -357,8 +357,10 @@ public static partial class SimEngine
         if (simPlayer.AutoHand != null) simPlayer.AutoHand = simPlayer.AutoHand.Where(handCard => handCard.Id != id).ToList();
         if (plays.Count == 0 || refused)
         {
-            // No enemy to hit: it goes to the discard pile unplayed (CardCmd.AutoPlay).
+            // No enemy to hit, or refused: out of your hand into the discard pile unplayed, as the card drawn (CardCmd.AutoPlay's MoveToResultPileWithoutPlaying).
             simPlayer.HandCount--;
+            PileCopyUnplayed(state, player, card);
+            UnplayedIntoDiscardPile(state, player, card, ownPlays[0].Card?.Card);
             return new[] { state };
         }
         // Held to the game's auto-plays (decision #738): the card it played next, at the enemy it aimed it at.
@@ -1011,6 +1013,38 @@ public static partial class SimEngine
         }
         return result;
     }
+
+    /// <summary>
+    /// A card from its owner's hand that an auto-play doesn't play (a listener's ShouldPlay says no, no enemy to aim at) goes to their discard pile (decision
+    /// #820: CardCmd.AutoPlay's MoveToResultPileWithoutPlaying, CardPileCmd.Add to the discard pile), as <paramref name="card"/>: a card drawn as its profile, a
+    /// hand card as its play's (SimPlay.PileProfile), one not read as a card of unknown kind there. A teammate's piles followed by count gain one there.
+    /// One that exhausts itself, or a replay's copy, goes to the exhaust pile or out of the fight instead (MoveToResultPileWithoutPlaying): not followed,
+    /// unknown.
+    /// </summary>
+    internal static void UnplayedIntoDiscardPile(SimState state, int player, SimDrawCard? card, SimCard? played)
+    {
+        if (played is { ExhaustsSelf: true } or { Dupe: true })
+        {
+            state.Unmodelled ??= UnplayedElsewhere;
+            return;
+        }
+        if (!DrawsFromPile(state, player))
+        {
+            IntoCountedDiscardPile(state, player, count: 1); // a teammate's piles by count (decision #730)
+            return;
+        }
+        Discarded(state, player, card ?? new SimDrawCard(UnreadUnplayed) { Unread = UnreadUnplayed });
+    }
+
+    private const string UnreadUnplayed = "a card of your hand an auto-play didn't play went to your discard pile, and what it is there isn't read";
+
+    internal const string UnplayedElsewhere = "a card an auto-play didn't play, which goes to the exhaust pile or out of the fight unplayed";
+
+    /// <summary>The card a hand card plays as (its first play's), for what its result pile is: null where no play is built.</summary>
+    internal static SimCard? UnplayedCard(SimHandCard card) => card.Plays.Count > 0 ? card.Plays[0].Card?.Card : null;
+
+    /// <summary>The profile a hand card auto-played but not played lands in its owner's discard pile as: its plays' (SimPlay.PileProfile); null where not read.</summary>
+    internal static SimDrawCard? UnplayedProfile(SimHandCard card) => card.Plays.Count > 0 ? card.Plays[0].PileProfile : null;
 
     /// <summary>A card into its owner's discard pile; nothing for an owner whose piles aren't followed by card (decision #553: a teammate's Howl from Beyond).</summary>
     private static void Discarded(SimState state, int player, SimDrawCard card)

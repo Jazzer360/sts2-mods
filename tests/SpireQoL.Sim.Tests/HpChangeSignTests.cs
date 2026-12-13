@@ -58,6 +58,21 @@ public class HpChangeSignTests
     }
 
     [Fact]
+    public void AnExecuteIsToldAsTheWholeHpItTakes()
+    {
+        // Judgement's CreatureCmd.SetCurrentHp(target, 0): the change told is 0 less its HP, -20 here (100 - 20 Strength), before its death; above the
+        // threshold nothing is set and nothing told. A bystander keeps the fight going: with the last enemy dead, the fight is ending and the listener's PowerCmd.Apply does nothing.
+        static SimState Run(int hp) => Assert.Single(ScriptBuilder.After(ScriptBuilder.WithBystander(Fight(new SimEnemy { Id = 0, Name = "Executed0", Hp = hp, MaxHp = 70 })),
+            ScriptBuilder.Play(ScriptBuilder.Card("Judgement", SimCardType.Skill), target: 0, plays: 1, new ExecuteAction(Threshold: 30))));
+        var executed = Run(hp: 20);
+        Assert.False(executed.Enemy(id: 0)!.Alive);
+        Assert.Equal(80, executed.You.Powers[PowerId.Strength]);
+        var spared = Run(hp: 40);
+        Assert.True(spared.Enemy(id: 0)!.Alive);
+        Assert.False(spared.You.Powers.Has(PowerId.Strength));
+    }
+
+    [Fact]
     public void AMovesHpSetIsToldOnlyItsRise()
     {
         static SimState Run(int from, int hp) => Assert.Single(SimEngine.Run(Fight(new SimEnemy

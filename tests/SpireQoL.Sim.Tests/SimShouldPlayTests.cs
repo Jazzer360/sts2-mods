@@ -67,6 +67,38 @@ public class SimShouldPlayTests
         Assert.Equal(5, BlockAfter(WithSloth(amount: 3, played: 1), Cascade()));
     }
 
+    /// <summary>
+    /// Stampede's pick as your turn ends (StampedePower.AfterAutoPostPlayPhaseEntered, before BeforeSideTurnEnd) refused by Sloth past its limit: CardCmd.AutoPlay
+    /// sends the Strike to your discard pile unplayed (MoveToResultPileWithoutPlaying, decision #820), out of your hand before Regret counts it (BeforeSideTurnEnd):
+    /// Regret deals 1 (itself), not 2. Played (under the limit), the Strike leaves the same way and hits.
+    /// </summary>
+    [Fact]
+    public void AStampedePickSlothRefusesLeavesYourHandBeforeRegretCountsIt()
+    {
+        foreach (var refused in new[] { true, false })
+        {
+            var state = WithSloth(amount: 1, played: refused ? 1 : 0);
+            state.You.Draw = new SimDrawPile();
+            state.You.HandCount = 2;
+            state.You.Stampede = 1;
+            var strike = new SimPlay
+            {
+                Name = "StrikeIronclad", IsAttack = true, AutoPlay = true, HandCard = 5, HandDelta = -1, TargetId = 1,
+                PileProfile = new SimDrawCard("strike") { Type = SimCardType.Attack },
+                Card = new SimCardPlay(new SimCard("StrikeIronclad", SimCardType.Attack) { HandId = 5 }, Who.You, 1, PlayIndex: 0, PlayCount: 1, AutoPlay: true),
+                Body = { new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 0m, SimProps.Move) { BaseOn = new Dictionary<int, decimal> { [1] = 6 }, Fixed = true }) },
+            };
+            state.You.AutoHand = new() { new SimHandCard { Id = 5, Name = "StrikeIronclad", IsAttack = true, Plays = { strike } } };
+            state.You.TurnEndCards.Add(new TurnEndCard(CardId.Regret.Name, "Regret", Amount: 0));
+            state.You.Cards = state.You.Cards.With(CardId.Regret, amount: 1);
+            var branch = Assert.Single(SimEngine.Run(state).Branches);
+            Assert.Null(branch.Unmodelled);
+            Assert.Equal(refused ? 0 : 1, branch.AutoPlayed);
+            Assert.Equal(refused ? 50 : 44, branch.Enemy(id: 1)!.Hp);
+            Assert.Equal(50 - 1, branch.You.Hp);
+        }
+    }
+
     [Fact]
     public void HowlFromBeyondPlaysInTheOutcomesItsListenerLetsItAndNotTheOthers()
     {

@@ -124,6 +124,20 @@ internal static class ReadModelsFile
         new[] { new HookProgram(HookName.AfterAutoPostPlayPhaseEntered, new HookStep[] { new RepeatStep(new HookFactValue(HookFact.Amount),
             new HookStep[] { new ApplyPowerStep("GrowsWhileLoopingForTestsPower", HookTarget.Owner, new HookConstant(1m)) }) { BoundEachRound = true } }) });
 
+    /// <summary>
+    /// A relic that adds a trigger to its owner's front orb's passive (Gold-Plated Cables' ModifyOrbPassiveTriggerCounts) and gives its owner 3 block when told
+    /// it changed the count (AfterModifyingOrbPassiveTriggerCount, where Gold-Plated Cables only flashes), so the telling shows (OrbTriggerCountTests). No game
+    /// class has its name.
+    /// </summary>
+    public static readonly ModelSpec BlocksForFrontOrb = new("BlocksForFrontOrbForTestsRelic", ModelKind.Relic, new[]
+    {
+        new HookProgram(HookName.AfterModifyingOrbPassiveTriggerCount, new HookStep[] { new GainBlockStep(new HookConstant(3m), new HookConstant(0m)) }),
+        new HookProgram(HookName.ModifyOrbPassiveTriggerCounts, Array.Empty<HookStep>()) { Returns = new HookWays(new[] {
+            new HookWay(new HookMath(HookOperation.And, new HookFactValue(HookFact.OrbIsOwners), new HookFactValue(HookFact.OrbIsFront)),
+                new HookMath(HookOperation.Add, new HookFactValue(HookFact.TriggerCountSoFar), new HookConstant(1m))),
+            new HookWay(new HookConstant(1m), new HookFactValue(HookFact.TriggerCountSoFar)) }) },
+    });
+
     /// <summary>A card class whose hooks a game update made unreadable (decision #500): a simulation with it in a player's piles is unknown. No game class has its name.</summary>
     public static readonly ModelSpec UnreadableCard = new("UnreadableForTestsCard", ModelKind.Card, Array.Empty<HookProgram>())
     {
@@ -161,7 +175,8 @@ internal static class ReadModelsFile
     internal static void Use()
     {
         SimModels.Read = () => Specs().Append(Unreadable).Append(Uncompilable).Append(StopsBurns).Append(PaysForAHand).Append(ExtraTurnUntilAPlay).Append(DrawsAsTheTurnEnds).Append(XFloor)
-            .Append(LosesOnDraw).Append(UnreadableCard).Append(HearsPowerChanges).Append(HearsHpChanges).Append(SpendsWhileLooping).Append(SpendsAsKept).Append(GrowsWhileLooping);
+            .Append(LosesOnDraw).Append(UnreadableCard).Append(HearsPowerChanges).Append(HearsHpChanges).Append(SpendsWhileLooping).Append(SpendsAsKept).Append(GrowsWhileLooping)
+            .Append(BlocksForFrontOrb);
         SimModels.ReadRules = Rules;
         SimModels.ReadTurnEndGaps = TurnEndGaps;
         SimModels.ReadTurnStartGaps = TurnStartGaps;

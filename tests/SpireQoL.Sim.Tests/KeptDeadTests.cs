@@ -121,6 +121,38 @@ public class KeptDeadTests
     }
 
     /// <summary>
+    /// Hook.ShouldPowerBeRemovedOnDeath asks every listener the fight holds (CombatState.IterateHookListeners), a dead enemy kept there among them: a dead
+    /// Illusion lying in the fight (a Parafright waiting to revive) answers for any creature that dies (IllusionPower.ShouldPowerBeRemovedOnDeath doesn't
+    /// test whose power it is): a buff stays, a debuff that isn't temporary comes off. So a Test Subject killed beside it, kept in the fight by its
+    /// Adaptable, keeps its Strength and loses its Weak; with no Illusion in the fight, both come off.
+    /// </summary>
+    [Fact]
+    public void ADeadIllusionInTheFightKeepsTheBuffsOfAnotherKeptDead()
+    {
+        foreach (var illusion in new[] { true, false })
+        {
+            var state = Fight();
+            var subject = new SimEnemy { Id = 0, Name = "Test Subject", Monster = "TestSubject", Hp = 5, MaxHp = 100, NextMoveId = "BITE_MOVE" };
+            subject.Powers = subject.Powers.With(PowerId.Adaptable, amount: 1).With(PowerId.Strength, amount: 3).With(PowerId.Weak, amount: 2);
+            subject.SetMoves = new Dictionary<string, SimMove?> { ["DeadState"] = new SimMove(Array.Empty<int>(), Actions: null) { Id = "RESPAWN_MOVE" } };
+            state.Enemies.Add(subject);
+            if (illusion)
+                state.Enemies.Add(new SimEnemy
+                {
+                    Id = 1, Name = "Parafright", Monster = "Parafright", Hp = 0, MaxHp = 40, StartedAlive = false, KeptDead = true, NextMoveId = "REVIVE_MOVE",
+                    Powers = PowerSet.Empty.With(PowerId.Illusion, amount: 1),
+                });
+            var branch = Assert.Single(SimEngine.Run(state, Strike(target: 0)).Branches);
+            Assert.Null(branch.Unmodelled);
+            var killed = branch.Enemy(0)!;
+            Assert.True(killed.KeptDead);
+            Assert.True(killed.Powers.Has(PowerId.Adaptable));
+            Assert.Equal(illusion ? 3 : 0, killed.Powers[PowerId.Strength]);
+            Assert.False(killed.Powers.Has(PowerId.Weak));
+        }
+    }
+
+    /// <summary>
     /// 2.0.1's issues #584 and #585 (Thrumming Hatchet's 16 killing a Test Subject at 16 HP, Afterimage 1 on you): the fight held open by its Adaptable
     /// goes on, so the play's AfterCardPlayed runs and Afterimage gives its 1 block; 2.0.1 predicted none (the fight ended at the kill: fixed by decision
     /// #563 in 2.1.0). With nothing holding the fight open, no hook after the play runs.

@@ -6,7 +6,8 @@ namespace SpireQoL.Sim.Tests;
 /// <summary>
 /// The followed copies' moves (decisions #549, #553: SimEngine.Copies) that the other copy tests don't run: a copy your whole hand's discard takes is in your
 /// discard pile as its profile, so its own hook finds it there, as is one a pick discards, and one a pick puts on your draw pile is there; one Feral sends
-/// back to your hand is in your hand; a copy an auto-play from your hand sends to the discard pile unplayed is in no pile followed;
+/// back to your hand is in your hand; a copy an auto-play from your hand sends to the discard pile unplayed is in it as its profile (decision #820), or in no
+/// pile followed where its profile there isn't read;
 /// and where a card class's own hook would move or play a copy from somewhere the engine doesn't follow it (no card does today: Make It So's test of its pile
 /// leaves out your hand, Howl from Beyond's asks for your exhaust pile), the branch is unknown with why (decision #92), never a guess.
 /// </summary>
@@ -66,18 +67,22 @@ public class FollowedCopyMovesTests
         Assert.Contains(after.You.Draw!.Discard, group => group.Card == Plain);
     }
 
-    [Fact]
-    public void AMakeItSoAnAutoPlaySendsToYourDiscardPileUnplayedIsInNoPileFollowed()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AMakeItSoAnAutoPlaySendsToYourDiscardPileUnplayedIsThereAsItsProfile(bool profileRead)
     {
-        // An auto-play of a random card of your hand (The Fool's) picks the Make It So there, but no enemy can be hit: CardCmd.AutoPlay moves it to the discard pile without playing it, a move the
-        // copies don't follow, so it's held in no pile followed (a Skill's pass of Make It So's hook then can't tell where it is: unknown, never a guess).
+        // An auto-play of a random card of your hand (The Fool's) picks the Make It So there, but no enemy can be hit: CardCmd.AutoPlay moves it to the
+        // discard pile without playing it (MoveToResultPileWithoutPlaying, decision #820). Its play's profile read, it's there as that profile, as a played
+        // one is (a Skill's pass of Make It So's hook finds it there); not read, it's held in no pile followed (that pass then can't tell where it is:
+        // unknown, never a guess).
         const string key = "Card#0";
         var board = Board(hand: 5, skills: 0, new SimFollowedCopy(Copy(CardId.MakeItSo), SimCopyPile.Hand));
         board.Enemies[0].Hittable = false;
         board.You.PileAutoPlays = new SimPileAutoPlays(new[] { key }) { FromHand = true };
         var strike = new SimPlay
         {
-            Name = CardId.MakeItSo.Name, IsAttack = true, AutoPlay = true, HandDelta = -1, HandCard = 5, TargetId = 0,
+            Name = CardId.MakeItSo.Name, IsAttack = true, AutoPlay = true, HandDelta = -1, HandCard = 5, TargetId = 0, PileProfile = profileRead ? Copy(CardId.MakeItSo) : null,
             Card = new SimCardPlay(new SimCard(CardId.MakeItSo.Name, SimCardType.Attack) { HandId = 5 }, Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: true),
             Body = { new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 0m, SimProps.Move) { BaseOn = new Dictionary<int, decimal> { [0] = 6 }, Fixed = true }) },
         };
@@ -90,7 +95,18 @@ public class FollowedCopyMovesTests
         var after = Assert.Single(Played(board, autoPlay));
         Assert.Null(after.Unmodelled);
         Assert.Equal(50, after.Enemies[0].Hp);
-        Assert.Equal(SimCopyPile.Unknown, Assert.Single(after.You.Copies!).Pile);
+        Assert.Equal(5 - 2, after.You.HandCount); // the Skill played, and the Make It So unplayed
+        Assert.Equal(2, after.You.Draw!.DiscardCount); // both
+        if (profileRead)
+        {
+            Assert.Empty(after.You.Copies ?? Array.Empty<SimFollowedCopy>());
+            Assert.Contains(after.You.Draw.Discard, group => group.Card.Listens == CardId.MakeItSo.Name);
+        }
+        else
+        {
+            Assert.Equal(SimCopyPile.Unknown, Assert.Single(after.You.Copies!).Pile);
+            Assert.DoesNotContain(after.You.Draw.Discard, group => group.Card.Listens == CardId.MakeItSo.Name);
+        }
     }
 
     [Fact]

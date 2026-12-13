@@ -457,15 +457,17 @@ public static partial class SimEngine
 
     /// <summary>
     /// A card of a followed class in its owner's hand auto-played from there that goes to the discard pile unplayed (AutoPlays' PlayFromHand: a ShouldPlay
-    /// saying no, no enemy to aim at) or whose play isn't built: where it goes after isn't followed. One that plays is followed as a hand card's play.
+    /// saying no, no enemy to aim at) or whose play isn't built. One unplayed goes to the discard pile as <paramref name="landsAs"/> (decision #820:
+    /// UnplayedIntoDiscardPile), held there where that's its profile and the pile is followed by card, as a played one is (CopyPlayed); anywhere else, and
+    /// for a play not built (<paramref name="landsAs"/> null), where it goes after isn't followed. One that plays is followed as a hand card's play.
     /// </summary>
-    private static void HandCopyAutoPlayed(SimPlayer player, string card)
+    private static void HandCopyAutoPlayed(SimPlayer player, string card, SimDrawCard? landsAs)
     {
         if (!FollowsCopies(card)) return;
         var held = player.Copies?.FirstOrDefault(copy => copy.Pile == SimCopyPile.Hand && copy.Card.Listens == card);
         if (held == null) return;
         CopyLeaves(player, held);
-        CopyGoes(player, held with { Pile = SimCopyPile.Unknown });
+        if (landsAs?.Listens != card || player.Draw == null) CopyGoes(player, held with { Pile = SimCopyPile.Unknown });
     }
 
     /// <summary>

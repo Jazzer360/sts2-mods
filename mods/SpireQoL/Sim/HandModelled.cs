@@ -130,8 +130,9 @@ public static class HandModelled
                 "Hook.AfterCardGeneratedForCombat", "PlayerCmd.GainEnergy", "Hook.AfterEnergySpent", "PlayerCmd.GainStars", "Hook.AfterStarsGained", "Hook.AfterStarsSpent" }),
         new("Auto-plays: from the top of the draw pile, from the hand at the turn's end, the cards that play themselves, a card's auto-play of cards in your piles (decision #360)",
             new[] { "SimEngine.AutoPlayFromDraw", "SimEngine.AutoPlayTop", "SimEngine.UnbuiltFromPile", "SimEngine.PlayFromPile", "SimEngine.AutoPlayDrawn", "SimEngine.InvincibleFromPile", "SimEngine.AutoPlayFromHand", "SimEngine.Picked", "SimEngine.AutoPostPlay", "SimEngine.AutoPostPlayOf",
-                "SimEngine.RunAutoPlayCards", "SimEngine.AutoPlayRandom", "SimEngine.AutoPlayListed", "SimEngine.ListCards", "SimEngine.PlayFromHand", "SimEngine.PlayFromExhaust" },
-            new[] { "CardPileCmd.AutoPlayFromDrawPile", "CardCmd.AutoPlay", "Hook.BeforeCardAutoPlayed", "Hook.AfterAutoPostPlayPhaseEntered", "IAmInvincible.AfterAutoPostPlayPhaseEntered" }),
+                "SimEngine.RunAutoPlayCards", "SimEngine.AutoPlayRandom", "SimEngine.AutoPlayListed", "SimEngine.ListCards", "SimEngine.PlayFromHand", "SimEngine.PlayFromExhaust",
+                "SimEngine.LeavesHandUnplayed", "SimEngine.UnplayedIntoDiscardPile", "SimEngine.UnplayedCard", "SimEngine.UnplayedProfile" },
+            new[] { "CardPileCmd.AutoPlayFromDrawPile", "CardCmd.AutoPlay", "CardModel.MoveToResultPileWithoutPlaying", "Hook.BeforeCardAutoPlayed", "Hook.AfterAutoPostPlayPhaseEntered", "IAmInvincible.AfterAutoPostPlayPhaseEntered" }),
         new("Orbs: the slots, a channel into them (the front one evoked when they're full), an evoke out of them, the passives' order at the turn's end, " +
             "TriggerPassive's count and its loop, a random orb, and the orb hooks' pipelines; an orb's damage and block as its code's commands run them " +
             "(each orb's own Passive, Evoke and values are read from its code, and Focus, Infused Core, Thunder and Gold-Plated Cables from theirs: decision #214)",
