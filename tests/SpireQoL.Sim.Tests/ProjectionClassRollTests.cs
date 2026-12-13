@@ -174,4 +174,54 @@ public class ProjectionClassRollTests
         Assert.Equal((2, 1), (bot.Powers[PowerId.Strength], bot.Fields["charge"]));
         Assert.Equal((true, "ZAP", stunnedMove), (bot.Stunned, bot.NextAfterStun, bot.StunnedMove));
     }
+
+    /// <summary>A way a bot differs from another beyond its powers and fields.</summary>
+    public enum Difference { Dead, InSlot, NotHittable, Escaped, KeptDead, AddedByAnother, DeathSetsOffNoFatal, Spawns, MoveRules, SetMoves }
+
+    [Theory]
+    [InlineData(Difference.Dead)]
+    [InlineData(Difference.InSlot)]
+    [InlineData(Difference.NotHittable)]
+    [InlineData(Difference.Escaped)]
+    [InlineData(Difference.KeptDead)]
+    [InlineData(Difference.AddedByAnother)]
+    [InlineData(Difference.DeathSetsOffNoFatal)]
+    [InlineData(Difference.Spawns)]
+    [InlineData(Difference.MoveRules)]
+    [InlineData(Difference.SetMoves)]
+    public void MonstersThatDifferInMoreThanWhatsSharedArentOneCreature(Difference difference)
+    {
+        // Decision #598: one creature whose class is a roll keeps what's shared of the branches' creatures (powers, fields, stun, next move, HP); one that
+        // stands, lives, is reached, was added or dies otherwise in each, or whose own spawns, move rules or set moves go with its monster, can't be: the
+        // phase is unknown, with why, never one creature that's half of each.
+        var stabbot = Bot("Stabbot");
+        switch (difference)
+        {
+            case Difference.Dead: stabbot.Hp = 0; break;
+            case Difference.InSlot: stabbot.InSlot = true; break;
+            case Difference.NotHittable: stabbot.Hittable = false; break;
+            case Difference.Escaped: stabbot.Escaped = true; break;
+            case Difference.KeptDead: stabbot.KeptDead = true; break;
+            case Difference.AddedByAnother: stabbot.AddedBy = 2; break;
+            case Difference.DeathSetsOffNoFatal: stabbot.DeathSetsOffFatal = false; break;
+            case Difference.Spawns: stabbot.Spawns = new List<SimSpawn>(); break;
+            case Difference.MoveRules: stabbot.Rules = new SimMoveRules(new MoveGraph(new Dictionary<string, MoveNode>(), InitialId: "STAB"), "STAB", Array.Empty<string>(), new HashSet<string>()); break;
+            case Difference.SetMoves: stabbot.SetMoves = new Dictionary<string, SimMove?>(); break;
+        }
+        Shared(out var shared, (0.5, Bot("Zapbot")), (0.5, stabbot));
+        Assert.Equal("a roll decides which monster joined (Zapbot or Stabbot), and they differ in more than their powers", shared.Unmodelled);
+        // Each of these on the first branch's creature alike.
+        Shared(out shared, (0.5, stabbot), (0.5, Bot("Zapbot")));
+        Assert.Equal("a roll decides which monster joined (Stabbot or Zapbot), and they differ in more than their powers", shared.Unmodelled);
+    }
+
+    [Fact]
+    public void AMonsterWhoseOwnCodeActsIsntOneCreatureWithAnother()
+    {
+        // The Queen's hooks are read from its code (decision #427): what it does in the fight is its own, so it can't be one creature with a Zapbot.
+        Shared(out var shared, (0.5, Bot("Zapbot")), (0.5, Bot("Queen")));
+        Assert.Equal("a roll decides which monster joined (Zapbot or Queen), and its own code acts in the fight", shared.Unmodelled);
+        Shared(out shared, (0.5, Bot("Zapbot")), (0.5, Bot("Stabbot")));
+        Assert.Null(shared.Unmodelled);
+    }
 }

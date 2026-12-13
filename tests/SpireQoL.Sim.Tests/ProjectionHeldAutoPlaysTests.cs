@@ -172,4 +172,18 @@ public class ProjectionHeldAutoPlaysTests
         Assert.False(held.Holds(Branch(played: 1, unknown: true, weakens)));
         Assert.False(held.Holds(Branch(played: 2, unknown: true, plain, weakens, plain)));
     }
+
+    [Fact]
+    public void AnAutoPlayAfterABranchLostTrackOfYourHandLeavesItUnknownWhereItMadeNoPickOfItsOwn()
+    {
+        // Stampede 1 picks the card that makes one, and the game logged a second auto-play (a source the branch didn't pick for): the branch made the
+        // plays as far as it followed them, then lost track of your hand, so what came after is unknown, with why, though its own run went on known.
+        var start = MakesACard(stampede: 1);
+        var branch = PickedTheMakerFirst(start);
+        Assert.Null(branch.Unmodelled);
+        var held = new AutoPlaysHeld(Played: 2, [..branch.AutoPicks, new SimPick(start.You.AutoHand![1].Key, Target: 0)]);
+        Assert.True(held.LostTrack(branch));
+        var hits = SimEngine.Project(MakesACard(stampede: 1), Turns, held: held).Of(turn: 0, enemyId: 0, move: "JAB")!;
+        Assert.Equal("an auto-play as your turn ended that changed your hand", hits.Unknown);
+    }
 }

@@ -189,4 +189,68 @@ public class ProjectedWeightTests
         var projection = Project(Fight(caller, Rat(id: 1)), new() { [0] = Rules(OnceItCalled), [1] = Rules(OnceItCalled) });
         Assert.Contains(0, projection.UnknownRolls);
     }
+
+    /// <summary>BIG while another creature on its side is to make B next (SimCounted.SideNextMove, asked by a branch of its rules, not a weight), else SMALL.</summary>
+    private static ProjectedRules WatchingForB()
+    {
+        var onB = new CountCondition(SimCounted.SideNextMove, SimCompare.Greater, Than: 0) { Move = "B", ExcludingItself = true };
+        var graph = new MoveGraph(new Dictionary<string, MoveNode>
+        {
+            ["CHECK"] = new MoveNodeConditional("CHECK", new[] { ("BIG", (bool?)null), ("SMALL", (bool?)null) }) { Conditions = new SimCondition?[] { onB, new NotCondition(onB) } },
+            ["BIG"] = new MoveNodeMove("BIG", FollowUp: "CHECK"),
+            ["SMALL"] = new MoveNodeMove("SMALL", FollowUp: "CHECK"),
+        }, InitialId: "CHECK");
+        var moves = new[] { "BIG", "SMALL" }.ToDictionary(move => move, move => new ProjectedMove(move) { Actions = Array.Empty<SimAction>() });
+        return new ProjectedRules(graph, "SMALL", "CHECK", new[] { "SMALL" }, moves);
+    }
+
+    [Fact]
+    public void ARandomRollsNextMoveStaysUnknownAfterALaterEnemyAsksEachOfItsOutcomes()
+    {
+        // The first rat rolls B or C; the second asks each outcome of it (its B weighs nothing either way: C, certain). The first's next move is still
+        // one of two after that, so the third, asking whether a teammate is to make B, can't say: its forecast ends before it.
+        var never = new (SimCondition, double)[]
+        {
+            (new CountCondition(SimCounted.SideNextMove, SimCompare.Greater, Than: 0) { Move = "B", ExcludingItself = true }, 0),
+            (new NotCondition(new CountCondition(SimCounted.SideNextMove, SimCompare.Greater, Than: 0) { Move = "B", ExcludingItself = true }), 0),
+        };
+        var projection = Project(Fight(Rat(id: 0), Rat(id: 1), Rat(id: 2)), new() { [0] = Rules(Either), [1] = Rules(never), [2] = WatchingForB() });
+        Assert.Equal(new[] { ("C", 1.0) }, projection.ForecastOf(enemyId: 1)![0].Moves.Select(option => (option.Move, option.Chance)));
+        Assert.Empty(projection.ForecastOf(enemyId: 2)!);
+    }
+
+    private static readonly IReadOnlyList<(SimCondition When, double Weight)> NoTeammateOnB = new (SimCondition, double)[]
+    {
+        (new CountCondition(SimCounted.SideNextMove, SimCompare.Greater, Than: 0) { Move = "B", ExcludingItself = true }, 0),
+        (new NotCondition(new CountCondition(SimCounted.SideNextMove, SimCompare.Greater, Than: 0) { Move = "B", ExcludingItself = true }), 1),
+    };
+
+    /// <summary>B or C, half each, asking nothing.</summary>
+    private static readonly IReadOnlyList<(SimCondition When, double Weight)> Either = new (SimCondition, double)[] { (new AllCondition(Array.Empty<SimCondition>()), 1) };
+
+    [Fact]
+    public void EachLaterEnemyAsksTheOutcomesOfEveryRollBeforeIt()
+    {
+        // Three rats, B only while no teammate's next move is B. The first: B or C. The second: C where the first took B, else B or C (a quarter B). The
+        // third asks each outcome of both, each with its chance: B only where neither took it (C then C: a quarter), half of that.
+        var projection = Project(Fight(Rat(id: 0), Rat(id: 1), Rat(id: 2)), new() { [0] = Rules(NoTeammateOnB), [1] = Rules(NoTeammateOnB), [2] = Rules(NoTeammateOnB) });
+        Assert.Equal(0.25, Chance(projection, enemyId: 1, "B"), precision: 6);
+        Assert.Equal(0.125, Chance(projection, enemyId: 2, "B"), precision: 6);
+        Assert.Equal(0.875, Chance(projection, enemyId: 2, "C"), precision: 6);
+    }
+
+    [Theory]
+    [InlineData(6, true)]
+    [InlineData(7, false)]
+    public void AnEnemyAsksAtMost64OutcomesOfTheRollsBeforeIt(int before, bool known)
+    {
+        // Each rat before the last rolls B or C, asking nothing: 2 to the power of their number outcomes. The last asks its teammates' next moves in each:
+        // 64 are asked; past them its roll isn't known (decision #411).
+        var rats = Enumerable.Range(0, before + 1).Select(ratId => Rat(ratId)).ToArray();
+        var rules = Enumerable.Range(0, before).ToDictionary(ratId => ratId, ratId => Rules(Either));
+        rules[before] = Rules(NoTeammateOnB);
+        var projection = Project(Fight(rats), rules);
+        Assert.Equal(known, !projection.UnknownRolls.Contains(before));
+        if (known) Assert.Equal(1.0 / (1 << (before + 1)), Chance(projection, enemyId: before, "B"), precision: 9);
+    }
 }

@@ -154,4 +154,34 @@ public class ProjectedStunTests
         var later = Project(Board(hp: 88, poison: 12)); // 76 after this tick, 65 after the next (not followed): no stun
         Assert.Equal(new[] { "THRASH_MOVE", "CRASH_MOVE" }, Moves(later).Take(2));
     }
+
+    private const string OffBalance = "Monster.Slammer.IsOffBalance";
+
+    [Fact]
+    public void AStunnedMoveOfItsOwnRolledIsMadeWithItsCode()
+    {
+        // Bowlbug Rock's way (decisions #586, #647): Slam stuns itself while it's off balance, into its own Dizzy, whose code puts it back on balance. The
+        // Dizzy rolled in the stun's place is made as that move, its stun spent with it, so its code runs: on balance, the Slams after it don't stun it
+        // (Dizzy, Slam, Slam). Were the stun left on it, its Dizzy turn would make the stun's own code (nothing), still off balance: Dizzy again.
+        var offBalance = new CountCondition(SimCounted.MonsterState, SimCompare.Greater, Than: 0) { Field = OffBalance };
+        var slam = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 1), new WhenAction(offBalance, new SimAction[] { new MoveStunAction("DIZZY_MOVE") }) };
+        var dizzy = new SimAction[] { new MoveStoreAction(OffBalance, Amount: 0) };
+        var bug = new SimEnemy
+        {
+            Id = Bug, Name = "Slammer", Monster = "Slammer", Hp = 40, MaxHp = 40, Hits = { 6 }, Intent = new List<IntentHit> { new(Base: 6) }, IntendsToAttack = true, Move = slam,
+            Fields = NamedCounts.Empty.With(OffBalance, 1),
+            Rules = new SimMoveRules(SlamGraph, "SLAM_MOVE", new[] { "SLAM_MOVE" }, new HashSet<string> { "SLAM_MOVE" }),
+        };
+        var state = new SimState { TurnNumber = 1, RoundNumber = 1, Enemies = { bug } };
+        state.You.Hp = 50;
+        state.You.MaxHp = 50;
+        var rules = new ProjectedRules(SlamGraph, "SLAM_MOVE", "SLAM_MOVE", new[] { "SLAM_MOVE" }, new Dictionary<string, ProjectedMove>
+        {
+            ["SLAM_MOVE"] = new("SLAM_MOVE") { Intent = new List<IntentHit> { new(Base: 6) }, Actions = slam },
+            ["DIZZY_MOVE"] = new("DIZZY_MOVE") { Actions = dizzy },
+        });
+        var projection = SimEngine.Project(state, Array.Empty<IReadOnlyList<ProjectedChoice>>(), new Dictionary<int, ProjectedRules> { [Bug] = rules });
+        Assert.Equal(new[] { "DIZZY_MOVE", "SLAM_MOVE", "SLAM_MOVE" }, projection.ForecastOf(Bug)!.Select(turn => string.Join(" or ", turn.Moves.Select(option => option.Move))));
+        Assert.Equal(new[] { 6 }, projection.Of(turn: 1, Bug, move: "SLAM_MOVE")!.Lands);
+    }
 }
