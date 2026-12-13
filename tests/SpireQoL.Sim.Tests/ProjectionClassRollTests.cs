@@ -224,4 +224,16 @@ public class ProjectionClassRollTests
         Shared(out shared, (0.5, Bot("Zapbot")), (0.5, Bot("Stabbot")));
         Assert.Null(shared.Unmodelled);
     }
+
+    [Fact]
+    public void AMonsterWhoseHooksArentReadIsntOneCreatureWithAnother()
+    {
+        // A monster whose own hooks a game update left unread (SimModels.MonsterUnreadReason) may act in the fight in a way that isn't simulated, so it
+        // can't be one creature with a Zapbot either, in either branch order.
+        var unread = ReadModelsFile.UnreadableMonster.Name;
+        Shared(out var shared, (0.5, Bot("Zapbot")), (0.5, Bot(unread)));
+        Assert.Equal($"a roll decides which monster joined (Zapbot or {unread}), and its own code acts in the fight", shared.Unmodelled);
+        Shared(out shared, (0.5, Bot(unread)), (0.5, Bot("Zapbot")));
+        Assert.Equal($"a roll decides which monster joined ({unread} or Zapbot), and its own code acts in the fight", shared.Unmodelled);
+    }
 }

@@ -668,6 +668,48 @@ public class ProjectionTests
     }
 
     [Fact]
+    public void AProjectionStoppedAtItsCapKeepsWhatLandedAndNamesItTheRest()
+    {
+        // The work cap stops the search part-way through the second forecast turn (the first cap that leaves that turn's row read): the first turn's
+        // hits had landed, so they stay; the second's hadn't, so they're unknown, with why, and the projection says which cap it was.
+        var turns = Turns(new[] { Certain(enemyId: 0, Attack("CLAW", damage: 6)) }, new[] { Certain(enemyId: 0, Attack("CLAW", damage: 6)) });
+        var whole = SimEngine.Project(Fight(Attacker(id: 0, hp: 40, hit: 6)), turns);
+        Assert.Null(whole.CapHit);
+        Projection? capped = null;
+        for (var cap = 0; cap <= whole.Steps && capped == null; cap++)
+        {
+            var projection = SimEngine.Project(Fight(Attacker(id: 0, hp: 40, hit: 6)), turns, rules: null, new SimWork { StepCap = cap });
+            if (projection.CapHit != null && projection.Turns.Count == 2) capped = projection;
+        }
+        Assert.NotNull(capped);
+        Assert.Equal("the work cap", capped!.CapHit);
+        var landed = capped.Of(turn: 0, enemyId: 0, move: "CLAW")!;
+        Assert.Equal(new[] { 6 }, landed.Lands);
+        Assert.Null(landed.Unknown);
+        var stopped = capped.Of(turn: 1, enemyId: 0, move: "CLAW")!;
+        Assert.Null(stopped.Lands);
+        Assert.Equal("the projection stopped at its cap", stopped.Unknown);
+    }
+
+    [Fact]
+    public void MoreCreaturesThereByAChanceThanItFollowsKeepAnEarlierReason()
+    {
+        // Four creatures there by a chance are more than a projection follows (decision #601): the state is unknown, with why, unless it already was,
+        // whose reason it keeps (the first thing it couldn't follow).
+        SimState Board()
+        {
+            var state = Fight(Attacker(id: 0, hp: 40, hit: 6));
+            for (var id = 1; id <= 4; id++) state.Enemies.Add(new SimEnemy { Id = id, Name = $"Bot{id}", Hp = 10, PresentChance = 0.5 });
+            return state;
+        }
+        var turns = Turns(new[] { Certain(enemyId: 0, Attack("CLAW", damage: 6)) });
+        Assert.Equal("a roll decides whether 4 creatures are in the fight", SimEngine.Project(Board(), turns).Of(turn: 0, enemyId: 0, move: "CLAW")!.Unknown);
+        var unknownBefore = Board();
+        unknownBefore.Unmodelled = "what your turn's end does isn't followed";
+        Assert.Equal("what your turn's end does isn't followed", SimEngine.Project(unknownBefore, turns).Of(turn: 0, enemyId: 0, move: "CLAW")!.Unknown);
+    }
+
+    [Fact]
     public void AFirstRollTheProjectionCantMakeShowsNoTurn()
     {
         // Where the projection rolled none of an enemy's turns, its forecast ends before the first (decision #645): the Intent Forecast fell back to the

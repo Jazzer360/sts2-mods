@@ -174,6 +174,24 @@ public class ProjectionHeldAutoPlaysTests
     }
 
     [Fact]
+    public void ABranchHoldsATeammatesPicksInTheirOrderOrAsFarAsItFollowedThem()
+    {
+        // A teammate's two auto-plays happened (decision #748): a branch followed to the end holds them only with the same picks in the same order; one
+        // whose picks went unknown part-way, only with its picks of theirs a start of them (all of them included).
+        var first = new SimTeammatePick(Player: 2, new SimPick(new HandCardKey("Attack21", Digest: 21), Target: 0));
+        var second = new SimTeammatePick(Player: 2, new SimPick(new HandCardKey("Attack22", Digest: 22), Target: 0));
+        var held = new AutoPlaysHeld(Played: 0, Array.Empty<SimPick>(), TeammatePicks: new[] { first, second });
+        SimState Branch(bool unknown, params SimTeammatePick[] picks) => new() { AutoPlaysUnknown = unknown, TeammateAutoPicks = picks.ToList() };
+        Assert.True(held.TeammatesHold(Branch(unknown: false, first, second)));
+        Assert.False(held.TeammatesHold(Branch(unknown: false, first)));
+        Assert.False(held.TeammatesHold(Branch(unknown: false, second, first)));
+        Assert.True(held.TeammatesHold(Branch(unknown: true, first)));
+        Assert.True(held.TeammatesHold(Branch(unknown: true, first, second)));
+        Assert.False(held.TeammatesHold(Branch(unknown: true, second)));
+        Assert.False(held.TeammatesHold(Branch(unknown: true, first, second, first)));
+    }
+
+    [Fact]
     public void AnAutoPlayAfterABranchLostTrackOfYourHandLeavesItUnknownWhereItMadeNoPickOfItsOwn()
     {
         // Stampede 1 picks the card that makes one, and the game logged a second auto-play (a source the branch didn't pick for): the branch made the

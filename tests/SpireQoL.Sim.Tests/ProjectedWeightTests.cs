@@ -229,6 +229,20 @@ public class ProjectedWeightTests
     private static readonly IReadOnlyList<(SimCondition When, double Weight)> Either = new (SimCondition, double)[] { (new AllCondition(Array.Empty<SimCondition>()), 1) };
 
     [Fact]
+    public void ARandomRollsNextMoveIsUnknownToAnEnemyBeforeItTheTurnAfter()
+    {
+        // The watcher rolls first each turn, asking whether a teammate is to make B: the rat's move on screen is B (so BIG), its next A, certain (so
+        // SMALL), then B or C. The turn after that the watcher asks the rat's next move before the rat rolls again: one of two, never the A it was, so
+        // its roll can't be told and its forecast ends there.
+        var rat = Rules(Either) with { Current = "B", CurrentFollowUp = "A", Log = new[] { "B" } };
+        var onScreen = Rat(id: 1);
+        onScreen.NextMoveId = "B";
+        var projection = Project(Fight(Rat(id: 0), onScreen), new() { [0] = WatchingForB(), [1] = rat });
+        Assert.Equal(new[] { "A", "B or C" }, projection.ForecastOf(enemyId: 1)!.Select(turn => string.Join(" or ", turn.Moves.Select(option => option.Move).Order())));
+        Assert.Equal(new[] { "BIG", "SMALL" }, projection.ForecastOf(enemyId: 0)!.Select(turn => Assert.Single(turn.Moves).Move));
+    }
+
+    [Fact]
     public void EachLaterEnemyAsksTheOutcomesOfEveryRollBeforeIt()
     {
         // Three rats, B only while no teammate's next move is B. The first: B or C. The second: C where the first took B, else B or C (a quarter B). The

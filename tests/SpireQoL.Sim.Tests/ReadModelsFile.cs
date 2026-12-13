@@ -144,6 +144,12 @@ internal static class ReadModelsFile
         Unread = "UnreadableForTestsCard's hooks couldn't be read from the game's code (a game update?): what it does isn't simulated",
     };
 
+    /// <summary>A monster whose own hooks a game update left unread (SimModels.MonsterUnreadReason): what it does in the fight isn't simulated.</summary>
+    public static readonly ModelSpec UnreadableMonster = new("UnreadableForTestsMonster", ModelKind.Monster, Array.Empty<HookProgram>())
+    {
+        Unread = "UnreadableForTestsMonster's hooks couldn't be read from the game's code (a game update?): what it does isn't simulated",
+    };
+
     /// <summary>Every power class's PowerCmd rules (decision #234), from ReadModels/power-rules.json, which the catalog tests write from the installed game.</summary>
     public static List<PowerRule> Rules()
     {
@@ -176,7 +182,7 @@ internal static class ReadModelsFile
     {
         SimModels.Read = () => Specs().Append(Unreadable).Append(Uncompilable).Append(StopsBurns).Append(PaysForAHand).Append(ExtraTurnUntilAPlay).Append(DrawsAsTheTurnEnds).Append(XFloor)
             .Append(LosesOnDraw).Append(UnreadableCard).Append(HearsPowerChanges).Append(HearsHpChanges).Append(SpendsWhileLooping).Append(SpendsAsKept).Append(GrowsWhileLooping)
-            .Append(BlocksForFrontOrb);
+            .Append(BlocksForFrontOrb).Append(UnreadableMonster);
         SimModels.ReadRules = Rules;
         SimModels.ReadTurnEndGaps = TurnEndGaps;
         SimModels.ReadTurnStartGaps = TurnStartGaps;

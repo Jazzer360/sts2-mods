@@ -103,7 +103,7 @@ public class ProjectedStunTests
         Assert.Equal(new[] { "THRASH_MOVE", "CRASH_MOVE", "THRASH_MOVE" }, Moves(Project(state)).Take(3));
     }
 
-    private const int Bug = 2;
+    private const int Bug = 2, Jabber = 6;
 
     /// <summary>
     /// A monster whose Slam stuns itself (CreatureCmd.Stun(base.Creature, DizzyMove), as Bowlbug Rock's Headbutt does when off balance), Slam
@@ -115,7 +115,8 @@ public class ProjectedStunTests
         ["DIZZY_MOVE"] = new MoveNodeMove("DIZZY_MOVE", FollowUp: "SLAM_MOVE"),
     }, InitialId: "SLAM_MOVE");
 
-    private static Projection SlamProjection(string? stunnedAs)
+    /// <summary>The Slammer's projection; <paramref name="withAJabber"/>: a Jabber after it, whose Jab follows itself, so the projection goes on past a turn the Slammer has no roll for.</summary>
+    private static Projection SlamProjection(string? stunnedAs, bool withAJabber = false)
     {
         var slam = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 1), new MoveStunAction(stunnedAs) };
         var bug = new SimEnemy
@@ -126,12 +127,27 @@ public class ProjectedStunTests
         var state = new SimState { TurnNumber = 1, RoundNumber = 1, Enemies = { bug } };
         state.You.Hp = 50;
         state.You.MaxHp = 50;
-        var rules = new ProjectedRules(SlamGraph, "SLAM_MOVE", "SLAM_MOVE", new[] { "SLAM_MOVE" }, new Dictionary<string, ProjectedMove>
+        var rolling = new Dictionary<int, ProjectedRules>();
+        if (withAJabber)
+        {
+            var jabGraph = new MoveGraph(new Dictionary<string, MoveNode> { ["JAB_MOVE"] = new MoveNodeMove("JAB_MOVE", FollowUp: "JAB_MOVE") }, InitialId: "JAB_MOVE");
+            var jab = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 1) };
+            state.Enemies.Add(new SimEnemy
+            {
+                Id = Jabber, Name = "Jabber", Monster = "Jabber", Hp = 30, MaxHp = 30, Hits = { 4 }, Intent = new List<IntentHit> { new(Base: 4) }, IntendsToAttack = true, Move = jab,
+                Rules = new SimMoveRules(jabGraph, "JAB_MOVE", new[] { "JAB_MOVE" }, new HashSet<string> { "JAB_MOVE" }),
+            });
+            rolling[Jabber] = new ProjectedRules(jabGraph, "JAB_MOVE", "JAB_MOVE", new[] { "JAB_MOVE" }, new Dictionary<string, ProjectedMove>
+            {
+                ["JAB_MOVE"] = new("JAB_MOVE") { Intent = new List<IntentHit> { new(Base: 4) }, Actions = jab },
+            });
+        }
+        rolling[Bug] = new ProjectedRules(SlamGraph, "SLAM_MOVE", "SLAM_MOVE", new[] { "SLAM_MOVE" }, new Dictionary<string, ProjectedMove>
         {
             ["SLAM_MOVE"] = new("SLAM_MOVE") { Intent = new List<IntentHit> { new(Base: 6) }, Actions = slam },
             ["DIZZY_MOVE"] = new("DIZZY_MOVE") { Actions = Array.Empty<SimAction>() },
         });
-        return SimEngine.Project(state, Array.Empty<IReadOnlyList<ProjectedChoice>>(), new Dictionary<int, ProjectedRules> { [Bug] = rules });
+        return SimEngine.Project(state, Array.Empty<IReadOnlyList<ProjectedChoice>>(), rolling);
     }
 
     [Fact]
@@ -143,6 +159,10 @@ public class ProjectedStunTests
         Assert.Equal(new[] { "DIZZY_MOVE", "SLAM_MOVE", "DIZZY_MOVE" }, moves);
         // A stun none of its own moves is: the forecast ends before the stunned turn.
         Assert.Empty(SlamProjection(stunnedAs: null).ForecastOf(Bug)!);
+        // It stays over when another enemy's turns go on: the roll after the stunned turn isn't made from where the forecast stopped.
+        var withAJabber = SlamProjection(stunnedAs: null, withAJabber: true);
+        Assert.Equal(3, withAJabber.ForecastOf(Jabber)!.Count);
+        Assert.Empty(withAJabber.ForecastOf(Bug)!);
     }
 
     [Fact]
