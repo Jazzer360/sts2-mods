@@ -135,6 +135,131 @@ public class MoveAddsTests
         Assert.Equal(new[] { 4 }, projection.Of(turn: 2, enemyId: 1, move: "BITE")!.AtYourTurnStart);
     }
 
+    /// <summary>
+    /// A fight whose Fogmog's death has queued its Eye with Teeth (Infested's add, waiting for the hit to be over: PendingSpawn), so the Eye joins in the
+    /// projection's first step on your side of the turn. No state the game gives the projection holds one (it follows no deaths, and no game code adds a
+    /// creature on the players' side but a death), so this start is how its roll as it joins is reached.
+    /// </summary>
+    private static SimState EyeJoiningOnYourSide(string? boardNextMove = null)
+    {
+        var eye = Eye(6) with { Source = PowerId.Infested, NextMoveId = boardNextMove };
+        var fogmog = new SimEnemy { Id = 0, Name = "Fogmog", Monster = "Fogmog", Hp = 70, Spawns = new List<SimSpawn> { eye } };
+        var state = Fight(fogmog);
+        state.PendingSpawns = state.PendingSpawns.Add(new PendingSpawn(Dead: 0, PowerId.Infested, Ordinal: 0));
+        return state;
+    }
+
+    [Fact]
+    public void ACreatureJoiningOnYourSideRollsItsFirstMoveAsItJoins()
+    {
+        // CombatManager.AfterCreatureAdded rolls a creature added on the players' side as it joins: its first move (BITE) is the one it makes in the enemy
+        // turn that follows (not counted), so your next turn's is its second (REST). Unreachable from the game today (see EyeJoiningOnYourSide): the
+        // projection keeps following the game's code for a players'-side add should one come.
+        var projection = SimEngine.Project(EyeJoiningOnYourSide(), Array.Empty<IReadOnlyList<ProjectedChoice>>(), rules: null, joining: BiteThenRest());
+        Assert.Equal("REST | BITE | REST", Moves(projection, enemyId: 1));
+    }
+
+    [Fact]
+    public void ACreatureJoiningOnYourSideCountsItsFirstMoveAmongItsMovesSoFar()
+    {
+        // BITE as it joins, then a pick of BITE (which can't repeat) or REST: its moves so far hold BITE, so the pick can only be REST, certain.
+        var graph = new MoveGraph(new Dictionary<string, MoveNode>
+        {
+            ["BITE"] = new MoveNodeMove("BITE", FollowUp: "PICK"),
+            ["PICK"] = new MoveNodeRandom("PICK", new[] { new RandomBranch("BITE", MoveRepeat.CannotRepeat, MaxTimes: 0, Cooldown: 0, Weight: 1), new RandomBranch("REST", MoveRepeat.CanRepeatForever, MaxTimes: 0, Cooldown: 0, Weight: 1) }),
+            ["REST"] = new MoveNodeMove("REST", FollowUp: "PICK"),
+        }, InitialId: "BITE");
+        var joining = new Dictionary<string, ProjectedRules>(StringComparer.Ordinal) { ["EyeWithTeeth"] = ProjectedRules.Joining(graph, BiteThenRest()["EyeWithTeeth"].Moves) };
+        var projection = SimEngine.Project(EyeJoiningOnYourSide(), Array.Empty<IReadOnlyList<ProjectedChoice>>(), rules: null, joining);
+        // Then after REST, the pick is open again.
+        Assert.Equal("REST | BITE 0.5, REST 0.5", Moves(projection, enemyId: 1));
+    }
+
+    [Fact]
+    public void ACreatureJoiningOnYourSideWithARandomFirstMoveHasNoForecast()
+    {
+        // Its first move a random pick, rolled as it joins: what it makes isn't known, so nothing after it is either. Its next move is none (not one
+        // the board's copy named).
+        var graph = new MoveGraph(new Dictionary<string, MoveNode>
+        {
+            ["PICK"] = new MoveNodeRandom("PICK", new[] { new RandomBranch("BITE", MoveRepeat.CanRepeatForever, MaxTimes: 0, Cooldown: 0, Weight: 1), new RandomBranch("REST", MoveRepeat.CanRepeatForever, MaxTimes: 0, Cooldown: 0, Weight: 3) }),
+            ["BITE"] = new MoveNodeMove("BITE", FollowUp: "PICK"),
+            ["REST"] = new MoveNodeMove("REST", FollowUp: "PICK"),
+        }, InitialId: "PICK");
+        var joining = new Dictionary<string, ProjectedRules>(StringComparer.Ordinal) { ["EyeWithTeeth"] = ProjectedRules.Joining(graph, BiteThenRest()["EyeWithTeeth"].Moves) };
+        var projection = SimEngine.Project(EyeJoiningOnYourSide(), Array.Empty<IReadOnlyList<ProjectedChoice>>(), rules: null, joining);
+        Assert.Equal("", Moves(projection, enemyId: 1));
+    }
+
+    /// <summary>The Fogmog's rules: WAIT, then BIG while another creature on its side is to make BITE next (SimCounted.SideNextMove), else SMALL.</summary>
+    private static Dictionary<int, ProjectedRules> WatchingForBites()
+    {
+        var biting = new CountCondition(SimCounted.SideNextMove, SimCompare.Greater, Than: 0) { Move = "BITE", ExcludingItself = true };
+        var graph = new MoveGraph(new Dictionary<string, MoveNode>
+        {
+            ["WAIT"] = new MoveNodeMove("WAIT", FollowUp: "CHECK"),
+            ["CHECK"] = new MoveNodeConditional("CHECK", new[] { ("BIG", (bool?)null), ("SMALL", (bool?)null) }) { Conditions = new SimCondition?[] { biting, new NotCondition(biting) } },
+            ["BIG"] = new MoveNodeMove("BIG", FollowUp: "CHECK"),
+            ["SMALL"] = new MoveNodeMove("SMALL", FollowUp: "CHECK"),
+        }, InitialId: "WAIT");
+        var moves = new Dictionary<string, ProjectedMove>
+        {
+            ["WAIT"] = new("WAIT") { Actions = Array.Empty<SimAction>() },
+            ["BIG"] = new("BIG") { Actions = Array.Empty<SimAction>() },
+            ["SMALL"] = new("SMALL") { Actions = Array.Empty<SimAction>() },
+        };
+        return new Dictionary<int, ProjectedRules> { [0] = new ProjectedRules(graph, Current: "WAIT", CurrentFollowUp: null, Log: new[] { "WAIT" }, moves) };
+    }
+
+    [Fact]
+    public void ACreatureJoiningOnYourSideHasTheMoveItRolledAsItJoinsAsItsNextMove()
+    {
+        // As your next turn starts the Fogmog rolls before the Eye (a smaller id): what it reads of the Eye's next move is the BITE it rolled as it joined.
+        var projection = SimEngine.Project(EyeJoiningOnYourSide(), Array.Empty<IReadOnlyList<ProjectedChoice>>(), WatchingForBites(), BiteThenRest());
+        Assert.StartsWith("BIG", Moves(projection, enemyId: 0));
+    }
+
+    [Fact]
+    public void ACreatureJoiningOnYourSideWithARandomFirstMoveHasNoNextMoveKnown()
+    {
+        // Its first move a random pick as it joins: its next move is none known, not the one read with the creature its death adds (BITE), so what the
+        // Fogmog reads of it isn't known and its forecast ends.
+        var graph = new MoveGraph(new Dictionary<string, MoveNode>
+        {
+            ["PICK"] = new MoveNodeRandom("PICK", new[] { new RandomBranch("BITE", MoveRepeat.CanRepeatForever, MaxTimes: 0, Cooldown: 0, Weight: 1), new RandomBranch("REST", MoveRepeat.CanRepeatForever, MaxTimes: 0, Cooldown: 0, Weight: 3) }),
+            ["BITE"] = new MoveNodeMove("BITE", FollowUp: "PICK"),
+            ["REST"] = new MoveNodeMove("REST", FollowUp: "PICK"),
+        }, InitialId: "PICK");
+        var joining = new Dictionary<string, ProjectedRules>(StringComparer.Ordinal) { ["EyeWithTeeth"] = ProjectedRules.Joining(graph, BiteThenRest()["EyeWithTeeth"].Moves) };
+        var projection = SimEngine.Project(EyeJoiningOnYourSide(boardNextMove: "BITE"), Array.Empty<IReadOnlyList<ProjectedChoice>>(), WatchingForBites(), joining);
+        Assert.DoesNotContain("BIG", Moves(projection, enemyId: 0));
+    }
+
+    [Fact]
+    public void ACreatureJoiningOnYourSideWhereWhatCameBeforeIsntFollowedRollsNoMoveThatAsksTheBoard()
+    {
+        // Its first move a check of its side (fewer than five living: BITE, else REST), then REST for good. Followed: BITE as it joins, REST after. On a
+        // branch past what the simulator follows the check isn't known (decision #644), so its forecast ends there, though every move after it is REST.
+        var fewer = new CountCondition(SimCounted.MonsterSideAlive, SimCompare.Less, Than: 5);
+        var graph = new MoveGraph(new Dictionary<string, MoveNode>
+        {
+            ["CHECK"] = new MoveNodeConditional("CHECK", new[] { ("BITE", (bool?)null), ("REST", (bool?)null) }) { Conditions = new SimCondition?[] { fewer, new NotCondition(fewer) } },
+            ["BITE"] = new MoveNodeMove("BITE", FollowUp: "REST"),
+            ["REST"] = new MoveNodeMove("REST", FollowUp: "REST"),
+        }, InitialId: "CHECK");
+        var joining = new Dictionary<string, ProjectedRules>(StringComparer.Ordinal) { ["EyeWithTeeth"] = ProjectedRules.Joining(graph, BiteThenRest()["EyeWithTeeth"].Moves) };
+        var followed = SimEngine.Project(EyeJoiningOnYourSide(), Array.Empty<IReadOnlyList<ProjectedChoice>>(), rules: null, joining);
+        Assert.StartsWith("REST", Moves(followed, enemyId: 1));
+        var start = EyeJoiningOnYourSide();
+        start.Unmodelled = "what came before isn't followed";
+        var notFollowed = SimEngine.Project(start, Array.Empty<IReadOnlyList<ProjectedChoice>>(), rules: null, joining);
+        Assert.Equal("", Moves(notFollowed, enemyId: 1));
+        // Or past what's followed at their turn's end.
+        start = EyeJoiningOnYourSide();
+        start.UnmodelledAtTheirTurnEnd = "what their turn's end does isn't followed";
+        Assert.Equal("", Moves(SimEngine.Project(start, Array.Empty<IReadOnlyList<ProjectedChoice>>(), rules: null, joining), enemyId: 1));
+    }
+
     [Fact]
     public void ACreatureWhoseRulesArentReadMakesNoMoveCounted()
     {

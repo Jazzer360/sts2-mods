@@ -297,6 +297,8 @@ public static partial class SimEngine
     /// (a death's spawn makes no move the turn it joins), and its next roll follows it; a random one there ends its forecast. One that joined on the
     /// enemies' side rolls at your turn's start (Creature.PrepareForNextTurn). A creature of a monster with no rules read makes no move counted.
     /// One whose class is a roll (decision #599: SimEnemy.ClassCandidates) rolls each candidate's moves from that monster's rules (<paramref name="classRolls"/>).
+    /// No state the game gives the projection has a creature join on the players' side (decision #826: it follows no deaths, and only a death adds one
+    /// there in the game's code); the roll as it joins is kept, as the game's code makes it, for a death's queued creature (PendingSpawn) a state holds.
     /// </summary>
     private static void JoinedRolls(List<SimState> states, IReadOnlyDictionary<string, ProjectedRules>? joining, HashSet<int> onBoard, Dictionary<int, MoveRoll> rolling,
         Dictionary<int, List<CandidateRoll>> classRolls, Projection projection, bool rolledAtAdd)
@@ -307,7 +309,11 @@ public static partial class SimEngine
             {
                 if (enemy is { Alive: true, ClassCandidates: { } candidates } && !onBoard.Contains(enemy.Id) && !classRolls.ContainsKey(enemy.Id))
                 {
-                    classRolls[enemy.Id] = CandidateRolls(candidates, joining, enemy.Id, rolledAtAdd);
+                    classRolls[enemy.Id] = CandidateRolls(candidates, joining);
+                    // Met on the players' side, it rolled each candidate's first move as it joined, which isn't followed (decision #826). No projection
+                    // reaches it: a creature's class is a roll only where branches added different monsters, and on the players' side only a death's
+                    // queued creature joins (a projection follows no deaths), the same one in every branch.
+                    if (rolledAtAdd) foreach (var each in states) each.Unmodelled ??= ClassRolledOnYourSide;
                     continue;
                 }
                 if (joining is not { Count: > 0 }) continue;
@@ -333,30 +339,21 @@ public static partial class SimEngine
         }
     }
 
+    internal const string ClassRolledOnYourSide = "a creature whose class is a roll joined on your side, rolling its first move as it joined";
+
     /// <summary>One monster a creature whose class is a roll may be (decision #599), its chance, and where its own moves stand (null: its rules aren't read).</summary>
     private sealed record CandidateRoll(string Monster, double Chance, MoveRoll? Roll);
 
     /// <summary>
     /// The candidates' rolls of a creature whose class is a roll as it's first met (decision #599), each from its monster's rules as one joining (its machine
-    /// new); one that joined on the players' side made its first roll as it joined (<paramref name="rolledAtAdd"/>), its move then not counted, as JoinedRolls.
+    /// new), its first roll at your turn's start (JoinedRolls: one met on the players' side is unknown).
     /// </summary>
-    private static List<CandidateRoll> CandidateRolls(IReadOnlyList<(string Monster, double Chance)> candidates, IReadOnlyDictionary<string, ProjectedRules>? joining,
-        int enemyId, bool rolledAtAdd)
+    private static List<CandidateRoll> CandidateRolls(IReadOnlyList<(string Monster, double Chance)> candidates, IReadOnlyDictionary<string, ProjectedRules>? joining)
     {
         var rolls = new List<CandidateRoll>(candidates.Count);
         foreach (var (monster, chance) in candidates)
         {
             var roll = joining != null && joining.TryGetValue(monster, out var rules) ? new MoveRoll(rules) : null;
-            if (roll != null && rolledAtAdd)
-            {
-                var first = IntentForecast.NextInProjection(roll.Rules.Graph, roll.From, roll.Log, state: null, enemyId);
-                if (first is { Count: 1 })
-                {
-                    roll.Last = first[0].Move;
-                    roll.Log.Add(first[0].Move);
-                }
-                else roll.Over = true;
-            }
             rolls.Add(new CandidateRoll(monster, chance, roll));
         }
         return rolls;
