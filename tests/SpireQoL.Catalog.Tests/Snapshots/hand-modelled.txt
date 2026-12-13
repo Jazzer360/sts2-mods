@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 53 engine rules naming 272 game methods; 2 adapter rules; 7 hand-written models.
+# 53 engine rules naming 273 game methods; 2 adapter rules; 7 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -28,9 +28,9 @@ A card in a hand you pick given Retain (decision #707: Snap's): one more card th
 A card joining a hand keeps Retain through the flush as the turn ends only if it has it (decision #709): by its profile (CardModel.ShouldRetainThisTurn read as the adapter makes it; one not read may), one its upgrade gives Retain once the hand is upgraded, every card while its owner has a power giving its cards Retain (Phantom Blades: its whole hand as it lands), and each card a play drew that the play gives Retain (main's Expertise)
   game: CardModel.ShouldRetainThisTurn, CardModel.AddKeyword, CardCmd.ApplyKeyword, CardCmd.ApplySingleTurnRetain, Hook.ModifyKeywordsInCombat, CombatManager.FlushPlayerHand
   simulator: SimEngine.RetainJoins, SimEngine.RetainGivenAsItJoins, SimEngine.RetainWholeHand, SimEngine.RetainDrawn
-A card's keywords (decision #481): its own (KeywordSources.Local), then every listener's keyword pass on it (Hex's Ethereal on its owner's Hexed cards); a hand card Ethereal only through a pass is asked it again as its owner's turn ends, and exhausts only if it's Ethereal then
-  game: CardModel.GetKeywordsWithSources, Hook.ModifyKeywordsInCombat, CombatManager.DoTurnEnd
-  simulator: SimEngine.KeywordAdded
+A card's keywords (decision #481): its own (KeywordSources.Local), then every listener's keyword pass on it (Hex's Ethereal on its owner's Hexed cards); a hand card Ethereal only through a pass is asked it again as its owner's turn ends, and exhausts only if it's Ethereal then; a clone of a card keeps its own keywords and affliction, not a pass's, so a copy of a card Ethereal only through a pass is such a card too (decision #819)
+  game: CardModel.GetKeywordsWithSources, Hook.ModifyKeywordsInCombat, CombatManager.DoTurnEnd, CardModel.DeepCloneFields
+  simulator: SimEngine.KeywordAdded, SimEngine.CopiedByPasses
 A card's X (decision #489): an X-cost card's OnPlay resolves it on each play, the energy it captured or the stars it spent through every listener's X pass in turn; a pass that changes it acts on that play (the X itself read live by the adapter)
   game: CardModel.ResolveEnergyXValue, CardModel.ResolveStarXValue, Hook.ModifyXValue
   simulator: SimEngine.XPassesActed

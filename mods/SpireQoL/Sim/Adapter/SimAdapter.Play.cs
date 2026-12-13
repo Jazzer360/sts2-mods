@@ -70,7 +70,7 @@ public static partial class SimAdapter
         play.BlockToAlly = Procs.Programs.CardEffects.BlocksAnother(card.GetType());
         play.ChannelToAlly = Procs.Programs.CardEffects.ChannelsForTarget(card.GetType());
         play.TargetId = card.TargetType == TargetType.AnyAlly ? allyId : targetId;
-        play.Card = new SimCardPlay(WithEnchantmentBlock(SimReaders.Card(card, me), card, me, combat), owner, play.TargetId, PlayIndex: 0, plays, CardPlays.ChoiceAutoPlayed(card));
+        play.Card = new SimCardPlay(WithEnchantmentBlock(WithEtherealByPasses(SimReaders.Card(card, me), card, combat), card, me, combat), owner, play.TargetId, PlayIndex: 0, plays, CardPlays.ChoiceAutoPlayed(card));
         // Osty makes its attack (an attack built FromOsty in its code).
         play.ByOsty = Procs.Programs.CardEffects.Attacks(card.GetType()).Any(attack => attack.Command.Builder.Contains("FromOsty"));
 
@@ -115,6 +115,13 @@ public static partial class SimAdapter
     }
 
     /// <summary>
+    /// The card played with whether its Ethereal is a keyword pass's alone (decision #819: SimCard.EtherealByPasses, Hex's on a Hexed card), as a copy of it
+    /// keeps its local keywords and its affliction, not the pass's (CardModel.DeepCloneFields). The card itself where it isn't so.
+    /// </summary>
+    private static SimCard WithEtherealByPasses(SimCard simCard, CardModel card, ICombatState combat) =>
+        simCard.Ethereal && EtherealOnlyFromKeywordPasses(card, combat) ? simCard with { EtherealByPasses = true } : simCard;
+
+    /// <summary>
     /// The card upgraded (CardCmd.Upgrade: UpgradeInternal, FinalizeUpgradeInternal on the card), read from an upgraded copy made the way the game
     /// makes its upgrade previews (MutableClone): what each later play does, and the card its hooks see (its values, keywords, tags and upgrade; the
     /// card play's own resources, its place in your hand and its result pile stay the card play's). Null when the copy can't be made.
@@ -129,7 +136,8 @@ public static partial class SimAdapter
             if (upgraded.Card is not { Card: var upgradedCard }) return null;
             return new CardVersion(original with
             {
-                Upgraded = upgradedCard.Upgraded, Upgradable = upgradedCard.Upgradable, Vars = upgradedCard.Vars, Ethereal = upgradedCard.Ethereal, Tags = upgradedCard.Tags,
+                Upgraded = upgradedCard.Upgraded, Upgradable = upgradedCard.Upgradable, Vars = upgradedCard.Vars, Ethereal = upgradedCard.Ethereal, EtherealByPasses = upgradedCard.EtherealByPasses,
+                Tags = upgradedCard.Tags,
                 Enchantment = upgradedCard.Enchantment, GainsBlock = upgradedCard.GainsBlock, EnchantmentGainsBlock = upgradedCard.EnchantmentGainsBlock, Targets = upgradedCard.Targets,
             }, upgraded.Body);
         }

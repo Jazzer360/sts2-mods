@@ -400,8 +400,10 @@ public static partial class SimEngine
     /// Ethereal cards (SimPlayer.FadingTypes); None: not known.</param>
     /// <param name="entersTheFight">A card made into the fight (CardPileCmd.Add of a card in no pile: Hook.AfterCardEnteredCombat runs), not one moved
     /// from a pile: with no profile read, it takes the affliction every card made takes (decision #740: SimPlayer.MadeAfflicted).</param>
+    /// <param name="byPasses">Where <paramref name="ethereal"/>, the cards' facts where they're Ethereal only through a keyword pass (a copy of a card Ethereal only so:
+    /// decision #819, CopiedByPasses): each joins SimPlayer.KeywordFading too, the pass asked again as the turn ends. Null: Ethereal of their own.</param>
     internal static void AddToHand(SimState state, int player, int count, bool ethereal = false, IReadOnlyList<string>? takenBy = null, bool known = false, string? made = null,
-        bool mayBeSkipped = false, SimHandCard? returned = null, bool entersTheFight = false, SimCardType type = SimCardType.None)
+        bool mayBeSkipped = false, SimHandCard? returned = null, bool entersTheFight = false, SimCardType type = SimCardType.None, SimCard? byPasses = null)
     {
         if (count <= 0 || state.Player(player) == null) return;
         var simPlayer = state.MutablePlayer(player);
@@ -417,6 +419,7 @@ public static partial class SimEngine
         {
             simPlayer.Fading += added;
             simPlayer.FadingJoins(profile?.Type ?? type, added);
+            if (byPasses != null) for (var i = 0; i < added; i++) simPlayer.KeywordFadingJoins(byPasses);
         }
         // A made card with no profile read, afflicted as it enters the fight whatever card it is (decision #740: Hex's Hexed): Ethereal where a keyword pass
         // makes a card of that affliction so now, held by those facts for the pass to be asked again as the turn ends, as a profiled one is (KeywordFading).

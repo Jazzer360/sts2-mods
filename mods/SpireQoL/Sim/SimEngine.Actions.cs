@@ -1171,10 +1171,27 @@ public static partial class SimEngine
 
     /// <summary>
     /// A card a pick took as a card event's card (decision #444): what its profile carries of it, its type where a listener on the board reads it (SimDrawCard.Type,
-    /// a card that acts when exhausted its own), Ethereal where it fades; its class not known (SimCard.Picked: a test of it, or of a type not carried, is unknown).
+    /// a card that acts when exhausted its own), Ethereal where it fades (only through a keyword pass, with its affliction, where the profile holds it so:
+    /// decision #819); its class not known (SimCard.Picked: a test of it, or of a type not carried, is unknown).
     /// </summary>
     internal static SimCard PickedCard(SimDrawCard profile) =>
-        new("", profile.Type != SimCardType.None ? profile.Type : profile.Exhausting?.Type ?? SimCardType.None) { Picked = true, Ethereal = profile.Fading || profile.Ethereal };
+        new("", profile.Type != SimCardType.None ? profile.Type : profile.Exhausting?.Type ?? SimCardType.None)
+        {
+            Picked = true, Ethereal = profile.Fading || profile.Ethereal,
+            // Ethereal only through a keyword pass, with the affliction the pass asks (decision #819: a copy of it is so while the pass makes it so).
+            EtherealByPasses = profile.KeywordFading != null, Affliction = profile.KeywordFading?.Affliction ?? SimAffliction.None,
+        };
+
+    /// <summary>
+    /// The facts a keyword pass asks of a copy of <paramref name="card"/> (decision #819), where the card is Ethereal only through a pass (Hex's on a Hexed card:
+    /// SimCard.EtherealByPasses): a clone keeps the card's local keywords and its affliction, never a pass's (CardModel.DeepCloneFields, both branches), so the
+    /// copy is Ethereal only while the pass makes it so, its type, tags, upgrade and affliction the card's (as SimReaders.CostedFacts reads a hand card's).
+    /// Null where the card isn't Ethereal, or is of its own.
+    /// </summary>
+    internal static SimCard? CopiedByPasses(SimCard? card) =>
+        card is { Ethereal: true, EtherealByPasses: true }
+            ? new SimCard("", card.Type) { Tags = card.Tags, Affliction = card.Affliction, Upgraded = card.Upgraded, Ethereal = true }
+            : null;
 
     /// <summary>The count of cards a take from your draw pile took, kept with no pile read.</summary>
     private static string TakenKey(TakeFromHandAction take) => "taken:" + (take.Filter ?? "draw pile");

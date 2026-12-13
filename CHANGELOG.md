@@ -17,6 +17,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - The play check no longer reports Show Off coming off you after the attack of the card that shot its arrow ends without a kill: that is its own rule.
 - With Burning Sticks unused, the Ethereal copy Music Box or Juggling makes no longer leaves the end of your turn `?`: the copy is known to be the card it copies (an Attack, which Burning Sticks doesn't copy) as it exhausts.
 - The Waterfall Giant coming back about to blow gets its new max HP in the simulation, as in the game (its HP was set and its max left as it was).
+- Juggling's copies of a Hexed Attack, and Burning Sticks' copy of a Hexed Skill, are Ethereal only while Hex stays, as in the game: with Hex's caster killed before your turn ends, they stay in your hand in the prediction, where they exhausted (Feel No Pain's block, Dark Embrace's draw, Charon's Ashes' damage).
 - The settings menu's Ki Verse row says it plays your Wah and Cho cards twice, as v0.115.0 changed it, where it named Ki cards too (its tabs already followed the game).
 
 ### Spire QoL 2.2.1

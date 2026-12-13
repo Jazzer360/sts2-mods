@@ -74,6 +74,13 @@ public sealed record SimCard(string Name, SimCardType Type)
     public bool Upgraded { get; init; }
     public bool Enchanted { get; init; }
     public bool Ethereal { get; init; }
+    /// <summary>
+    /// <see cref="Ethereal"/> only through a listener's keyword pass (Hex's on its owner's Hexed cards: decision #481), not of its own. A clone keeps a card's
+    /// local keywords and its affliction, never a pass's (CardModel.DeepCloneFields), so a copy of it is Ethereal only while the pass makes it so: it joins
+    /// your hand among SimPlayer.KeywordFading, the pass asked again as your turn ends (decision #819).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EtherealByPasses { get; init; }
     /// <summary>It gains block (CardModel.GainsBlock): Stretch binds to such a play (or one whose enchantment does: <see cref="EnchantmentGainsBlock"/>).</summary>
     public bool GainsBlock { get; init; }
     /// <summary>Its enchantment gains block on play (EnchantmentModel.GainsBlock, beta: Adroit's powered block).</summary>

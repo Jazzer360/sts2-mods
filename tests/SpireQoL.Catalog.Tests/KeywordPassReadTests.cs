@@ -58,4 +58,27 @@ public class KeywordPassReadTests
         Assert.Equal(1, start.You.Fading);
         Assert.True(SimEngine.KeywordAdded(start, Who.You, held, SimKeyword.Ethereal));
     }
+
+    [Fact]
+    public void AHexedCardPlayedCarriesThatItsEtherealIsHexs()
+    {
+        // Decision #819: the card played says its Ethereal is Hex's alone (SimCard.EtherealByPasses), so a copy a hook makes of it (Juggling's, Burning
+        // Sticks') joins your hand Ethereal only while Hex stays; made Ethereal of its own too (CardCmd.ApplyKeyword, as Music Box makes its copy), it isn't.
+        var fight = new GameFight();
+        var strike = fight.Add<StrikeIronclad>();
+        var enemy = fight.Combat.CreateCreature(ModelDb.Monster<Seapunk>().ToMutable(), CombatSide.Enemy, slot: null);
+        fight.Combat.AddCreature(enemy);
+        var hex = (HexPower)ModelDb.Power<HexPower>().ToMutable();
+        hex.ApplyInternal(fight.Me.Creature, amount: 2);
+        hex.Applier = enemy;
+        strike.AfflictInternal(ModelDb.Affliction<MegaCrit.Sts2.Core.Models.Afflictions.Hexed>().ToMutable(), amount: 2);
+        SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        var hexed = SimAdapter.Play(strike, fight.Me, fight.Combat, ids, ids[enemy]).Card!.Card;
+        Assert.True(hexed.Ethereal);
+        Assert.True(hexed.EtherealByPasses);
+        MegaCrit.Sts2.Core.Commands.CardCmd.ApplyKeyword(strike, MegaCrit.Sts2.Core.Entities.Cards.CardKeyword.Ethereal);
+        var own = SimAdapter.Play(strike, fight.Me, fight.Combat, ids, ids[enemy]).Card!.Card;
+        Assert.True(own.Ethereal);
+        Assert.False(own.EtherealByPasses);
+    }
 }
