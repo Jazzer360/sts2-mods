@@ -44,6 +44,18 @@ public class ProcAuditRuleTests
     }
 
     [Fact]
+    public void APowerLeftOutByReviewThatTakesItselfOffInAPlayGoesUnflagged()
+    {
+        // 2.0.1's #623: Trick Shot+ shot your Show Off arrow, its attack ended without a kill, and Show Off came off you (ShowOffPower.AfterAttack:
+        // PowerCmd.Remove, no flash). The ledger leaves Show Off out ("ignore:"), so nothing in the play named it and the audit flagged it (decision #815).
+        // Every power the rule lets go is listed here: one the simulator models, or one whose code never takes itself off in a play, isn't.
+        var removing = CoverageLedger.ReviewedEntries.Keys.Where(ProcAudit.RemovesItselfUnmodelled).Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(new[] { nameof(ShowOffPower) }, removing);
+        Assert.False(ProcAudit.RemovesItselfUnmodelled(nameof(VigorPower)));
+        Assert.False(ProcAudit.RemovesItselfUnmodelled(nameof(StrengthPower)));
+    }
+
+    [Fact]
     public void AnAttackAutoPlayedInTheSkillsPlaySpendsWhatAnAttackSpends()
     {
         // A dev review report: Hidden Daggers+ discarded the Ricochet and Memento Mori you picked, both Sly: they played themselves, and Ricochet's

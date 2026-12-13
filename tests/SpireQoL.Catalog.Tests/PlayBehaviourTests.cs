@@ -755,31 +755,65 @@ public class PlayBehaviourTests
     }
 
     [Theory]
-    [InlineData(typeof(KiWhip))]
-    [InlineData(typeof(KiHop))]
-    [InlineData(typeof(KiRest))]
-    [InlineData(typeof(KiChant))]
-    [InlineData(typeof(ChoReady))]
-    [InlineData(typeof(ChoLimbs))]
-    [InlineData(typeof(ChoFirm))]
-    [InlineData(typeof(WahTouch))]
-    [InlineData(typeof(WahSweep))]
-    public void MotifDrawsOnEachMelodyCardThatGainsItsMelody(Type cardClass)
+    [InlineData(typeof(KiWhip), 1, false)]
+    [InlineData(typeof(KiHop), 1, false)]
+    [InlineData(typeof(KiRest), 1, false)]
+    [InlineData(typeof(KiChant), 1, false)]
+    [InlineData(typeof(ChoReady), 1, false)]
+    [InlineData(typeof(ChoLimbs), 1, false)]
+    [InlineData(typeof(ChoFirm), 1, false)]
+    [InlineData(typeof(ChoBarbs), 1, true)]
+    [InlineData(typeof(ChoKi), 2, false)]
+    [InlineData(typeof(WahTouch), 1, false)]
+    [InlineData(typeof(WahSweep), 1, false)]
+    public void MotifDrawsOnEachMelodyCardThatGainsItsMelody(Type cardClass, int draws, bool upgraded)
     {
-        // 2.0.1's #603 to #606, #609 to #611, #613 and #614 (each a Fool's melody card, the first of its melody this turn, under Motif 1): the
-        // game drew 1 (MotifPower.AfterCardPlayed, MelodyCmd.IsFirstPlayOfMelody), which 2.0.1 couldn't read and called unexplained.
+        // 2.0.1's #603 to #606, #609 to #611, #613, #614, #620 and #621 (each a Fool's melody card, the first of its melody this turn, under Motif 1): the
+        // game drew 1 for each melody the card gains (MotifPower.AfterCardPlayed, MelodyCmd.IsFirstPlayOfMelody: Cho Ki's Cho and Ki, 2), which 2.0.1
+        // couldn't read and called unexplained.
         var gameFight = Fight();
         var enemy = Enemy(gameFight);
-        var card = (CardModel)typeof(GameFight).GetMethod(nameof(GameFight.Add))!.MakeGenericMethod(cardClass).Invoke(gameFight, [PileType.Hand, false])!;
+        var card = (CardModel)typeof(GameFight).GetMethod(nameof(GameFight.Add))!.MakeGenericMethod(cardClass).Invoke(gameFight, [PileType.Hand, upgraded])!;
         Cards<StrikeFool>(gameFight, count: 3, PileType.Hand);
         Cards<DefendFool>(gameFight, count: 10, PileType.Draw);
         Power<MotifPower>(gameFight.Me.Creature, amount: 1);
         var target = card.TargetType == TargetType.AnyEnemy ? enemy : null;
         foreach (var branch in PlayOut(gameFight, card, target))
         {
-            Assert.Equal(1, branch.Fired.DataOf(nameof(MotifPower)));
+            Assert.Equal(draws, branch.Fired.DataOf(nameof(MotifPower)));
             Assert.Equal(0, branch.PlayEvents[CardEvent.Shuffled]);
         }
+    }
+
+    [Fact]
+    public void MotifDrawsOnKiRestFromAnEmptyDrawPileByShufflingYourDiscardPile()
+    {
+        // 2.0.1's #622: Ki Rest under Motif 1 with your draw pile empty; the game drew 1, shuffling your discard pile in.
+        var gameFight = Fight();
+        Enemy(gameFight);
+        var card = gameFight.Add<KiRest>();
+        Cards<StrikeFool>(gameFight, count: 3, PileType.Hand);
+        Cards<DefendFool>(gameFight, count: 6, PileType.Discard);
+        Power<MotifPower>(gameFight.Me.Creature, amount: 1);
+        foreach (var branch in PlayOut(gameFight, card))
+        {
+            Assert.Equal(1, branch.Fired.DataOf(nameof(MotifPower)));
+            Assert.Equal(1, branch.PlayEvents[CardEvent.Shuffled]);
+        }
+    }
+
+    [Fact]
+    public void AngersCopyIsInYourDiscardPileWithAngerAfterItsPlay()
+    {
+        // Decision #814: Anger.OnPlay makes a copy of itself into your discard pile (CardPileCmd.AddGeneratedCardToCombat of CreateClone), then it goes
+        // there itself: two cards in a discard pile that was empty, so a shuffle later finds both.
+        var gameFight = Fight();
+        var enemy = Enemy(gameFight);
+        var card = gameFight.Add<Anger>();
+        Cards<StrikeIronclad>(gameFight, count: 3, PileType.Draw);
+        var after = Only(PlayOut(gameFight, card, enemy));
+        Assert.Equal(2, after.You.Draw!.DiscardCount);
+        Assert.Null(after.Unmodelled);
     }
 
     [Theory]

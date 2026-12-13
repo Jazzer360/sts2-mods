@@ -967,12 +967,43 @@ public sealed record CardEventAction(CardEvent Event, int Count) : SimAction
     /// </summary>
     public string? MadeCard { get; init; }
     /// <summary>
+    /// The pile outside the hand the made cards go to (decision #814: CardPileCmd.AddGeneratedCardToCombat into the discard or draw pile, Anger's copy, Overclock's
+    /// Burn, Severance's Souls), so a shuffle or a draw later in the same simulation finds them there; null: a hand (<see cref="JoinsHand"/>) or no pile followed.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SimMadeInto? IntoPile { get; init; }
+    /// <summary>The player whose pile <see cref="IntoPile"/> is, when it isn't the event's player (a copy Outrage makes for a teammate); null: the event's player.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? IntoPileOf { get; init; }
+    /// <summary>
+    /// What a made card is in the pile it goes to (<see cref="IntoPile"/>) where the action knows it itself: a copy of the card played, as the board read its
+    /// clone (decision #814). Null: its class's profile (<see cref="MadeCard"/>, SimPlayer.MadeCards), or a card of unknown kind there.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SimDrawCard? PileCard { get; init; }
+    /// <summary>
     /// The cards are made through CardPileCmd.AddGeneratedCardsToCombat (AddGeneratedCardToCombat, AddToCombatAndPreview), which logs each one
     /// (CombatHistory.CardGenerated) before CardPileCmd.Add returns once the fight is ending: made as the fight ends, they're in the fight's log and
     /// nowhere else (decision #473). False: a command that returns at its start then (CardCmd.Transform, ForgeCmd.Forge), or not known.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool LoggedAsTheFightEnds { get; init; }
+}
+
+/// <summary>
+/// Where in a pile outside the hand a card a play makes goes (decision #814: CardEventAction.IntoPile), as the make's pile and position say
+/// (CardPileCmd.Add: Bottom appends, Top puts it first, Random at one of the pile's count + 1 spots, each as likely).
+/// </summary>
+public enum SimMadeInto
+{
+    /// <summary>The discard pile's bottom (its last card: a followed copy is last in its order).</summary>
+    Discard,
+    /// <summary>The discard pile, at its top or a random spot: the followed copies' order there is known only while they're all one profile.</summary>
+    DiscardAnywhere,
+    /// <summary>The draw pile at a random spot: a branch for each spot among the cards known on top, and one for anywhere in the rest.</summary>
+    DrawAtRandom,
+    /// <summary>The draw pile's top: the next card drawn.</summary>
+    DrawTop,
 }
 
 /// <summary>

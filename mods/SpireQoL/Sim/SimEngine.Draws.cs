@@ -1054,7 +1054,13 @@ public static partial class SimEngine
             state.Unmodelled ??= $"a {card} made into your draw pile, whose draw isn't built";
             return new[] { state };
         }
-        var pile = simPlayer.Draw!;
+        return IntoDrawPile(state, player, profile);
+    }
+
+    /// <summary>A card made into a player's draw pile at a random spot (<see cref="IntoDrawPile(SimState, int, string)"/>) as <paramref name="profile"/>.</summary>
+    internal static IEnumerable<SimState> IntoDrawPile(SimState state, int player, SimDrawCard profile)
+    {
+        var pile = state.Player(player)!.Draw!;
         var slots = pile.Count + 1;
         var result = new List<SimState>();
         var weight = state.Weight;

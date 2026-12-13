@@ -1,6 +1,7 @@
 using SpireQoL.Procs.Programs;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Entities.Cards;
 using SpireQoL.Procs;
 using Xunit;
 
@@ -88,12 +89,31 @@ public class CardCodeTests
                 {
                     made++;
                     if (make.Pile == null) unread.Add($"{branch} {type.Name}: its pile");
+                    if (make.Pile is not (null or MegaCrit.Sts2.Core.Entities.Cards.PileType.Hand) && make.Position == null) unread.Add($"{branch} {type.Name}: its position in the {make.Pile} pile");
                     if (make.Creator is WaysValue ways) unread.Add($"{branch} {type.Name}: its creator {ways}");
                 }
             }
         }
         Assert.True(made > 100, $"only {made} makes read");
         Assert.True(unread.Count == 0, "makes not read whole: " + string.Join(", ", unread));
+    }
+
+    [Fact]
+    public void AMakeIntoAPileOutsideTheHandHasItsPlaceAndItsCardRead()
+    {
+        // Decision #814: Anger copies itself to the bottom of your discard pile, Overclock's Burn goes there too, Dirge's Souls go to random spots in your
+        // draw pile, and Severance makes one Soul into each of your three piles.
+        static IEnumerable<(PileType? Pile, CardPilePosition? Position, string? Card, bool Cloned)> Read(Type card) =>
+            MadeCards.Of(card).Where(make => make.By != MadeCards.Way.AfterPlay).Select(make => (make.Pile, make.Position, make.Card, make.Cloned));
+        Assert.Equal(new[] { ((PileType?)PileType.Discard, (CardPilePosition?)CardPilePosition.Bottom, (string?)nameof(Anger), true) }, Read(typeof(Anger)));
+        Assert.Equal(new[] { ((PileType?)PileType.Discard, (CardPilePosition?)CardPilePosition.Bottom, (string?)nameof(Burn), false) }, Read(typeof(Overclock)));
+        Assert.Equal(new[] { ((PileType?)PileType.Draw, (CardPilePosition?)CardPilePosition.Random, (string?)nameof(Soul), false) }, Read(typeof(Dirge)));
+        Assert.Equal(new[]
+        {
+            ((PileType?)PileType.Draw, (CardPilePosition?)CardPilePosition.Random, (string?)nameof(Soul), false),
+            (PileType.Discard, CardPilePosition.Bottom, nameof(Soul), false),
+            (PileType.Hand, CardPilePosition.Bottom, nameof(Soul), false),
+        }, Read(typeof(Severance)));
     }
 
     [Fact]

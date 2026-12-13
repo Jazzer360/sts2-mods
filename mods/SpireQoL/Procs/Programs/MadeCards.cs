@@ -40,6 +40,15 @@ public static class MadeCards
         /// </summary>
         public MadePools.Shape? Pool { get; init; }
 
+        /// <summary>
+        /// Where in its pile it goes (the command's position argument: CardPileCmd.Add's Bottom, Top or Random, Bottom where the code leaves it out);
+        /// null where the code doesn't write it as a constant there (decision #814).
+        /// </summary>
+        public CardPilePosition? Position { get; init; } = CardPilePosition.Bottom;
+
+        /// <summary>Its card is a copy of the card played (CreateClone or CreateCloneForPlayer of this: Anger's, Outrage's), its keywords, upgrade and enchantment kept.</summary>
+        public bool Cloned { get; init; }
+
         /// <summary>The value its count reads (its own count, or the bound of the loop that filled its list): your hand's room, the cards a take took.</summary>
         public ProgramValue? CountValue => PerCall ?? (FilledBy?.While is { Terms: [[{ Test: CompareValue { Operator: Comparison.Less or Comparison.LessOrEqual } bound }]] } ? bound.Right : null);
     }
@@ -83,7 +92,8 @@ public static class MadeCards
             // AddToCombatAndPreview<T>(target, pile, count, creator): count of T made for the target's player, each through AddGeneratedCardToCombat.
             var target = Value(0);
             var previewed = command.Command.GenericArguments.Count > 0 ? command.Command.GenericArguments[0] : null;
-            return new Make(found, Way.Added, Value(2), FilledBy: null, previewed, target is QueryValue { Name: "Creature" } creature ? creature.Of : target, Value(3), PileOf(Value(1)));
+            return new Make(found, Way.Added, Value(2), FilledBy: null, previewed, target is QueryValue { Name: "Creature" } creature ? creature.Of : target, Value(3), PileOf(Value(1)))
+                { Position = PositionOf(command, index: 4) };
         }
         var made = Value(0);
         var single = command.Command.Name == "AddGeneratedCardToCombat";
@@ -122,7 +132,12 @@ public static class MadeCards
             // melody tags): what its fills add up to (decision #339).
             if (perCall == null && filledBy == null && command.Values.Count > 0 && command.Values[0] is StoredValue list) perCall = FillsOf(list, program, command.Offset);
         }
-        return new Make(found, Way.Added, perCall, filledBy, card, whose, Value(2), PileOf(Value(1))) { Pool = card == null ? MadePools.Read(ReferenceEquals(source, made) && command.Values.Count > 0 ? command.Values[0] : source, program) : null };
+        return new Make(found, Way.Added, perCall, filledBy, card, whose, Value(2), PileOf(Value(1)))
+        {
+            Pool = card == null ? MadePools.Read(ReferenceEquals(source, made) && command.Values.Count > 0 ? command.Values[0] : source, program) : null,
+            Position = PositionOf(command, index: 3),
+            Cloned = maker is { Name: "CreateClone" or "CreateCloneForPlayer", Of: NamedValue { Name: "this" } },
+        };
     }
 
     /// <summary>
@@ -262,6 +277,13 @@ public static class MadeCards
     }
 
     private static PileType? PileOf(ProgramValue? value) => value is ConstantValue { Value: var pile } ? (PileType)(int)pile : null;
+
+    /// <summary>A make command's position argument at <paramref name="index"/>: Bottom where the code leaves it out (its default), null where it isn't a constant.</summary>
+    private static CardPilePosition? PositionOf(CommandStep command, int index)
+    {
+        if (index >= command.Values.Count) return CardPilePosition.Bottom;
+        return Unstored(command.Values[index]) is ConstantValue { Value: var position } ? (CardPilePosition)(int)Convert.ToInt64(position, System.Globalization.CultureInfo.InvariantCulture) : null;
+    }
 
     private static ProgramValue? Unstored(ProgramValue? value) => value is StoredValue stored ? Unstored(stored.Value) : value;
 

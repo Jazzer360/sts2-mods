@@ -284,6 +284,15 @@ public static partial class SimAdapter
     internal static IReadOnlyList<string> MadeClassesOf(AbstractModel model) =>
         Procs.Programs.CardPrograms.Of(model.GetType()).All().OfType<Procs.Programs.CreateStep>().Select(create => create.Card).Distinct().ToList();
 
+    /// <summary>
+    /// The card classes whose profiles a play's makes may need (SimPlayer.MadeCards): every class it makes by name (MadeClassesOf), and the class each make
+    /// into your discard or draw pile names (decision #814: Severance's Souls, made by Soul.Create rather than in the play's own code), but a copy of the card
+    /// played (its profile is its clone's: BoardIds.ClonedProfiles).
+    /// </summary>
+    internal static IEnumerable<string> PileClassesOf(AbstractModel model) =>
+        MadeClassesOf(model).Concat(Procs.Programs.MadeCards.Of(model.GetType())
+            .Where(make => !make.Cloned && make.Card != null && make.Pile is PileType.Discard or PileType.Draw).Select(make => make.Card!)).Distinct();
+
     /// <summary>A take's test as asked of a card: of a card the play makes, without its tests of the card's pile (it's in a combat pile, never the exhaust pile).</summary>
     private static Procs.Programs.ProgramCondition Tests(Procs.Programs.ProgramCondition condition, bool made)
     {

@@ -637,6 +637,11 @@ public static partial class SimAdapter
         public IReadOnlyDictionary<CardModel, SimDrawCard> ExhaustedPlayedProfiles { get; internal set; } = EmptyProfiles;
         /// <summary>Each card in your exhaust pile as its profile there, where that pile's cards are followed one by one (Eidolon, Knife Trap).</summary>
         public IReadOnlyDictionary<CardModel, SimDrawCard> ExhaustProfiles { get; internal set; } = EmptyProfiles;
+        /// <summary>
+        /// Each card in your hand whose play makes a copy of itself into your discard or draw pile (decision #814: Anger, Undeath, Adaptive Strike, Outrage),
+        /// as that copy: its clone (its keywords, upgrade and enchantment kept: CardModel.CreateClone) as it enters the fight.
+        /// </summary>
+        public IReadOnlyDictionary<CardModel, SimDrawCard> ClonedProfiles { get; internal set; } = EmptyProfiles;
     }
 
     /// <summary>
@@ -1108,15 +1113,25 @@ public static partial class SimAdapter
                 foreach (var power in creature.Powers) MadeBy(power);
             foreach (var relic in me.Relics) MadeBy(relic);
             // The cards your hand's cards make into your hand: into a full one they go to your discard pile (CardEventAction.MadeCard), each class a play
-            // makes (decision #727: Brighten Up's Sadness and Joy).
+            // makes (decision #727: Brighten Up's Sadness and Joy); and those they make into your discard or draw pile (decision #814: Overclock's Burn,
+            // Severance's Souls), each class a make names.
             foreach (var maker in handCards)
-                foreach (var cardClass in MadeClassesOf(maker))
+                foreach (var cardClass in PileClassesOf(maker))
                 {
                     if (made.ContainsKey(cardClass) || ModelDb.AllCards.FirstOrDefault(canonical => canonical.GetType().Name == cardClass) is not { } madeByPlay) continue;
                     try { made[cardClass] = Entered(madeByPlay); }
                     catch { /* not built: it isn't followed into the pile */ }
                 }
             player.MadeCards = made.Count > 0 ? made : null;
+            // The copy of itself each hand card's play makes into your discard or draw pile (decision #814: Anger's), as its clone enters the fight.
+            Dictionary<CardModel, SimDrawCard>? cloned = null;
+            foreach (var maker in handCards)
+            {
+                if (!Procs.Programs.MadeCards.Of(maker.GetType()).Any(make => make.Cloned && make.Pile is PileType.Discard or PileType.Draw)) continue;
+                try { (cloned ??= new Dictionary<CardModel, SimDrawCard>(ReferenceEqualityComparer.Instance))[maker] = Entered((CardModel)maker.MutableClone()); }
+                catch { /* not built: it goes there as a card not read */ }
+            }
+            ids.ClonedProfiles = cloned ?? EmptyProfiles;
         }
         catch
         {

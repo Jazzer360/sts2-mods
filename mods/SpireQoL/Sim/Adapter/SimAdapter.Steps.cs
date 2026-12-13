@@ -2718,6 +2718,23 @@ public static partial class SimAdapter
         // makes it (each make its own: Brighten Up's Sadness, then its Joy), else the play's one made card where it makes one kind, never for a roll.
         var madeCard = make.Card is { } named && MadeClassesOf(play.Model).Contains(named) ? named
             : make.Card == null && make.Pool == null ? MadeCardOf(play.Model)?.GetType().Name : null;
+        // Into your discard or draw pile (decision #814): where there, and what it is (a copy of the card played as the board read its clone; else its class's
+        // profile, PileClassesOf; else a card of unknown kind there).
+        SimMadeInto? intoPile = null;
+        if (!intoHand)
+        {
+            intoPile = (make.Pile, make.Position) switch
+            {
+                (PileType.Discard, CardPilePosition.Bottom) => SimMadeInto.Discard,
+                (PileType.Discard, CardPilePosition.Top or CardPilePosition.Random) => SimMadeInto.DiscardAnywhere,
+                (PileType.Draw, CardPilePosition.Random) => SimMadeInto.DrawAtRandom,
+                (PileType.Draw, CardPilePosition.Top) => SimMadeInto.DrawTop,
+                _ => null,
+            };
+            if (intoPile == null && make.Pile is PileType.Discard or PileType.Draw)
+                return Unknown(play, $"{found.Command.Command.FullName} into the {make.Pile} pile at a place the simulation doesn't follow ({make.Position?.ToString() ?? "not read"})");
+        }
+        var pileCard = intoPile != null && make.Cloned ? ClonedPileCard(play) : null;
         var actions = new List<SimAction>();
         foreach (var player in MadeFor(make, found, play))
         {
@@ -2728,12 +2745,30 @@ public static partial class SimAdapter
                 Card = MadeSimCard(make.Card), Pool = make.Card == null ? MadePoolOf(make.Pool, play.Model) : null, Indirect = true, CountFrom = from, Player = creator == play.Owner ? null : creator, JoinsHand = intoHand,
                 YouMaySkip = intoHand && MadeCards.YouMaySkip(make),
                 IntoHandOf = intoHand && player != creator ? player : null,
-                TakenBy = yours ? takenBy : Array.Empty<string>(), MadeCard = intoHand && yours ? madeCard : null,
+                TakenBy = yours ? takenBy : Array.Empty<string>(),
+                MadeCard = intoHand && yours ? madeCard : intoPile != null && yours && !make.Cloned ? make.Card : null,
+                IntoPile = intoPile, IntoPileOf = intoPile != null && player != creator ? player : null, PileCard = yours ? pileCard : null,
                 LoggedAsTheFightEnds = true,
             });
         }
         return actions;
     }
+
+    /// <summary>
+    /// The copy of the card played a play makes into your discard or draw pile (decision #814: Anger's CreateClone, kept its keywords, upgrade and enchantment),
+    /// as the board read its clone (BoardIds.ClonedProfiles); null where it isn't read (a card not in your hand, a board whose piles weren't read), or where
+    /// the play changes the copy's cost (Adaptive Strike's free copy: EnergyCost.SetThisCombat) and its profile carries what it costs.
+    /// </summary>
+    private static SimDrawCard? ClonedPileCard(StepPlay play)
+    {
+        if (play.Card is not { } card || play.Ids is not BoardIds { ProfilesRead: true } board || board.ClonedProfiles.GetValueOrDefault(card) is not { } profile) return null;
+        var costChanged = play.Program.All().OfType<OtherCallStep>().Any(call => MadeClass(call.On, play) == play.Name);
+        return costChanged && ReadsCost(profile) ? null : profile;
+    }
+
+    /// <summary>What a card's profile carries of its cost: a play of it built (its cost kept), or its cost read once drawn (Scrape's test, the cost passes).</summary>
+    private static bool ReadsCost(SimDrawCard profile) =>
+        profile.Free != null || profile.LocalCost != null || profile.Costed != null || profile.Auto != null || profile.FromPile != null || profile.FromPileUpgraded != null || profile.PlaysItself != null;
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SimCard?> MadeSimCards = new();
 

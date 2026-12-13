@@ -2308,7 +2308,8 @@ public static partial class SimEngine
     {
         if (cardEventAction.FirstPlayOnly && branches.States.Count > 0 && branches.States[0].CurrentPlay is { PlayIndex: > 0 }) return;
         var made = cardEventAction.Event == CardEvent.Generated;
-        if (cardEventAction.CountFrom != SimCount.Given || cardEventAction.JoinsHand || made && branches.States.Any(branch => branch.TakeMatching.Count > 0))
+        if (cardEventAction.CountFrom != SimCount.Given || cardEventAction.JoinsHand || made && cardEventAction.IntoPile != null
+            || made && branches.States.Any(branch => branch.TakeMatching.Count > 0))
         {
             branches.Each(branch => CardEvents(branch, cardEventAction));
             return;
@@ -2386,8 +2387,56 @@ public static partial class SimEngine
         // A made card outside the hand (or into a full one: the discard pile) still counts for a take of every pile.
         if (cardEvent == CardEvent.Generated)
             JoinsTakes(state, cardEventAction.TakenBy, known: cardEventAction.TakenBy != null, intoHand: false, made: true);
+        // Made into the discard or draw pile (decision #814): it's there before what hears it is told (CardPileCmd.AddGeneratedCardsToCombat: Add, then
+        // Hook.AfterCardGeneratedForCombat).
+        if (cardEvent == CardEvent.Generated && cardEventAction.IntoPile is { } into)
+            return Then(MadeIntoPile(state, cardEventAction.IntoPileOf ?? player, into, MadePileCard(state, cardEventAction, cardEventAction.IntoPileOf ?? player)).ToList(),
+                branch => FireCardEvent(branch, cardEvent, player, cardEventAction.Indirect, cardEventAction.Card, amount: cardEventAction.Amount, pool: cardEventAction.Pool));
         return FireCardEvent(state, cardEvent, player, cardEventAction.Indirect, cardEventAction.Card, amount: cardEventAction.Amount, pool: cardEventAction.Pool);
     }
+
+    /// <summary>
+    /// What a card a play makes is in the pile it goes to (decision #814): the action's own (a copy of the card played, as the board read its clone), else its
+    /// class's profile (SimPlayer.MadeCards), else a card of unknown kind there (a roll from a pool, a profile not built), whose draw is unknown.
+    /// </summary>
+    private static SimDrawCard MadePileCard(SimState state, CardEventAction made, int owner) =>
+        made.PileCard ?? (made.MadeCard is { } name && state.Player(owner)?.MadeCards?.GetValueOrDefault(name) is { } profile ? profile : UnreadMadeIntoPile);
+
+    /// <summary>
+    /// A card made into <paramref name="owner"/>'s discard or draw pile (decision #814: CardPileCmd.Add of a made card, at the make's position): their discard
+    /// pile's bottom (or another spot there, the followed copies' order then known only while they're all one profile), their draw pile's top, or a random spot
+    /// in it (SimEngine.IntoDrawPile: a branch per spot that matters). A player whose piles are followed by count alone (a teammate's) gains one in that pile's
+    /// count; one whose piles aren't followed, nothing.
+    /// </summary>
+    internal static IEnumerable<SimState> MadeIntoPile(SimState state, int owner, SimMadeInto into, SimDrawCard card)
+    {
+        var simPlayer = state.Player(owner);
+        if (simPlayer == null) return new[] { state };
+        var discard = into is SimMadeInto.Discard or SimMadeInto.DiscardAnywhere;
+        var pile = simPlayer.Draw;
+        if (pile == null)
+        {
+            if (discard) IntoCountedDiscardPile(state, owner, count: 1);
+            else IntoCountedDrawPile(state, owner, count: 1);
+            return new[] { state };
+        }
+        switch (into)
+        {
+            case SimMadeInto.Discard or SimMadeInto.DiscardAnywhere:
+                state.MutablePlayer(owner).Draw = pile.WithDiscarded(card, orderKnown: into == SimMadeInto.Discard);
+                return new[] { state };
+            case SimMadeInto.DrawTop:
+                state.MutablePlayer(owner).Draw = pile.WithTopAt(0, card);
+                return new[] { state };
+            default:
+                return IntoDrawPile(state, owner, card);
+        }
+    }
+
+    /// <summary>A card a play made into your discard or draw pile whose kind isn't known (decision #814): one drawn from there is unknown.</summary>
+    private static readonly SimDrawCard UnreadMadeIntoPile = new(UnreadMadeIntoPileWhy) { Unread = UnreadMadeIntoPileWhy };
+
+    private const string UnreadMadeIntoPileWhy = "a card a play made into your discard or draw pile, and what it is there isn't read";
 
     /// <summary>A card made into a full hand whose kind isn't known (decision #727), in the discard pile it went to: one drawn from there is unknown.</summary>
     private static readonly SimDrawCard UnreadMadeIntoDiscard = new(UnreadMadeIntoDiscardWhy) { Unread = UnreadMadeIntoDiscardWhy };

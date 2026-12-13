@@ -83,6 +83,7 @@ public sealed partial class ProcAudit
                 && CodeIndex.Does(counted, new[] { "PowerCmd.Decrement" }, Array.Empty<string>())
                 && CodeIndex.Does(counted, Array.Empty<string>(), new[] { "AfterDamageReceived" })) continue;
             if (type == nameof(ArtifactPower) && debuffs) continue;
+            if (after == 0 && RemovesItselfUnmodelled(type)) continue;
             if (creature.Powers.FirstOrDefault(power => power.GetType().Name == type) is ITemporaryPower) continue;
             // A death in the play: powers that react to it (Dampen comes off you when its caster dies).
             if (died && PowerTypeNamed(type) is { } otherType && CodeIndex.Does(otherType, Array.Empty<string>(), DeathHooks)) continue;
@@ -253,6 +254,18 @@ public sealed partial class ProcAudit
            && entries.OfType<CardDrawnEntry>().Any(cardDrawnEntry => ReferenceEquals(cardDrawnEntry.Card, card));
 
     private static readonly string[] DeathHooks = { "AfterDeath", "BeforeDeath" };
+
+    /// <summary>The hooks a card's play runs that a power can take itself off in (its attack, the card played, a death in it).</summary>
+    private static readonly string[] PlayHooks = { "AfterAttack", "AfterCardPlayed", "AfterDeath" };
+
+    /// <summary>
+    /// A power the simulator leaves out by review (its ledger entry is an `ignore:`: decision #815) whose own code takes it off (PowerCmd.Remove) in a hook a play
+    /// runs: Show Off comes off you as the attack of the card that shot its arrow ends without a kill. Its going in a play is its own rule, not unexplained.
+    /// </summary>
+    internal static bool RemovesItselfUnmodelled(string type) =>
+        CoverageLedger.ReviewedEntries.TryGetValue(type, out var verdict) && verdict.StartsWith("ignore:", StringComparison.Ordinal)
+        && PowerTypeNamed(type) is { } powerType
+        && CodeIndex.Does(powerType, new[] { "PowerCmd.Remove" }, Array.Empty<string>()) && CodeIndex.Does(powerType, Array.Empty<string>(), PlayHooks);
 
     private static bool DiedInPlay(List<CombatHistoryEntry> entries) => entries.OfType<DamageReceivedEntry>().Any(damage => damage.Result.WasTargetKilled);
 
