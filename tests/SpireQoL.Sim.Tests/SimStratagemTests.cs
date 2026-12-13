@@ -70,6 +70,48 @@ public class SimStratagemTests
     }
 
     [Fact]
+    public void ItsPickCountsTheKnownTopAndTheRestAlike()
+    {
+        // A Burn known on top and two plain cards beneath, Stratagem's pick of three: every card, from both parts of the pile.
+        var state = new SimState();
+        state.You.Draw = new SimDrawPile { Top = new() { Burn }, Rest = { new SimDrawGroup(Plain, 2) } };
+        var branch = Assert.Single(SimEngine.PickFromDrawToHand(state, Who.You, count: 3));
+        Assert.Equal(3, branch.You.HandCount);
+        Assert.Equal(0, branch.You.Draw!.Count);
+    }
+
+    /// <summary>
+    /// Ki Chant's pile as it shuffles (decision #722: SimDrawPile.MixedTop): the cards held on top for its put-back are shuffled in with the rest in the game,
+    /// so a pick of their profile takes one of them by their share of the profile's copies there (TakeOneOfAProfile), the known top card below them aside.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 0.25)]
+    [InlineData(2, 0.4)]
+    public void APickOfAProfileHeldOnTopTakesAHeldCopyByItsShare(int mixedTop, double heldShare)
+    {
+        var state = new SimState();
+        state.You.Draw = new SimDrawPile { Top = new() { Plain, Plain }, Rest = { new SimDrawGroup(Plain, 3) }, MixedTop = mixedTop };
+        var branches = SimEngine.PickFromDrawToHand(state, Who.You, count: 1).ToList();
+        Assert.Equal(2, branches.Count);
+        Assert.Equal(1.0, branches.Sum(branch => branch.Weight), precision: 9);
+        Assert.Equal(heldShare, Assert.Single(branches, branch => branch.You.Draw!.Top.Count == 1).Weight, precision: 9);
+        Assert.Equal(2, Assert.Single(branches, branch => branch.You.Draw!.Top.Count == 2).You.Draw!.Rest.Sum(group => group.Count));
+        Assert.All(branches, branch => Assert.Equal(1, branch.You.HandCount));
+    }
+
+    [Fact]
+    public void APickOfAProfileHeldOnlyOnTopTakesThatCopy()
+    {
+        // A plain card held for the put-back and a Burn beneath in the rest, a pick of one: picking the plain card takes the held one, one way (no
+        // branch of no weight for a copy in the rest there isn't); picking the Burn the other.
+        var state = new SimState();
+        state.You.Draw = new SimDrawPile { Top = new() { Plain }, Rest = { new SimDrawGroup(Burn, 1) }, MixedTop = 1 };
+        var branches = SimEngine.PickFromDrawToHand(state, Who.You, count: 1).ToList();
+        Assert.Equal(2, branches.Count);
+        Assert.All(branches, branch => Assert.True(branch.Weight > 0));
+    }
+
+    [Fact]
     public void APileOfFewerCardsGivesEveryOne()
     {
         // Stratagem 3 with two cards shuffled in: both, no pick to make; the draw then finds none.

@@ -104,3 +104,49 @@ public class MadeCardHandFactsTests
         Assert.Equal(facts, Assert.Single(branch.You.KeywordFading));
     }
 }
+
+/// <summary>
+/// What a card made into your hand brings to the hand's counts as it joins (SimEngine.AddToHand, decisions #709, #591): whether it may keep Retain through
+/// the flush (its profile's, where the make is yours to take or the card isn't read: it may), its Ethereal once whoever says so (the make or its profile),
+/// and whether it's an upgradable card acting as the turn ends.
+/// </summary>
+public class MadeCardJoinsTests
+{
+    private static SimState Joined(SimDrawCard? profile, int count = 2, bool ethereal = false, bool mayBeSkipped = false)
+    {
+        var state = new SimState();
+        if (profile != null) state.You.MadeCards = new Dictionary<string, SimDrawCard> { ["Made"] = profile };
+        SimEngine.AddToHand(state, Who.You, count, ethereal, made: profile == null ? null : "Made", mayBeSkipped: mayBeSkipped);
+        return state;
+    }
+
+    [Fact]
+    public void ItMayKeepRetainOnlyWhereItsProfileSaysSoOrIsntItsOwn()
+    {
+        Assert.Equal(0, Joined(new SimDrawCard("plain")).You.MayRetain);
+        Assert.Equal(2, Joined(new SimDrawCard("retains") { Retains = true }).You.MayRetain);
+        // No profile read: it may.
+        Assert.Equal(2, Joined(profile: null).You.MayRetain);
+        // A card you may skip taking: what joins is your later pick, so any may.
+        Assert.Equal(2, Joined(new SimDrawCard("plain"), mayBeSkipped: true).You.MayRetain);
+    }
+
+    [Fact]
+    public void ItsEtherealCountsOnceWhoeverSaysSo()
+    {
+        var fading = new SimDrawCard("fading") { Fading = true, Type = SimCardType.Skill };
+        Assert.Equal(2, Joined(fading).You.Fading);
+        Assert.Equal(2, Joined(fading, ethereal: true).You.Fading);
+        Assert.Equal(2, Joined(new SimDrawCard("plain"), ethereal: true).You.Fading);
+        Assert.Equal(0, Joined(new SimDrawCard("plain")).You.Fading);
+    }
+
+    [Fact]
+    public void AnUpgradableCardThatActsAsTheTurnEndsIsCounted()
+    {
+        // Exhausting as the turn ends (Ethereal) and upgradable: an upgrade of the hand changes what it does then.
+        Assert.Equal(2, Joined(new SimDrawCard("upgradable fading") { Fading = true, Upgradable = true }).You.UpgradableAtTurnEnd);
+        Assert.Equal(0, Joined(new SimDrawCard("upgradable") { Upgradable = true }).You.UpgradableAtTurnEnd);
+        Assert.Equal(0, Joined(new SimDrawCard("fading") { Fading = true }).You.UpgradableAtTurnEnd);
+    }
+}
