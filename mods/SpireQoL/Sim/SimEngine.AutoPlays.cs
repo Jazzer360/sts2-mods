@@ -238,9 +238,9 @@ public static partial class SimEngine
                 result.AddRange(LeavesHandUnplayed(branch, owner, card));
                 continue;
             }
-            if (yours) branch.AutoPlayed++;
             if (card.Plays.Count == 0)
             {
+                if (yours) branch.AutoPlayed++;
                 HandCopyAutoPlayed(simPlayer, card.Name, landsAs: null);
                 branch.AutoPlaysUnknown = true;
                 branch.Unmodelled ??= $"{action.Key}: {card.Name} auto-played from your hand, a play that isn't simulated";
@@ -251,12 +251,22 @@ public static partial class SimEngine
             IReadOnlyList<SimPlay>? plays = card.Plays.Count == 1 && card.Plays[0].TargetId < 0 ? card.Plays
                 : action.AtTarget ? card.Plays.Where(play => play.TargetId == target).ToList()
                 : card.Plays.Where(play => branch.Enemy(play.TargetId) is { Alive: true, Hittable: true }).ToList();
+            if (plays.Count == 0 && action.AtTarget)
+            {
+                // Given the play's target, CardCmd.AutoPlay plays it there, alive or not: a play not built at it is unknown, as a pile's card's (PlayFromPile).
+                if (yours) branch.AutoPlayed++;
+                branch.AutoPlaysUnknown = true;
+                branch.Unmodelled ??= AtTargetUnbuilt;
+                result.Add(branch);
+                continue;
+            }
             if (plays.Count == 0)
             {
-                // No enemy to hit: it goes to the discard pile unplayed (CardCmd.AutoPlay).
+                // No enemy to hit: it goes to the discard pile unplayed (CardCmd.AutoPlay), no card play logged (decision #823).
                 result.AddRange(LeavesHandUnplayed(branch, owner, card));
                 continue;
             }
+            if (yours) branch.AutoPlayed++;
             if ((plays = HeldPlays(branch, owner, plays, NextHeld(branch)?.IsHandCard(card.Id) == true)) == null)
             {
                 result.Add(branch);

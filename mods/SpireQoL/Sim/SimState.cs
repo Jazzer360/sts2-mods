@@ -1812,7 +1812,11 @@ public sealed class SimState
     /// it drew, Scrape the cards it drew that cost 0. -1: no such draw. Part of the key, so the outcomes keep it apart.
     /// </summary>
     public int DrawnTally = -1;
-    /// <summary>Cards auto-played at the end of your turn in this branch (Stampede, Simpleton, I Am Invincible, Howl from Beyond).</summary>
+    /// <summary>
+    /// Cards auto-played at the end of your turn in this branch (Stampede, Simpleton, I Am Invincible, Howl from Beyond): each that plays, as the game's log
+    /// records a card play (CombatHistory.CardPlayStarted, OnPlayWrapper's). One the game won't play (Unplayable, refused, nothing to aim at) isn't one
+    /// (decision #823).
+    /// </summary>
     public int AutoPlayed;
     /// <summary>
     /// Your auto-plays from your hand in this branch (Stampede, Simpleton), in order: the card and the enemy it was aimed at (-1:

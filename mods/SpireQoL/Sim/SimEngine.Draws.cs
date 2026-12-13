@@ -326,6 +326,9 @@ public static partial class SimEngine
     /// <summary>Why a card a draw hook auto-plays as it's drawn is unknown: its play from your hand isn't built (aimed at a teammate), or its draw isn't read.</summary>
     internal const string DrawnAutoPlayUnbuilt = "a card auto-played as it's drawn, whose play isn't built";
 
+    /// <summary>Why a card auto-played at the play's target (CardCmd.AutoPlay given it: it plays there, alive or not) is unknown: no play of it is built there.</summary>
+    internal const string AtTargetUnbuilt = "a card auto-played at the play's target has no play built at it";
+
     /// <summary>
     /// A draw hook's CardCmd.AutoPlay of the card being drawn, no target given (decisions #121, #718: HellraiserPower.AfterCardDrawnEarly's of a drawn
     /// Strike, read from its code as an AutoPlayDrawnStep): it plays at once from <paramref name="player"/>'s hand (a random hittable enemy, a branch
@@ -352,7 +355,6 @@ public static partial class SimEngine
             : ownPlays.Where(play => state.Enemy(play.TargetId) is { Alive: true, Hittable: true }).ToList();
         // A listener's ShouldPlay says no (Sloth or Velvet Choker past its limit, decision #475): to the discard pile unplayed (CardCmd.AutoPlay).
         var refused = RefusesToPlay(state, ownPlays);
-        if (player == Who.You && !refused) state.AutoPlayed++;
         var simPlayer = state.MutablePlayer(player);
         if (simPlayer.AutoHand != null) simPlayer.AutoHand = simPlayer.AutoHand.Where(handCard => handCard.Id != id).ToList();
         if (plays.Count == 0 || refused)
@@ -373,6 +375,8 @@ public static partial class SimEngine
                 },
                 card.Exhausting);
         }
+        // It plays: a card play logged (decision #823).
+        if (player == Who.You) state.AutoPlayed++;
         // Held to the game's auto-plays (decision #738): the card it played next, at the enemy it aimed it at.
         var heldPlays = HeldPlays(state, player, plays, NextHeld(state)?.IsPileCard(card.Key) == true);
         if (heldPlays == null) return new[] { state };
@@ -960,7 +964,6 @@ public static partial class SimEngine
         }
         // A listener's ShouldPlay says no (Smoggy's Smog cards, decision #475): to its result pile unplayed (CardCmd.AutoPlay's MoveToResultPileWithoutPlaying).
         if (RefusesToPlay(state, built.Plays)) return Unplayed(built);
-        if (player == Who.You) state.AutoPlayed++;
         var target = state.CurrentPlay?.Target ?? Who.None;
         IReadOnlyList<SimPlay> plays = built.Plays.Count == 1 && built.Plays[0].TargetId < 0
             ? built.Plays
@@ -969,11 +972,13 @@ public static partial class SimEngine
             : built.Plays.Where(play => state.Enemy(play.TargetId) is { Alive: true, Hittable: true }).ToList();
         if (atPlayTarget && plays.Count == 0 && built.Plays.Count > 0)
         {
-            state.Unmodelled ??= "a card auto-played at the play's target has no play built at it";
+            if (player == Who.You) state.AutoPlayed++;
+            state.Unmodelled ??= AtTargetUnbuilt;
             return new[] { state };
         }
-        // Unplayable, or no enemy to hit: to its result pile unplayed (CardCmd.MoveToResultPileWithoutPlaying).
+        // Unplayable, or no enemy to hit: to its result pile unplayed (CardCmd.MoveToResultPileWithoutPlaying), no card play logged (decision #823).
         if (plays.Count == 0) return Unplayed(built);
+        if (player == Who.You) state.AutoPlayed++;
         // Held to the game's auto-plays (decision #738): the card it played next, at the enemy it aimed it at.
         var heldPlays = HeldPlays(state, player, plays, NextHeld(state)?.IsPileCard(card.Key) == true);
         if (heldPlays == null) return new[] { state };

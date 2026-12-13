@@ -106,6 +106,26 @@ public class AutoPlayUnfollowedTests
         Assert.Equal(5 - 1 - 1, branch.You.HandCount); // the card played, and the Strike gone to the discard pile
         // Both in your discard pile (decision #820), the Strike as a card of unknown kind there: its play carries no profile.
         Assert.Equal(2, branch.You.Draw!.DiscardCount);
+        // No card play logged for it (CombatHistory.CardPlayStarted is OnPlayWrapper's): no auto-play (decision #823).
+        Assert.Equal(0, branch.AutoPlayed);
+    }
+
+    [Fact]
+    public void ACardOfYourHandAtThePlaysTargetWithNoPlayBuiltThereIsUnknown()
+    {
+        // Given the play's target, CardCmd.AutoPlay plays it there, alive or not: the Strike's play is built only at enemy 2, not the play's enemy 1.
+        var state = Board();
+        state.You.AutoHand = new() { InHand(id: 5, Listed, StrikeAt(target: 2, handCard: 5)) };
+        var card = new SimPlay
+        {
+            Name = "Card", HandCard = 7, HandDelta = -1, TargetId = 1,
+            Card = new SimCardPlay(new SimCard("Card", SimCardType.Skill) { HandId = 7 }, Who.You, Target: 1, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+            Body = { new AutoPlayCardsAction(Key, SimPile.Hand, AutoPlayWay.Random, Count: 1) { AtTarget = true } },
+        };
+        var branch = Assert.Single(ThePlay.Leaves(state, card));
+        Assert.Equal(SimEngine.AtTargetUnbuilt, branch.Unmodelled);
+        Assert.True(branch.AutoPlaysUnknown);
+        Assert.Equal(1, branch.AutoPlayed);
     }
 
     [Fact]

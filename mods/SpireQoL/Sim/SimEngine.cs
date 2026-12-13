@@ -2564,11 +2564,11 @@ public static partial class SimEngine
                 result.AddRange(LeavesHandUnplayed(branch, player, card));
                 continue;
             }
-            if (yours) branch.AutoPlayed++;
             var simPlayer = branch.MutablePlayer(player);
             simPlayer.AutoHand = simPlayer.AutoHand!.Where(handCard => handCard.Id != card.Id).ToList();
             if (card.Plays.Count == 0)
             {
+                if (yours) branch.AutoPlayed++;
                 branch.AutoPlaysUnknown = true;
                 branch.Unmodelled ??= $"{card.Name} auto-played at end of turn: its play isn't simulated";
                 Picked(branch, player, new SimPick(card.Key, Target: Who.None));
@@ -2580,10 +2580,11 @@ public static partial class SimEngine
                 : card.Plays.Where(play => branch.Enemy(play.TargetId) is { Alive: true, Hittable: true }).ToList();
             if (plays.Count == 0)
             {
-                // No target: it goes to the discard pile unplayed (CardCmd.AutoPlay).
+                // No target: it goes to the discard pile unplayed (CardCmd.AutoPlay), no card play logged (decision #823).
                 result.AddRange(LeavesHandUnplayed(branch, player, card));
                 continue;
             }
+            if (yours) branch.AutoPlayed++;
             var targetWeight = branch.Weight / plays.Count;
             for (var j = 0; j < plays.Count; j++)
             {

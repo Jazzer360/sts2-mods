@@ -181,4 +181,62 @@ public class UnplayedResultPileTests
         Assert.Equal(1, branch.You.ExhaustPile);
         Assert.Equal(50 - 7, branch.You.Hp);
     }
+
+    // ---- No auto-play: the fight's log records a card play only where OnPlayWrapper runs (CombatHistory.CardPlayStarted), and a card that doesn't play never
+    // reaches it, so the forecast check's held auto-plays (its CardPlayStartedEntry list) have none for it (decision #823).
+
+    /// <summary>The board with nothing refusing an auto-play, and the enemy not hittable (nothing for an Attack to aim at).</summary>
+    private static SimState NothingToAimAt()
+    {
+        var state = Board();
+        state.You.Powers = state.You.Powers.Without(PowerId.Sloth);
+        state.Enemies[0].Hittable = false;
+        return state;
+    }
+
+    [Fact]
+    public void AStampedePickWithNoEnemyToAimAtIsNoAutoPlay()
+    {
+        var state = NothingToAimAt();
+        state.You.Stampede = 1;
+        state.You.AutoHand = new() { new SimHandCard { Id = 5, Name = Strike.Name, IsAttack = true, Plays = { StrikeAt(Strike, handCard: 5) } } };
+        var branch = Assert.Single(SimEngine.Run(state).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(0, branch.AutoPlayed);
+        Assert.Empty(branch.AutoPicks);
+        Assert.Contains(branch.You.Draw!.Discard, group => group.Card.Key == "strike");
+        // The game's log as the turn ended: no card play started.
+        var held = new AutoPlaysHeld(Played: 0, Picks: Array.Empty<SimPick>());
+        Assert.True(held.Holds(branch));
+        Assert.True(held.FollowedEvery(branch));
+    }
+
+    [Fact]
+    public void ADrawnStrikeWithNoEnemyToAimAtIsNoAutoPlay()
+    {
+        var state = NothingToAimAt();
+        state.You.Powers = state.You.Powers.With(PowerId.Hellraiser, amount: 1, data: 0);
+        state.You.Draw = new SimDrawPile { Rest = new() { new SimDrawGroup(HellStrike(Strike), 1) } };
+        var branch = Assert.Single(ThePlay.Leaves(state, DrawOne));
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(0, branch.AutoPlayed);
+        Assert.Contains(branch.You.Draw!.Discard, group => group.Card.Key == "strike");
+    }
+
+    [Fact]
+    public void ACardFromTheDrawPileThatCantPlayIsNoAutoPlay()
+    {
+        // Unplayable (no play built), auto-played off the draw pile and sent to the discard pile unplayed.
+        var state = NothingToAimAt();
+        state.You.Draw = new SimDrawPile { Rest = new() { new SimDrawGroup(new SimDrawCard("unplayable") { FromPile = new SimHandCard { Name = "Unplayable" } }, 1) } };
+        var cascade = new SimPlay
+        {
+            Name = "Cascade", HandCard = 7, HandDelta = -1,
+            Card = new SimCardPlay(new SimCard("Cascade", SimCardType.Skill), Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+            Body = { new AutoPlayFromDrawAction(1) },
+        };
+        var branch = Assert.Single(ThePlay.Leaves(state, cascade));
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(0, branch.AutoPlayed);
+    }
 }

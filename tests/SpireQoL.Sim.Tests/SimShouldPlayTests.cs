@@ -121,9 +121,10 @@ public class SimShouldPlayTests
         // Refused, it went to your discard pile unplayed (CardCmd.AutoPlay's MoveToResultPileWithoutPlaying): out of your exhaust pile either way.
         Assert.All(outcome.Branches, branch => Assert.Equal(0, branch.You.ExhaustPile));
         Assert.All(outcome.Branches, branch => Assert.Null(branch.You.Copies));
-        // The auto-plays counted: the Defend alone in the first; the Unplayable card (to the discard pile) and Howl from Beyond in the second.
+        // The auto-plays counted: the Defend alone in the first; Howl from Beyond alone in the second, the Unplayable card going to the discard pile unplayed
+        // (no card play logged: decision #823).
         Assert.Contains(outcome.Branches, branch => branch.You.Block == 5 && branch.Enemy(id: 1)!.Hp == 50 && branch.AutoPlayed == 1);
-        Assert.Contains(outcome.Branches, branch => branch.You.Block == 0 && branch.Enemy(id: 1)!.Hp == 32 && branch.AutoPlayed == 2);
+        Assert.Contains(outcome.Branches, branch => branch.You.Block == 0 && branch.Enemy(id: 1)!.Hp == 32 && branch.AutoPlayed == 1);
     }
 
     [Fact]
