@@ -376,6 +376,25 @@ public class MoveAddsTests
     }
 
     [Fact]
+    public void ACreatureSomeBranchesHaveIsPutBeforeEveryCreatureOfAGreaterId()
+    {
+        // The creature the first branch lacks goes in id order (AddInIdOrder): one of a smaller id than every creature there goes first, where it would
+        // stand had it joined there; one of a greater id than all goes last.
+        var summoner = Summoner();
+        summoner.Id = 2;
+        var start = Fight(summoner);
+        foreach (var (joined, order) in new[] { (1, new[] { 1, 2 }), (3, new[] { 2, 3 }) })
+        {
+            var with = start.Clone();
+            with.Weight = 0.5;
+            with.Enemies.Insert(joined < 2 ? 0 : 1, new SimEnemy { Id = joined, Name = "Zapbot", Monster = "Zapbot", Hp = 18, MaxHp = 18, AddedBy = 2 });
+            var without = start.Clone();
+            without.Weight = 0.5;
+            Assert.Equal(order, SimEngine.Certain(start, new List<SimState> { without, with }).Enemies.Select(enemy => enemy.Id));
+        }
+    }
+
+    [Fact]
     public void ACreatureThereByAChanceLeavesTheBoardsLaterTurnsFollowed()
     {
         // The Summoner's TWO or ONE: the Zapbot joins in half the branches. The projection goes on with it there by that chance (decision #601), each later

@@ -146,4 +146,30 @@ public class ProjectionHeldAutoPlaysTests
         var hits = SimEngine.Project(MakesACard(stampede: 2), Turns, held: held).Of(turn: 0, enemyId: 0, move: "JAB")!;
         Assert.NotNull(hits.Unknown);
     }
+
+    [Fact]
+    public void ABranchHoldsThePlaysAsManyAndTheSamePicksOrAsFarAsItFollowedThem()
+    {
+        // Two auto-plays happened: the plain Attack at the enemy, then the one that weakens it. A branch followed to the end holds them only with as
+        // many plays and the same picks (FollowedEvery too); one whose picks went unknown part-way, only with no more plays and its picks a start of them.
+        var plain = new SimPick(new HandCardKey("Attack11", Digest: 11), Target: 0);
+        var weakens = new SimPick(new HandCardKey("Attack12", Digest: 12), Target: 0);
+        var held = new AutoPlaysHeld(Played: 2, new[] { plain, weakens });
+        SimState Branch(int played, bool unknown, params SimPick[] picks)
+        {
+            var branch = new SimState { AutoPlayed = played, AutoPlaysUnknown = unknown };
+            branch.AutoPicks.AddRange(picks);
+            return branch;
+        }
+        Assert.True(held.Holds(Branch(played: 2, unknown: false, plain, weakens)));
+        Assert.True(held.FollowedEvery(Branch(played: 2, unknown: false, plain, weakens)));
+        Assert.False(held.Holds(Branch(played: 2, unknown: false, weakens, plain)));
+        Assert.False(held.FollowedEvery(Branch(played: 2, unknown: false, weakens, plain)));
+        Assert.False(held.FollowedEvery(Branch(played: 1, unknown: false, plain, weakens)));
+        // Unknown after the first pick: held where it played no more and picked as the game did so far.
+        Assert.True(held.Holds(Branch(played: 1, unknown: true, plain)));
+        Assert.False(held.Holds(Branch(played: 3, unknown: true, plain)));
+        Assert.False(held.Holds(Branch(played: 1, unknown: true, weakens)));
+        Assert.False(held.Holds(Branch(played: 2, unknown: true, plain, weakens, plain)));
+    }
 }
