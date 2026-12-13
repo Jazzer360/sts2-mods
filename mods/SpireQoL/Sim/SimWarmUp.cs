@@ -19,13 +19,14 @@ public static class SimWarmUp
         start.You.Powers = start.You.Powers.Add(PowerId.Vulnerable, delta: 1);
         start.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("plain"), Count: 5) }, Discard = { new SimDrawGroup(new SimDrawCard("plain"), Count: 1) } };
         start.Enemies.Add(new SimEnemy { Id = 0, Name = "warm-up", Hp = 40, Hits = { 6 }, IntendsToAttack = true, Powers = PowerSet.Empty.Add(PowerId.Strength, delta: 1) });
-        var outcomes = SimEngine.Run(start).Branches.Count;
-        outcomes += new SimSearch(start, Play("WarmUpStrike", SimCardType.Attack, target: 0, new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 6, SimProps.Move))))
+        // Each count set apart (decision #821): a Count added in place, its mutant a Sum, fails the build outside itself under mutation testing.
+        var turnEnd = SimEngine.Run(start).Branches.Count;
+        var strike = new SimSearch(start, Play("WarmUpStrike", SimCardType.Attack, target: 0, new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 6, SimProps.Move))))
             .SearchAll().Branches.Count;
-        outcomes += new SimSearch(start, Play("WarmUpDefend", SimCardType.Skill, target: Who.None, new GainBlockAction(Times: 1, Base: 5, SimProps.Move)))
+        var defend = new SimSearch(start, Play("WarmUpDefend", SimCardType.Skill, target: Who.None, new GainBlockAction(Times: 1, Base: 5, SimProps.Move)))
             .SearchAll().Branches.Count;
         _ = start.FullKey();
-        return outcomes;
+        return turnEnd + strike + defend;
     }
 
     private static SimScript Play(string name, SimCardType type, int target, SimAction body) => new()

@@ -320,6 +320,20 @@ public class ProjectionTests
     }
 
     [Fact]
+    public void ARitualOnlyTheLaterOutcomeGivesMakesTheLaterHitsCountOnlyWhatsCertainToo()
+    {
+        // Decision #604 with the attack the first outcome: the first branch is the one without Ritual, which only the other has.
+        var state = Fight(Attacker(id: 0, hp: 60, hit: 4), Attacker(id: 1, hp: 60, hit: 7));
+        var chant = new ProjectedMove("CHANT") { Actions = new SimAction[] { new MovePowerAction(PowerId.Ritual, Amount: 3, To: new[] { 1 }, Debuff: false) } };
+        var pick = new ProjectedChoice(EnemyId: 0, new[] { (Attack("JAB", damage: 4), 0.5), (chant, 0.5) });
+        IReadOnlyList<ProjectedChoice> Club() => new[] { Certain(enemyId: 1, Attack("CLUB", damage: 7)) };
+        var projection = SimEngine.Project(state, Turns(new[] { Club()[0], pick }, Club().ToArray()));
+        var club = projection.Of(turn: 1, enemyId: 1, move: "CLUB")!;
+        Assert.Equal(new[] { 7 }, club.Lands);
+        Assert.Contains("a roll changes what E1's hits count", club.Uncertain);
+    }
+
+    [Fact]
     public void VulnerableOnlySomeOutcomesAddToMakesTheLaterHitsCountOnlyWhatsCertain()
     {
         // Decision #608: you're Vulnerable already, and the first enemy picks at random between adding 2 more and attacking. Both outcomes leave you
