@@ -350,9 +350,7 @@ public static partial class SimEngine
         state.DrawnCardLeftHand = true;
         // The copy drawn plays (from your hand: it's there once drawn), so its plays are its own.
         var ownPlays = auto.CopyWithId(id).Plays;
-        IReadOnlyList<SimPlay> plays = ownPlays.Count == 1 && ownPlays[0].TargetId < 0
-            ? ownPlays
-            : ownPlays.Where(play => state.Enemy(play.TargetId) is { Alive: true, Hittable: true }).ToList();
+        var plays = AtAHittableEnemy(state, ownPlays);
         // A listener's ShouldPlay says no (Sloth or Velvet Choker past its limit, decision #475): to the discard pile unplayed (CardCmd.AutoPlay).
         var refused = RefusesToPlay(state, ownPlays);
         var simPlayer = state.MutablePlayer(player);
@@ -898,7 +896,7 @@ public static partial class SimEngine
         for (var i = 0; i < pile.Rest.Count; i++)
         {
             var group = pile.Rest[i];
-            var kept = keptGroups == null || (keptGroups[i] = KeptByHeld(state, player, group.Card, upgrade));
+            var kept = keptGroups == null || (keptGroups[i] = KeptByHeld(state, player, group.Card, upgrade, atTarget: false));
             if (Built(group.Card)) { if (kept) groups++; }
             else
             {
@@ -965,11 +963,10 @@ public static partial class SimEngine
         // A listener's ShouldPlay says no (Smoggy's Smog cards, decision #475): to its result pile unplayed (CardCmd.AutoPlay's MoveToResultPileWithoutPlaying).
         if (RefusesToPlay(state, built.Plays)) return Unplayed(built);
         var target = state.CurrentPlay?.Target ?? Who.None;
-        IReadOnlyList<SimPlay> plays = built.Plays.Count == 1 && built.Plays[0].TargetId < 0
-            ? built.Plays
-            // At the target it's given, alive or not (CardCmd.AutoPlay picks one only when it's given none).
-            : atPlayTarget ? built.Plays.Where(play => play.TargetId == target).ToList()
-            : built.Plays.Where(play => state.Enemy(play.TargetId) is { Alive: true, Hittable: true }).ToList();
+        // At the target it's given, alive or not (CardCmd.AutoPlay picks one only when it's given none).
+        var plays = atPlayTarget && !(built.Plays.Count == 1 && built.Plays[0].TargetId < 0)
+            ? built.Plays.Where(play => play.TargetId == target).ToList()
+            : AtAHittableEnemy(state, built.Plays);
         if (atPlayTarget && plays.Count == 0 && built.Plays.Count > 0)
         {
             if (player == Who.You) state.AutoPlayed++;

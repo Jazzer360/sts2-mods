@@ -50,21 +50,36 @@ public static partial class SimEngine
 
     /// <summary>
     /// A hand card a random or listed auto-play may take, held to the game's (decision #738): any where they aren't held; else one that wouldn't play (a
-    /// listener's ShouldPlay says no: the game logs no play of it), or the card the game played next.
+    /// listener's ShouldPlay says no, or, given no target, no enemy to aim at: the game logs no play of it, decision #824), or the card the game played next.
     /// </summary>
-    private static bool KeptByHeld(SimState state, int player, SimHandCard card) =>
-        !HoldsAutoPlays(state, player) || card.Plays.Count > 0 && RefusesToPlay(state, card.Plays) || NextHeld(state)?.IsHandCard(card.Id) == true;
+    private static bool KeptByHeld(SimState state, int player, SimHandCard card, bool atTarget) =>
+        !HoldsAutoPlays(state, player) || card.Plays.Count > 0 && WontPlay(state, card.Plays, atTarget) || NextHeld(state)?.IsHandCard(card.Id) == true;
 
     /// <summary>
-    /// A pile's card an auto-play may take, held to the game's (decision #738): any where they aren't held; else one that wouldn't play (unplayable, or a
-    /// listener's ShouldPlay says no: the game logs no play of it), or one of the profile the game played next (one whose play isn't built too: unknown then).
+    /// A pile's card an auto-play may take, held to the game's (decision #738): any where they aren't held; else one that wouldn't play (unplayable, a
+    /// listener's ShouldPlay says no, or, given no target, no enemy to aim at: the game logs no play of it, decision #824), or one of the profile the game
+    /// played next (one whose play isn't built too: unknown then).
     /// </summary>
-    private static bool KeptByHeld(SimState state, int player, SimDrawCard card, bool upgrade)
+    private static bool KeptByHeld(SimState state, int player, SimDrawCard card, bool upgrade, bool atTarget)
     {
         if (!HoldsAutoPlays(state, player)) return true;
-        if ((upgrade ? card.FromPileUpgraded : card.FromPile) is { } built && (built.Plays.Count == 0 || RefusesToPlay(state, built.Plays))) return true;
+        if ((upgrade ? card.FromPileUpgraded : card.FromPile) is { } built && (built.Plays.Count == 0 || WontPlay(state, built.Plays, atTarget))) return true;
         return NextHeld(state)?.IsPileCard(card.Key) == true;
     }
+
+    /// <summary>
+    /// CardCmd.AutoPlay won't play the card (both branches; decisions #820, #823): a listener's ShouldPlay says no, or, given no target
+    /// (<paramref name="atTarget"/> false), it's aimed at an enemy and none is hittable (<see cref="AtAHittableEnemy"/>).
+    /// </summary>
+    private static bool WontPlay(SimState state, IReadOnlyList<SimPlay> plays, bool atTarget) =>
+        RefusesToPlay(state, plays) || !atTarget && AtAHittableEnemy(state, plays).Count == 0;
+
+    /// <summary>
+    /// The plays of a card CardCmd.AutoPlay is given no target for (both branches): a card aimed at no one, its one play; one aimed at an enemy, its plays at
+    /// a hittable one (the game picks among CombatState.HittableEnemies at random). None: it finds no target, and goes to its result pile unplayed.
+    /// </summary>
+    private static IReadOnlyList<SimPlay> AtAHittableEnemy(SimState state, IReadOnlyList<SimPlay> plays) =>
+        plays.Count == 1 && plays[0].TargetId < 0 ? plays : plays.Where(play => state.Enemy(play.TargetId) is { Alive: true, Hittable: true }).ToList();
 
     /// <summary>
     /// An auto-play none of whose cards is the one the game played next (decision #738): the branch is unknown (AutoPlayNotFollowed), never one the game didn't
@@ -171,7 +186,7 @@ public static partial class SimEngine
                 if (picks.Count == 0) return new[] { state };
                 var total = picks.Sum(pick => pick.Count);
                 // Held to the game's auto-plays (decision #738): the cards of the one it played next, each with its share of the roll.
-                var kept = HoldsAutoPlays(state, owner) ? picks.Where(pick => KeptByHeld(state, owner, pick.Card, action.Upgraded)).ToList() : picks;
+                var kept = HoldsAutoPlays(state, owner) ? picks.Where(pick => KeptByHeld(state, owner, pick.Card, action.Upgraded, action.AtTarget)).ToList() : picks;
                 if (kept.Count == 0) return NoneHeld(state);
                 var result = new List<SimState>();
                 // The last option is the branch it rolls from (decisions #498, #502, #504: a copy fewer; each copy is made from it before it changes).
@@ -221,7 +236,7 @@ public static partial class SimEngine
         var yours = owner == Who.You;
         // Held to the game's auto-plays (decision #738): the card it played next, with its share of the roll.
         var weight = state.Weight / candidates.Count;
-        if (HoldsAutoPlays(state, owner) && (candidates = candidates.Where(card => KeptByHeld(state, owner, card)).ToList()).Count == 0) return NoneHeld(state);
+        if (HoldsAutoPlays(state, owner) && (candidates = candidates.Where(card => KeptByHeld(state, owner, card, action.AtTarget)).ToList()).Count == 0) return NoneHeld(state);
         var frame = state.SaveFrame();
         var result = new List<SimState>();
         // The last option is the branch it rolls from (decision #502: a copy fewer, as every roll's; each copy is made from it before it changes).
@@ -248,9 +263,9 @@ public static partial class SimEngine
                 continue;
             }
             var target = branch.CurrentPlay?.Target ?? Who.None;
-            IReadOnlyList<SimPlay>? plays = card.Plays.Count == 1 && card.Plays[0].TargetId < 0 ? card.Plays
-                : action.AtTarget ? card.Plays.Where(play => play.TargetId == target).ToList()
-                : card.Plays.Where(play => branch.Enemy(play.TargetId) is { Alive: true, Hittable: true }).ToList();
+            IReadOnlyList<SimPlay>? plays = action.AtTarget && !(card.Plays.Count == 1 && card.Plays[0].TargetId < 0)
+                ? card.Plays.Where(play => play.TargetId == target).ToList()
+                : AtAHittableEnemy(branch, card.Plays);
             if (plays.Count == 0 && action.AtTarget)
             {
                 // Given the play's target, CardCmd.AutoPlay plays it there, alive or not: a play not built at it is unknown, as a pile's card's (PlayFromPile).
@@ -406,7 +421,7 @@ public static partial class SimEngine
         {
             last = -1;
             for (var i = 0; i < listed.PileCards.Count; i++)
-                if (KeptByHeld(state, owner, listed.PileCards[i].Card, action.Upgraded)) last = i;
+                if (KeptByHeld(state, owner, listed.PileCards[i].Card, action.Upgraded, action.AtTarget)) last = i;
             if (last < 0) return NoneHeld(state);
         }
         var result = new List<SimState>();
@@ -415,7 +430,7 @@ public static partial class SimEngine
         for (var i = 0; i <= last; i++)
         {
             var group = listed.PileCards[i];
-            if (!KeptByHeld(state, owner, group.Card, action.Upgraded)) continue;
+            if (!KeptByHeld(state, owner, group.Card, action.Upgraded, action.AtTarget)) continue;
             var branch = state.Branch(last: i == last);
             branch.Weight = weight * group.Count / total;
             var index = i;

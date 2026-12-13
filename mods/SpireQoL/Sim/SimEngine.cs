@@ -2575,9 +2575,7 @@ public static partial class SimEngine
                 result.Add(branch);
                 continue;
             }
-            var plays = card.Plays.Count == 1 && card.Plays[0].TargetId < 0
-                ? card.Plays
-                : card.Plays.Where(play => branch.Enemy(play.TargetId) is { Alive: true, Hittable: true }).ToList();
+            var plays = AtAHittableEnemy(branch, card.Plays);
             if (plays.Count == 0)
             {
                 // No target: it goes to the discard pile unplayed (CardCmd.AutoPlay), no card play logged (decision #823).

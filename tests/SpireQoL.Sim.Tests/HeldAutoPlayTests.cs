@@ -201,6 +201,64 @@ public class HeldAutoPlayTests
     }
 
     [Fact]
+    public void AListedCardOfYourHandWithNoEnemyToHitIsNoLoggedPlayAndIsPassedOver()
+    {
+        // Cho Chorus over a Strike whose enemy can't be hit and a Defend: CardCmd.AutoPlay, given no target, finds none for the Strike and sends it to the
+        // discard pile unplayed (no card play logged, both branches); the game logged the Defend alone.
+        var board = Board();
+        board.Enemies[0].Hittable = false;
+        board.You.AutoHand = new()
+        {
+            new SimHandCard { Id = 5, Name = "StrikeIronclad", IsAttack = true, AutoPlayedBy = Listed, Plays = { Hits(damage: 6, handCard: 5) } },
+            new SimHandCard { Id = 6, Name = "DefendIronclad", AutoPlayedBy = Listed, Plays = { Blocks(block: 5, handCard: 6) } },
+        };
+        var play = Card(new AutoPlayCardsAction(Key, SimPile.Hand, AutoPlayWay.Each, Count: 0));
+        var branch = Assert.Single(ThePlay.Leaves(Held(board, new SimMadeAutoPlay(HandId: 6, Array.Empty<string>(), Who.None)), play));
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(5, branch.You.Block);
+        Assert.Equal(100, TotalHp(branch));
+        Assert.Equal(1, branch.AutoPlayed);
+    }
+
+    [Fact]
+    public void ARandomCardOfYourHandWithNoEnemyToHitIsPassedOverInEitherOrder()
+    {
+        // Two random picks of your hand over the same Strike and Defend, the game's log the Defend alone: the Strike unplayed first or second, each kept.
+        var board = Board();
+        board.Enemies[0].Hittable = false;
+        board.You.AutoHand = new()
+        {
+            new SimHandCard { Id = 5, Name = "StrikeIronclad", IsAttack = true, AutoPlayedBy = Listed, Plays = { Hits(damage: 6, handCard: 5) } },
+            new SimHandCard { Id = 6, Name = "DefendIronclad", AutoPlayedBy = Listed, Plays = { Blocks(block: 5, handCard: 6) } },
+        };
+        var play = Card(new AutoPlayCardsAction(Key, SimPile.Hand, AutoPlayWay.Random, Count: 2));
+        var played = ThePlay.Leaves(Held(board, new SimMadeAutoPlay(HandId: 6, Array.Empty<string>(), Who.None)), play);
+        Assert.Equal(1, played.Sum(branch => branch.Weight), precision: 9);
+        Assert.All(played, branch =>
+        {
+            Assert.Null(branch.Unmodelled);
+            Assert.Equal(5, branch.You.Block);
+        });
+    }
+
+    [Fact]
+    public void APileCardWithNoEnemyToHitIsNoLoggedPlayAndIsPassedOver()
+    {
+        // Cascade at 2 over a Strike and a Defend, neither enemy hittable: the Strike goes to the discard pile unplayed; the game logged the Defend alone.
+        var board = Board(rest: new() { new SimDrawGroup(Strike, 1), new SimDrawGroup(Defend, 1) });
+        board.Enemies[0].Hittable = false;
+        board.Enemies[1].Hittable = false;
+        var played = ThePlay.Leaves(Held(board, Pile("defend")), FromTop(count: 2));
+        Assert.Equal(1, played.Sum(branch => branch.Weight), precision: 9);
+        Assert.All(played, branch =>
+        {
+            Assert.Null(branch.Unmodelled);
+            Assert.Equal(5, branch.You.Block);
+            Assert.Equal(100, TotalHp(branch));
+        });
+    }
+
+    [Fact]
     public void NothingHeldLeavesTheBranchKeysAsTheyWere()
     {
         var board = Board(rest: new() { new SimDrawGroup(Strike, 1), new SimDrawGroup(Defend, 3) });

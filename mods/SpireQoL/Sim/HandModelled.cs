@@ -72,7 +72,7 @@ public static class HandModelled
             new[] { "SimEngine.Choose", "SimEngine.ChooseAmong", "SimEngine.MadeMatch", "SimEngine.ProfileOptions", "SimEngine.PickInHand" },
             new[] { "CardSelectCmd.FromHand", "CardSelectCmd.FromCombatPile", "CardSelectCmd.LogChoice" }),
         new("A card a play auto-plays at random, where the game's log of the cards it played is given (the play audit's: decision #738): only the branches that play the card it played next, at the enemy it aimed it at; one that wouldn't play passed over, as the game logs no play of it; a branch that played another, or fewer, left out as the play ends",
-            new[] { "SimEngine.HoldsAutoPlays", "SimEngine.NextHeld", "SimEngine.NotFollowed", "SimEngine.KeptByHeld", "SimEngine.NoneHeld", "SimEngine.HeldPlays", "SimEngine.AutoPlaysHeldToTheEnd" },
+            new[] { "SimEngine.HoldsAutoPlays", "SimEngine.NextHeld", "SimEngine.NotFollowed", "SimEngine.KeptByHeld", "SimEngine.WontPlay", "SimEngine.NoneHeld", "SimEngine.HeldPlays", "SimEngine.AutoPlaysHeldToTheEnd" },
             new[] { "CardCmd.AutoPlay" }),
         new("A player's hand checked for empty (decision #436): once their card's play or potion's use has resolved, Hook.AfterHandEmptied where the fight goes on, no card or potion of theirs is still being played and their hand holds nothing; the turn's phase as the simulation stands",
             new[] { "SimEngine.HandEmptied", "SimEngine.TurnPhaseOf" },
@@ -132,7 +132,7 @@ public static class HandModelled
             new[] { "SimEngine.AutoPlayFromDraw", "SimEngine.AutoPlayTop", "SimEngine.UnbuiltFromPile", "SimEngine.PlayFromPile", "SimEngine.AutoPlayDrawn", "SimEngine.InvincibleFromPile", "SimEngine.AutoPlayFromHand", "SimEngine.Picked", "SimEngine.AutoPostPlay", "SimEngine.AutoPostPlayOf",
                 "SimEngine.RunAutoPlayCards", "SimEngine.AutoPlayRandom", "SimEngine.AutoPlayListed", "SimEngine.ListCards", "SimEngine.PlayFromHand", "SimEngine.PlayFromExhaust",
                 "SimEngine.LeavesHandUnplayed", "SimEngine.UnplayedToResultPile", "SimEngine.ExhaustsUnplayed", "SimEngine.UnplayedExhaustHeard", "SimEngine.UnplayedIntoDiscardPile",
-                "SimEngine.HandCardIntoExhaustPile" },
+                "SimEngine.HandCardIntoExhaustPile", "SimEngine.AtAHittableEnemy" },
             new[] { "CardPileCmd.AutoPlayFromDrawPile", "CardCmd.AutoPlay", "CardModel.MoveToResultPileWithoutPlaying", "CardPileCmd.RemoveFromCombat", "Hook.BeforeCardAutoPlayed", "Hook.AfterAutoPostPlayPhaseEntered", "IAmInvincible.AfterAutoPostPlayPhaseEntered" }),
         new("Orbs: the slots, a channel into them (the front one evoked when they're full), an evoke out of them, the passives' order at the turn's end, " +
             "TriggerPassive's count and its loop, a random orb, and the orb hooks' pipelines; an orb's damage and block as its code's commands run them " +
