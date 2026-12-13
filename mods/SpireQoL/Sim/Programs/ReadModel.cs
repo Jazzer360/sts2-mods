@@ -3294,7 +3294,7 @@ public sealed class ReadModel : SimModel
                         // take's of one type) may be Ethereal or not: whether the copy exhausts as the turn ends isn't known.
                         if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
                         if (!ethereal && args.State.EventCard is { EtherealUnread: true }) args.State.Unmodelled ??= CopiedEtherealUnread;
-                        SimEngine.AddToHand(args.State, args.Owner, count: 1, ethereal || args.State.EventCard?.Ethereal == true);
+                        SimEngine.AddToHand(args.State, args.Owner, count: 1, ethereal || args.State.EventCard?.Ethereal == true, type: args.State.EventCard?.Type ?? SimCardType.None);
                         var copied = args.State.EventCard is { } eventCard && ethereal && !eventCard.Ethereal ? eventCard with { Ethereal = true } : args.State.EventCard;
                         return SimEngine.ProcCardEvent(args.State, CardEvent.Generated, count: 1, args.Owner, onEach: SimEngine.TallyFor(Name, Tab, CardEvent.Generated, args.Owner), card: copied);
                     };
@@ -3303,7 +3303,7 @@ public sealed class ReadModel : SimModel
                     var played = args.Play;
                     if (played == null) return One(args.State);
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
-                    SimEngine.AddToHand(args.State, args.Owner, count: 1, ethereal || played.Card.Ethereal);
+                    SimEngine.AddToHand(args.State, args.Owner, count: 1, ethereal || played.Card.Ethereal, type: played.Card.Type);
                     var made = ethereal && !played.Card.Ethereal ? played.Card with { Ethereal = true } : played.Card;
                     return SimEngine.ProcCardEvent(args.State, CardEvent.Generated, count: 1, args.Owner, onEach: SimEngine.TallyFor(Name, Tab, CardEvent.Generated, args.Owner), card: made);
                 };
@@ -3524,8 +3524,11 @@ public sealed class ReadModel : SimModel
                     if (args.State.Forecasting) return One(args.State); // a projection follows no one's HP (decision #308)
                     enemy = args.State.MutableEnemy(args.Owner)!;
                     if (!enemy.Alive && hp > 0) enemy.Revived = true;
-                    // CreatureCmd.SetCurrentHp tells the change it makes (decision #424).
-                    var before = Math.Max(0, enemy.Hp);
+                    // CreatureCmd.SetMaxHp first (decision #816): Creature.SetMaxHpInternal sets the max (999999999 at most) and lowers the HP to it with
+                    // nothing told; then CreatureCmd.SetCurrentHp tells the change it makes (decision #424), so a lower HP set this way is told nothing.
+                    var maxHp = Math.Min(hp, 999999999);
+                    var before = Math.Min(Math.Max(0, enemy.Hp), maxHp);
+                    enemy.MaxHp = maxHp;
                     enemy.Hp = hp;
                     SimEngine.TellHpChanged(args.State, enemy.Id, hp - before);
                     return One(args.State);
@@ -4215,8 +4218,9 @@ public sealed class ReadModel : SimModel
             // Ethereal: the card drawn as its profile has it, the card played, or another event's card (one exhausted, made).
             case HookFact.CardEthereal: return (in HookArgs args) =>
             {
-                // A card your pick took is Ethereal where its profile says so; not saying so, it may still be (its profile follows Ethereal only where it fades).
-                if (!IsDrawHook(args.Hook) && IsCardEventHook(args.Hook) && args.State.EventCard is { Picked: true, Ethereal: false }) args.State.Unmodelled ??= PickedEtherealUnread;
+                // A card your pick took is Ethereal where its profile says so (Ethereal where it fades, a keyword pass's included: SimEngine.PickedCard); one known
+                // by its type alone (a take of one type, your hand's cards not read: SimCard.EtherealUnread) may be or not (decision #817).
+                if (!IsDrawHook(args.Hook) && IsCardEventHook(args.Hook) && args.State.EventCard is { Picked: true, Ethereal: false, EtherealUnread: true }) args.State.Unmodelled ??= PickedEtherealUnread;
                 return (IsDrawHook(args.Hook) ? args.State.DrawnCard?.Ethereal
                     : IsCardEventHook(args.Hook) ? args.State.EventCard?.Ethereal : IsCostHook(args.Hook) ? args.Costed?.Card.Ethereal : args.Play?.Card.Ethereal) == true ? 1m : 0m;
             };
@@ -4998,7 +5002,7 @@ public sealed class ReadModel : SimModel
     internal const string TakenTypeUnread = "a listener tests the type of a card exhausted or discarded, and which card it is isn't known";
     internal const string PickedClassUnread = "a listener tests which card you picked, and only what the simulation follows of it is known";
     internal const string MadeTypeUnread = "a listener tests the type of a card made at random, and the cards it can be differ in type or aren't read";
-    internal const string PickedEtherealUnread ="a listener tests whether a card you picked is Ethereal, and that isn't read";
+    internal const string PickedEtherealUnread = "a listener tests whether a card you picked is Ethereal, and that isn't read";
     internal const string CopiedEtherealUnread = "a copy of a card known only by its type joins your hand, and whether it's Ethereal isn't read";
     internal const string AmountOnTurnStartUnread = "a power's amount as its turn started, read outside the players' next turn's start";
 }

@@ -77,3 +77,50 @@ public class ExhaustedCardCopyTests
         Assert.Equal(44, branch.Enemy(id: 0)!.Hp);
     }
 }
+
+/// <summary>
+/// A listener testing whether a card your pick took is Ethereal (an exhaust's or a discard's card, SimEngine.PickedCard): its profile carries it (Ethereal
+/// where it fades: decision #812), so only a card known by its type alone (a take of one type with your hand's cards not read: SimCard.EtherealUnread)
+/// leaves it unknown (decision #817).
+/// </summary>
+public class PickedEtherealTests
+{
+    /// <summary>A power that gives its owner 5 block on each Ethereal card exhausted (`card.Keywords.Contains(CardKeyword.Ethereal)` in AfterCardExhausted).</summary>
+    private static readonly ReadModel BlocksOnAnEtherealExhaust = new(new ModelSpec("TestEtherealExhaustPower", ModelKind.Power, new[]
+    {
+        new HookProgram(HookName.AfterCardExhausted, new HookStep[]
+        {
+            new GainBlockStep(new HookConstant(5m), new HookConstant(0m)) { When = new HookTest("Test.AfterCardExhausted:0001", new HookFactValue(HookFact.CardEthereal)) },
+        }),
+    }));
+
+    private static SimState Exhausted(SimCard card)
+    {
+        var state = new SimState { Enemies = { new SimEnemy { Id = 0, Name = "E0", Hp = 50 } } };
+        state.You.Hp = 50;
+        state.You.HandCount = 3;
+        state.You.Powers = state.You.Powers.With(new PowerId("TestEtherealExhaustPower"), amount: 1);
+        state.EventCard = card;
+        return Assert.Single(BlocksOnAnEtherealExhaust.AfterCardEvent(state, Who.You, CardEvent.Exhausted, Who.You));
+    }
+
+    [Fact]
+    public void APickedCardsEtherealIsItsProfiles()
+    {
+        // Not Ethereal by its profile: no block, and known.
+        var plain = Exhausted(new SimCard("", SimCardType.Skill) { Picked = true });
+        Assert.Null(plain.Unmodelled);
+        Assert.Equal(0, plain.You.Block);
+        // Ethereal by its profile: 5 block.
+        var ethereal = Exhausted(new SimCard("", SimCardType.Skill) { Picked = true, Ethereal = true });
+        Assert.Null(ethereal.Unmodelled);
+        Assert.Equal(5, ethereal.You.Block);
+    }
+
+    [Fact]
+    public void ACardKnownByItsTypeAloneIsUnknown()
+    {
+        var unread = Exhausted(new SimCard("", SimCardType.Skill) { Picked = true, EtherealUnread = true });
+        Assert.Equal(ReadModel.PickedEtherealUnread, unread.Unmodelled);
+    }
+}

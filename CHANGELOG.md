@@ -15,6 +15,8 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Burning Sticks' copy of an Ethereal Skill, and Juggling's copies of an Ethereal Attack, are Ethereal in the prediction, as in the game: they exhaust as your turn ends, so Feel No Pain's block, Dark Embrace's draw and Charon's Ashes' damage for them show, where the copy was predicted to stay in your hand.
 - A card a play makes into your discard or draw pile is in that pile in the prediction, as in the game: Anger's, Undeath's, Adaptive Strike's and Outrage's copies, Overclock's Burn, Dirge's and Severance's Souls and the rest go where the game puts them (your discard pile, or a random spot in your draw pile), so a later draw that shuffles your discard pile in, or reaches into your draw pile, finds them; one rolled at random shows `?` when drawn.
 - The play check no longer reports Show Off coming off you after the attack of the card that shot its arrow ends without a kill: that is its own rule.
+- With Burning Sticks unused, the Ethereal copy Music Box or Juggling makes no longer leaves the end of your turn `?`: the copy is known to be the card it copies (an Attack, which Burning Sticks doesn't copy) as it exhausts.
+- The Waterfall Giant coming back about to blow gets its new max HP in the simulation, as in the game (its HP was set and its max left as it was).
 
 ### Spire QoL 2.2.1
 Game v0.115.0 covered: its melodies, Dislike You and the cards and powers it changed are read from its code. More of what happens as your turn ends is followed (your hand going to your discard pile, Dark Embrace's draws, Simpleton and Stampede, Encore), and the game's hand card numbers no longer hide behind the tabs.

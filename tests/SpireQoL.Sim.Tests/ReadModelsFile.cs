@@ -78,6 +78,13 @@ internal static class ReadModelsFile
         new[] { new HookProgram(HookName.AfterPowerAmountChanged, new HookStep[] { new GainBlockStep(new HookConstant(3m), new HookConstant(0m)) }) });
 
     /// <summary>
+    /// A power whose owner gains 100 Strength plus the change each time any creature's HP changes (AfterCurrentHpChanged: HookFact.HpChange), so the
+    /// change's sign shows (HpChangeSignTests). No game class has its name.
+    /// </summary>
+    public static readonly ModelSpec HearsHpChanges = new("HearsHpChangesForTestsPower", ModelKind.Power,
+        new[] { new HookProgram(HookName.AfterCurrentHpChanged, new HookStep[] { new ApplyPowerStep("StrengthPower", HookTarget.Owner, new HookMath(HookOperation.Add, new HookFactValue(HookFact.HpChange), new HookConstant(100m))) }) });
+
+    /// <summary>
     /// A relic whose X pass raises its owner's X below 2 to 2 (card.Owner == base.Owner &amp;&amp; originalValue &lt; 2 ? 2 : originalValue): an X pass that changes the
     /// X only on some plays, so it acts on those alone (decision #489: SimXPassTests). No game class has its name.
     /// </summary>
@@ -154,7 +161,7 @@ internal static class ReadModelsFile
     internal static void Use()
     {
         SimModels.Read = () => Specs().Append(Unreadable).Append(Uncompilable).Append(StopsBurns).Append(PaysForAHand).Append(ExtraTurnUntilAPlay).Append(DrawsAsTheTurnEnds).Append(XFloor)
-            .Append(LosesOnDraw).Append(UnreadableCard).Append(HearsPowerChanges).Append(SpendsWhileLooping).Append(SpendsAsKept).Append(GrowsWhileLooping);
+            .Append(LosesOnDraw).Append(UnreadableCard).Append(HearsPowerChanges).Append(HearsHpChanges).Append(SpendsWhileLooping).Append(SpendsAsKept).Append(GrowsWhileLooping);
         SimModels.ReadRules = Rules;
         SimModels.ReadTurnEndGaps = TurnEndGaps;
         SimModels.ReadTurnStartGaps = TurnStartGaps;

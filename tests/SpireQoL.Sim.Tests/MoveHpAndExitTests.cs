@@ -52,8 +52,8 @@ public class MoveHpAndExitTests
     [Fact]
     public void SettingTheHpLowerIsToldAsItsChange()
     {
-        // CreatureCmd.SetMaxAndCurrentHp to 25 from 60 of 70: SetCurrentHp tells Hook.AfterCurrentHpChanged its change (-35, decision #424), so a lower
-        // HP set is known, as a heal is.
+        // CreatureCmd.SetMaxAndCurrentHp to 25 from 60 of 70: SetMaxHp lowers the HP to the new max unheard, then SetCurrentHp has no change to tell
+        // (decision #424; HpChangeSignTests holds what is told), so a lower HP set is known, as a heal is.
         var branch = Assert.Single(SimEngine.Run(Fight(Mover(id: 0, hp: 60, maxHp: 70, new MoveSetHpAction(Amount: 25, To: new[] { 0 }, Current: true)))).Branches);
         Assert.Null(branch.Unmodelled);
         Assert.Equal((25, 25), (branch.Enemy(id: 0)!.MaxHp!.Value, branch.Enemy(id: 0)!.Hp));
