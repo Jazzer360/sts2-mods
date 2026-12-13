@@ -816,6 +816,47 @@ public class PlayBehaviourTests
         Assert.Null(after.Unmodelled);
     }
 
+    /// <summary>The card a play makes into a pile outside your hand, as the play the adapter builds carries it (CardEventAction.PileCard).</summary>
+    private static CardEventAction MadeIntoPile(GameFight gameFight, CardModel card, Creature target)
+    {
+        SimAdapter.Build(gameFight.Me, gameFight.Combat, out var ids);
+        var play = SimAdapter.Play(card, gameFight.Me, gameFight.Combat, ids, ids[target]);
+        return Assert.Single(play.Body.OfType<CardEventAction>(), action => action.IntoPile != null);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AdaptiveStrikesFreeCopyIsKnownInYourDiscardPileUnlessItsProfileCarriesACost(bool stampede)
+    {
+        // Decision #814: AdaptiveStrike.OnPlay makes CreateClone() (its keywords, upgrade and enchantment), sets the copy's cost to 0 (EnergyCost.SetThisCombat)
+        // and adds it to your discard pile (both branches). The board reads its clone as it is, costing 2: where nothing reads a pile card's cost, that's
+        // the copy, known there; where something does (Stampede picks your Attacks, so a drawn card's play is built with its cost), the clone read costs 2
+        // where the copy costs 0, so it goes there as a card not read (unknown once drawn), never the clone at the wrong cost.
+        var gameFight = Fight();
+        var enemy = Enemy(gameFight);
+        var card = gameFight.Add<AdaptiveStrike>();
+        Cards<StrikeIronclad>(gameFight, count: 3, PileType.Draw);
+        if (stampede) Power<StampedePower>(gameFight.Me.Creature, amount: 1);
+        var made = MadeIntoPile(gameFight, card, enemy);
+        Assert.Equal(SimMadeInto.Discard, made.IntoPile);
+        Assert.Equal(stampede, made.PileCard == null);
+        var after = Only(PlayOut(gameFight, card, enemy));
+        Assert.Equal(2, after.You.Draw!.DiscardCount);
+        Assert.Null(after.Unmodelled);
+    }
+
+    [Fact]
+    public void AngersCopyIsKnownInYourDiscardPileEvenWhereItsProfileCarriesACost()
+    {
+        // Anger's copy keeps Anger's cost (no change to it in Anger.OnPlay), so with Stampede reading your Attacks' costs it's still the clone the board read.
+        var gameFight = Fight();
+        var enemy = Enemy(gameFight);
+        var card = gameFight.Add<Anger>();
+        Power<StampedePower>(gameFight.Me.Creature, amount: 1);
+        Assert.NotNull(MadeIntoPile(gameFight, card, enemy).PileCard);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
