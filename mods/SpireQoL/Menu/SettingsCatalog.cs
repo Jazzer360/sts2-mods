@@ -284,7 +284,7 @@ public static class SettingsCatalog
         new(nameof(DuplicationPower), SourceGroup.YourPower, "Cards it will play twice", TagPrefix: "double-play:"),
         new(nameof(OneTwoPunchPower), SourceGroup.YourPower, "Attacks it will play twice", TagPrefix: "double-play:"),
         new(nameof(SignalBoostPower), SourceGroup.YourPower, "Powers it will play twice", TagPrefix: "double-play:"),
-        new("KiVersePower", SourceGroup.YourPower, "Wah, Cho and Ki cards it will play twice", TagPrefix: "double-play:"),
+        new("KiVersePower", SourceGroup.YourPower, "Wah and Cho cards it will play twice", TagPrefix: "double-play:"),
         new("ViolentChordPower", SourceGroup.YourPower, "The play that gains you the Wah melody: damage to a random enemy"),
         new("SongPathPower", SourceGroup.YourPower, "The play that gains you the Cho melody: block"),
         new("LullabyPower", SourceGroup.YourPower, "The play that completes your Wah, Cho and Ki melodies (again once you've lost them): block"),
