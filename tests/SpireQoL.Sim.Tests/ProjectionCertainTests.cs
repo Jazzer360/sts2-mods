@@ -228,4 +228,22 @@ public class ProjectionCertainTests
         }, changeFirst: Joined)).Enemy(id: 1)!;
         Assert.False(enemy.Stunned);
     }
+
+    /// <summary>
+    /// Off the moves the forecast gave it (decision #827: SimEnemy.OffItsForecast, set as a projection makes the stunned move of a stun gained there):
+    /// kept where every branch has it alike, as it was where they differ, as a stun only some branches made is none.
+    /// </summary>
+    [Theory]
+    [InlineData(false, true, true, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, true, false)]
+    [InlineData(true, true, false, true)]
+    public void OffItsForecastIsAsEveryBranchHasItOrAsItWas(bool was, bool first, bool second, bool kept)
+    {
+        var before = Before();
+        before.MutableEnemy(id: 0)!.OffItsForecast = was;
+        var shared = SimEngine.Certain(before, Apart(before, branch => branch.MutableEnemy(id: 0)!.OffItsForecast = second, changeFirst: branch => branch.MutableEnemy(id: 0)!.OffItsForecast = first));
+        Assert.Equal(kept, shared.Enemy(id: 0)!.OffItsForecast);
+    }
 }

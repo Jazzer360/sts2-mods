@@ -184,4 +184,121 @@ public class ProjectedStunTests
         Assert.Equal(new[] { "DIZZY_MOVE", "SLAM_MOVE", "SLAM_MOVE" }, projection.ForecastOf(Bug)!.Select(turn => string.Join(" or ", turn.Moves.Select(option => option.Move))));
         Assert.Equal(new[] { 6 }, projection.Of(turn: 1, Bug, move: "SLAM_MOVE")!.Lands);
     }
+
+    // An enemy whose move rules aren't read takes the forecast's moves (decision #309: given, each turn's read from the board, the game's lambdas as
+    // they answer now), which walk on from the move on screen. A stun gained in the projection breaks that walk: Creature.StunInternal (both branches)
+    // makes its next move STUNNED, whose follow-up is the move the stun names or the last it rolled (MonsterMoveStateMachine.StateLog.Last()), so the
+    // moves after its stunned one aren't the forecast's. Past its stunned turn they can't be followed without its rules: unknown, with why.
+    private const int Roarer = 3, Biter = 4, Picker = 5;
+
+    private static readonly ProjectedMove Roar = new("ROAR_MOVE") { Actions = new SimAction[] { new MovePowerAction(PowerId.Strength, Amount: 4, To: new[] { Biter }, Debuff: false) } };
+
+    private static readonly ProjectedMove Bite = Attack("BITE_MOVE", damage: 10, hits: 1);
+
+    /// <summary>
+    /// The roarer, whose moves are given, then the biter, given a Bite of 10 each turn: three turns of the roarer's Roar (4 Strength to the biter), or of
+    /// <paramref name="roars"/> where given (each turn's choice of the roarer's).
+    /// </summary>
+    private static Projection GivenProjection(SimEnemy roarer, IReadOnlyDictionary<int, ProjectedRules>? rules = null, SimEnemy? more = null, ProjectedChoice[]? roars = null)
+    {
+        var biter = new SimEnemy
+        {
+            Id = Biter, Name = "Biter", Monster = "Biter", Hp = 40, MaxHp = 40, Hits = { 10 }, Intent = new List<IntentHit> { new(Base: 10) }, IntendsToAttack = true,
+            Move = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 1) },
+        };
+        var state = new SimState { TurnNumber = 1, RoundNumber = 1, Enemies = { roarer, biter } };
+        if (more != null) state.Enemies.Add(more);
+        state.You.Hp = 200;
+        state.You.MaxHp = 200;
+        roars ??= Enumerable.Repeat(new ProjectedChoice(Roarer, new[] { (Roar, 1.0) }), 3).ToArray();
+        var turns = roars.Select(roar => (IReadOnlyList<ProjectedChoice>)new[] { roar, new ProjectedChoice(Biter, new[] { (Bite, 1.0) }) }).ToList();
+        return SimEngine.Project(state, turns, rules);
+    }
+
+    private static SimEnemy RoarerWith(IReadOnlyList<SimAction> move) => new() { Id = Roarer, Name = "Roarer", Monster = "Roarer", Hp = 40, MaxHp = 40, Move = move };
+
+    [Fact]
+    public void AGivenEnemyStunnedAfterItsMoveMakesNoGivenMoveAfterItsStunnedTurn()
+    {
+        // Its move on screen stuns itself: its next turn is the STUNNED move (the biter's Bite 10 after it), and the move after that is the one on
+        // screen again, not the Roar the forecast gave: the biter's Bite after it isn't known, where it counted the Roar's Strength (14).
+        var projection = GivenProjection(RoarerWith(new SimAction[] { new MoveStunAction() }));
+        Assert.Equal(new[] { 10 }, projection.Of(turn: 0, Biter, move: "BITE_MOVE")!.Lands);
+        var after = projection.Of(turn: 1, Biter, move: "BITE_MOVE")!;
+        Assert.Null(after.Lands);
+        Assert.NotNull(after.Unknown);
+        Assert.Equal(SimEngine.OffItsGivenMoves("Roarer"), projection.Of(turn: 2, Biter, move: "BITE_MOVE")!.Unknown);
+    }
+
+    [Fact]
+    public void AGivenRandomPickAfterItsStunnedTurnIsntMade()
+    {
+        // The forecast gave it a random pick after its stunned turn (Roar or Rest, half each): neither is its move, so neither branch is made, and its
+        // own moves that turn are unknown with why. Made, the biter's Bite would land 14 or 10, only what's certain counting.
+        var rest = new ProjectedMove("REST_MOVE") { Actions = Array.Empty<SimAction>() };
+        var roars = new[]
+        {
+            new ProjectedChoice(Roarer, new[] { (Roar, 1.0) }), new ProjectedChoice(Roarer, new[] { (Roar, 0.5), (rest, 0.5) }),
+        };
+        var projection = GivenProjection(RoarerWith(new SimAction[] { new MoveStunAction() }), roars: roars);
+        Assert.Equal(SimEngine.OffItsGivenMoves("Roarer"), projection.Of(turn: 1, Roarer, move: "ROAR_MOVE")!.Unknown);
+        Assert.Equal(SimEngine.OffItsGivenMoves("Roarer"), projection.Of(turn: 1, Roarer, move: "REST_MOVE")!.Unknown);
+        Assert.Null(projection.Of(turn: 1, Biter, move: "BITE_MOVE")!.Lands);
+    }
+
+    [Fact]
+    public void AGivenEnemyStunnedBeforeItsMoveMakesNoGivenMoveAfterIt()
+    {
+        // Shriek at its poison tick as its turn starts (decision #571): the stun takes its move on screen, and the Roar given for the turn after is the
+        // forecast's walk past a move it didn't make.
+        var roarer = RoarerWith(Array.Empty<SimAction>());
+        roarer.Hp = 77;
+        roarer.MaxHp = 150;
+        roarer.Powers = roarer.Powers.With(PowerId.Shriek, amount: 75).With(PowerId.Poison, amount: 13);
+        var bite = GivenProjection(roarer).Of(turn: 0, Biter, move: "BITE_MOVE")!;
+        Assert.Null(bite.Lands);
+        Assert.Equal(SimEngine.OffItsGivenMoves("Roarer"), GivenProjection(roarer).Of(turn: 1, Biter, move: "BITE_MOVE")!.Unknown);
+        // A tick that leaves it above Shriek: its moves as given, the Roar before the Bite.
+        roarer.Powers = roarer.Powers.With(PowerId.Poison, amount: 1);
+        Assert.Equal(new[] { 14 }, GivenProjection(roarer).Of(turn: 0, Biter, move: "BITE_MOVE")!.Lands);
+    }
+
+    [Fact]
+    public void AGivenEnemyStunnedOnTheBoardMakesItsGivenMoves()
+    {
+        // Stunned as the projection starts: its move on screen is the STUNNED one, which the forecast's walk starts from, so the Roars after it are its.
+        var roarer = RoarerWith(Array.Empty<SimAction>());
+        (roarer.Stunned, roarer.MoveIsStunned) = (true, true);
+        var projection = GivenProjection(roarer);
+        Assert.Equal(new[] { 14 }, projection.Of(turn: 0, Biter, move: "BITE_MOVE")!.Lands);
+        Assert.Equal(new[] { 18 }, projection.Of(turn: 1, Biter, move: "BITE_MOVE")!.Lands);
+    }
+
+    [Fact]
+    public void AStunnedGivenEnemysNextMoveIsntItsGivenOne()
+    {
+        // A rolled enemy after it takes B only while no teammate's next move is Roar, else A (neither answered as its rules were read). The roarer, given
+        // Roar, is stunned by its own move on screen: its next move as the turn rolls is the STUNNED one, whose id isn't read (SimEngine.Stun), never the
+        // Roar the forecast gave it, so the picker's roll can't be told: its forecast ends before it.
+        var onRoar = new CountCondition(SimCounted.SideNextMove, SimCompare.Greater, Than: 0) { Move = "ROAR_MOVE", ExcludingItself = true };
+        var graph = new MoveGraph(new Dictionary<string, MoveNode>
+        {
+            ["A"] = new MoveNodeMove("A", FollowUp: "PICK"),
+            ["PICK"] = new MoveNodeConditional("PICK", new List<(string, bool?)> { ("B", null), ("A", null) }) { Conditions = new SimCondition?[] { new NotCondition(onRoar), new KnownCondition(Holds: true) } },
+            ["B"] = new MoveNodeMove("B", FollowUp: "A"),
+        }, InitialId: "A");
+        var moves = new[] { "A", "B" }.ToDictionary(move => move, move => new ProjectedMove(move) { Actions = Array.Empty<SimAction>() });
+        var rules = new Dictionary<int, ProjectedRules> { [Picker] = new(graph, "A", "PICK", new[] { "A" }, moves) };
+        SimEnemy NewPicker() => new() { Id = Picker, Name = "Picker", Monster = "Picker", Hp = 20, NextMoveId = "A" };
+        Assert.Empty(GivenProjection(RoarerWith(new SimAction[] { new MoveStunAction() }), rules, NewPicker()).ForecastOf(Picker)!);
+        // Stunned by Shriek at its poison tick before its move on screen, its stunned move made by the turn's roll: its next move is the stun's
+        // follow-up, not the Roar the forecast gave it either.
+        var shrieking = RoarerWith(Array.Empty<SimAction>());
+        (shrieking.Hp, shrieking.MaxHp) = (77, 150);
+        shrieking.Powers = shrieking.Powers.With(PowerId.Shriek, amount: 75).With(PowerId.Poison, amount: 13);
+        Assert.Empty(GivenProjection(shrieking, rules, NewPicker()).ForecastOf(Picker)!);
+        // Not stunned, its next move is its Roar: the picker takes A.
+        var given = GivenProjection(RoarerWith(Array.Empty<SimAction>()), rules, NewPicker());
+        Assert.Equal("A", Assert.Single(given.ForecastOf(Picker)![0].Moves).Move);
+    }
 }

@@ -23,6 +23,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - The play check no longer reports a mismatch when a card played for you during a play (The Fool's, Cho Chorus's, Havoc's, Cascade's and the rest) had no enemy it could hit: the game doesn't count it as played, and the check now passes it over, as it did a card Sloth or another limit refuses.
 - After Havoc exhausts a card it couldn't play, Eidolon's or Knife Trap's play of that card the same turn predicts it exhausted again, as in the game (Havoc's mark to exhaust it stays on the card until your turn ends), so Feel No Pain's block, Dark Embrace's draw and Charon's Ashes' damage for it show, where it was predicted to go to your discard pile.
 - The settings menu's Ki Verse row says it plays your Wah and Cho cards twice, as v0.115.0 changed it, where it named Ki cards too (its tabs already followed the game).
+- Intent Forecast: where an enemy's move rules can't be read, a stun it takes in a later projected turn no longer leaves the turns after it counting the moves it would have made unstunned (what they gave the other enemies, a buff's Strength on a later attack): from its next move on they show `?`.
 
 ### Spire QoL 2.2.1
 Game v0.115.0 covered: its melodies, Dislike You and the cards and powers it changed are read from its code. More of what happens as your turn ends is followed (your hand going to your discard pile, Dark Embrace's draws, Simpleton and Stampede, Encore), and the game's hand card numbers no longer hide behind the tabs.

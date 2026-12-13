@@ -495,6 +495,14 @@ public sealed class SimEnemy
     private bool _moveNotForecast;
 
     /// <summary>
+    /// A projection made the stunned move of a stun it gained there (SimEngine.StunSpent; not one it held as the projection started, which the forecast's
+    /// walk starts from): the move after it is the stun's follow-up (Creature.StunInternal: the move it names, or the last it rolled), so the moves the
+    /// forecast read from the board no longer follow. What the projection asks of an enemy whose moves are given (decision #827).
+    /// </summary>
+    [JsonIgnore] internal bool OffItsForecast { get => Read(_offItsForecast); set => _offItsForecast = Written(value); }
+    private bool _offItsForecast;
+
+    /// <summary>
     /// Each hit of its move on you in a projected turn as it lands (the damage math, before your block), in order; null for none yet. Never changed in
     /// place (shared between clones).
     /// </summary>
@@ -611,6 +619,7 @@ public sealed class SimEnemy
         if (NextMoveId != null) { key.Add(-93); key.Add(NextMoveId.GetHashCode()); }
         if (MoveIsStunned) key.Add(-94);
         if (StunMade) key.Add(-89);
+        if (OffItsForecast) key.Add(-88);
         if (KeptDead) key.Add(-95);
         if (HpRolled) key.Add(-98);
         if (ClassRolled) key.Add(-96);
@@ -646,6 +655,7 @@ public sealed class SimEnemy
         key.Add(-92); key.Add(NextAfterStun?.GetHashCode() ?? 0); key.Add(StunnedMove?.Name.GetHashCode() ?? 0);
         if (NextMoveId != null) { key.Add(-93); key.Add(NextMoveId.GetHashCode()); }
         if (MoveIsStunned) key.Add(-94);
+        if (OffItsForecast) key.Add(-88);
         if (KeptDead) key.Add(-95);
         if (HpRolled) key.Add(-98);
         if (ClassRolled) key.Add(-96);

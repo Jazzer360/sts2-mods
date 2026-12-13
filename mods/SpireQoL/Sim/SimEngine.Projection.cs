@@ -188,7 +188,9 @@ public static partial class SimEngine
         var rolling = rules?.ToDictionary(entry => entry.Key, entry => new MoveRoll(entry.Value)) ?? new Dictionary<int, MoveRoll>();
         // Each creature whose class is a roll (decision #599): each candidate's own moves, rolled from its rules.
         var classRolls = new Dictionary<int, List<CandidateRoll>>();
-        var turnCount = rolling.Count > 0 || joining is { Count: > 0 } ? Math.Max(turns.Count, IntentForecast.MaxTurns) : turns.Count;
+        // An enemy whose moves the projection rolls (its own rules, or its candidates'); the others' moves are given (decision #827: GiveMoves).
+        bool Rolls(int enemyId) => rolling.ContainsKey(enemyId) || classRolls.ContainsKey(enemyId);
+        var turnCount =rolling.Count > 0 || joining is { Count: > 0 } ? Math.Max(turns.Count, IntentForecast.MaxTurns) : turns.Count;
         var onBoard = new HashSet<int>();
         foreach (var enemy in start.Enemies) onBoard.Add(enemy.Id);
         if (turnCount == 0) return projection;
@@ -215,7 +217,7 @@ public static partial class SimEngine
             Certainly(branches, uncertain, hitFields, doubts, () => EndOfTurn(branches));
             JoinedRolls(branches.States, joining, onBoard, rolling, classRolls, projection, rolledAtAdd: true);
             Certainly(branches, uncertain, hitFields, doubts, () => Fighting(branches, () => EnemyTurnStart(branches)));
-            Certainly(branches, uncertain, hitFields, doubts, () => TheirTurn(branches, choices: null, row: null));
+            Certainly(branches, uncertain, hitFields, doubts, () => TheirTurn(branches, choices: null, row: null, Rolls));
             // Past the enemy turn ending yours now, what you'd play changes the enemies' HP: no one's is followed (decisions #308, #571).
             foreach (var state in branches.States) state.FollowsEnemyHp = false;
             for (var turn = 0; turn < turnCount; turn++)
@@ -249,7 +251,7 @@ public static partial class SimEngine
                 Certainly(branches, uncertain, hitFields, doubts, () => EndOfTurn(branches));
                 JoinedRolls(branches.States, joining, onBoard, rolling, classRolls, projection, rolledAtAdd: true);
                 Certainly(branches, uncertain, hitFields, doubts, () => Fighting(branches, () => EnemyTurnStart(branches)));
-                Certainly(branches, uncertain, hitFields, doubts, () => TheirTurn(branches, choices, row));
+                Certainly(branches, uncertain, hitFields, doubts, () => TheirTurn(branches, choices, row, Rolls));
             }
         }
         catch (SimCapped)
@@ -339,7 +341,9 @@ public static partial class SimEngine
         }
     }
 
-    internal const string ClassRolledOnYourSide = "a creature whose class is a roll joined on your side, rolling its first move as it joined";
+    internal static string OffItsGivenMoves(string name) => $"{name} was stunned, and what it does after its stunned move isn't the forecast's: its move rules aren't read";
+
+    internal const string ClassRolledOnYourSide ="a creature whose class is a roll joined on your side, rolling its first move as it joined";
 
     /// <summary>One monster a creature whose class is a roll may be (decision #599), its chance, and where its own moves stand (null: its rules aren't read).</summary>
     private sealed record CandidateRoll(string Monster, double Chance, MoveRoll? Roll);
@@ -431,9 +435,16 @@ public static partial class SimEngine
             }
             if (!rolling.TryGetValue(enemyId, out var roll))
             {
-                // One whose rules aren't read takes its forecast move: certain, it's its next move; else not known.
+                // One whose rules aren't read takes its forecast move: certain, it's its next move; else not known. Stunned, its next move is the
+                // stun's, whose id isn't read (SimEngine.Stun); off the moves the forecast gave it, not known (decision #827).
                 if (given.FirstOrDefault(choice => choice.EnemyId == enemyId) is { } choice && known)
-                    NextMoveIs(states!, enemyId, choice.Options.Count == 1 ? choice.Options[0].Move.Id : null);
+                    foreach (var state in states!)
+                    {
+                        var enemy = state.Enemy(enemyId);
+                        if (enemy == null) continue;
+                        var nextMove = choice.Options.Count == 1 && !enemy.Stunned && !enemy.OffItsForecast ? choice.Options[0].Move.Id : null;
+                        if (enemy.NextMoveId != nextMove) state.MutableEnemy(enemyId)!.NextMoveId = nextMove;
+                    }
                 continue;
             }
             if (roll.Over) continue;
@@ -567,11 +578,11 @@ public static partial class SimEngine
     /// <summary>
     /// The enemies' turn in a projection: each living enemy's forecast move (<paramref name="choices"/>; null: the intents on screen), their moves,
     /// each move's hits as they landed (<paramref name="row"/>; a stun is spent at its stunned move: StunSpent), their turn's end, and what their
-    /// turn leaves for yours (TheirTurnIsOver).
+    /// turn leaves for yours (TheirTurnIsOver). <paramref name="rolled"/>: whether the projection rolls an enemy's moves (GiveMoves).
     /// </summary>
-    private static void TheirTurn(BranchSet branches, IReadOnlyList<ProjectedChoice>? choices, Dictionary<int, Dictionary<string, ProjectedHits>>? row)
+    private static void TheirTurn(BranchSet branches, IReadOnlyList<ProjectedChoice>? choices, Dictionary<int, Dictionary<string, ProjectedHits>>? row, Func<int, bool> rolled)
     {
-        if (choices != null) GiveMoves(branches, choices);
+        if (choices != null) GiveMoves(branches, choices, rolled);
         PickTheirSpawns(branches);
         EnemyTurn(branches);
         if (choices != null && row != null) Landed(branches.States, choices, row);
@@ -853,10 +864,14 @@ public static partial class SimEngine
                 stun = (was?.Stunned ?? false, was?.NextAfterStun, was?.StunnedMove);
             // Its HP where it's followed (decision #571) as every branch has it, or as it was.
             var hp = others.All(other => other!.Hp == enemy.Hp) ? enemy.Hp : was?.Hp ?? enemy.Hp;
+            // Off the moves the forecast gave it (decision #827) as every branch has it, or as it was: a stun only some made is none, as above.
+            var off = others.All(other => other!.OffItsForecast == enemy.OffItsForecast) ? enemy.OffItsForecast : was?.OffItsForecast ?? false;
             // Changed only where something differs, so an enemy the branches share isn't copied for nothing (decision #545).
-            if (ReferenceEquals(powers, enemy.Powers) && ReferenceEquals(fields, enemy.Fields) && stun == (enemy.Stunned, enemy.NextAfterStun, enemy.StunnedMove) && hp == enemy.Hp) continue;
+            if (ReferenceEquals(powers, enemy.Powers) && ReferenceEquals(fields, enemy.Fields) && stun == (enemy.Stunned, enemy.NextAfterStun, enemy.StunnedMove) && hp == enemy.Hp
+                && off == enemy.OffItsForecast) continue;
             enemy = result.MutableEnemyAt(i);
             enemy.Hp = hp;
+            enemy.OffItsForecast = off;
             (enemy.Powers, enemy.Fields) = (powers, fields);
             (enemy.Stunned, enemy.NextAfterStun, enemy.StunnedMove) = stun;
         }
@@ -1065,6 +1080,8 @@ public static partial class SimEngine
         }
         var enemy = state.MutableEnemy(enemyId)!;
         (enemy.Stunned, enemy.StunnedMove, enemy.MoveIsStunned) = (false, null, false);
+        // A stun it gained in the projection (SimEngine.Stun), not the one it held as the projection started: its given moves no longer follow (decision #827).
+        if (enemy.StunnedThisTurn) enemy.OffItsForecast = true;
     }
 
     /// <summary>A stunned move of its own (MoveStunAction.StunnedAs) run as a stun's: nothing here, its code given where its turn is rolled (decision #647).</summary>
@@ -1098,9 +1115,11 @@ public static partial class SimEngine
 
     /// <summary>
     /// Each living enemy's move this projected turn: its one move, or a branch for each move of a random pick with its chance as the branch's share;
-    /// one with no move given makes none the projection counts (SimEnemy.MoveNotForecast: what it would do isn't certain).
+    /// one with no move given makes none the projection counts (SimEnemy.MoveNotForecast: what it would do isn't certain). One whose moves are given
+    /// (<paramref name="rolled"/> says no) and that made the stunned move of a stun it gained in the projection (SimEnemy.OffItsForecast) makes a move
+    /// that isn't known (decision #827): the forecast's walk went on from the move on screen, the game's from the stun's follow-up.
     /// </summary>
-    private static void GiveMoves(BranchSet branches, IReadOnlyList<ProjectedChoice> choices)
+    private static void GiveMoves(BranchSet branches, IReadOnlyList<ProjectedChoice> choices, Func<int, bool> rolled)
     {
         branches.Do(state =>
         {
@@ -1109,7 +1128,12 @@ public static partial class SimEngine
                 var enemy = state.Enemies[i];
                 if (!enemy.Alive || enemy.Stunned) continue; // a stun since the roll takes its move: it makes its stunned move
                 var choice = choices.FirstOrDefault(each => each.EnemyId == enemy.Id);
-                if (choice is { Options.Count: 1 }) Give(state.MutableEnemyAt(i), choice.Options[0].Move);
+                if (choice != null && OffItsGivenMove(enemy, rolled))
+                {
+                    var off = state.MutableEnemyAt(i);
+                    (off.ProjectedMove, off.MoveUnknown, off.MoveNotForecast) = (null, OffItsGivenMoves(off.Name), false);
+                }
+                else if (choice is { Options.Count: 1 }) Give(state.MutableEnemyAt(i), choice.Options[0].Move);
                 else if (choice == null) state.MutableEnemyAt(i).MoveNotForecast = true;
             }
         });
@@ -1118,21 +1142,25 @@ public static partial class SimEngine
             if (choice.Options.Count < 2) continue;
             branches.Each(state =>
             {
-                if (state.Enemy(choice.EnemyId) is not { Alive: true, Stunned: false }) return new[] { state };
+                var enemy = state.Enemy(choice.EnemyId);
+                if (enemy is not { Alive: true, Stunned: false } || OffItsGivenMove(enemy, rolled)) return new[] { state };
                 var options = choice.Options;
-                var rolled = new SimState[options.Count];
+                var outcomes = new SimState[options.Count];
                 for (var i = 0; i < options.Count; i++)
                 {
                     // The last option is the branch it rolls from (decision #502: a copy fewer, as every roll's; each copy is made from it before it changes).
                     var branch = state.Branch(last: i == options.Count - 1);
                     Give(branch.MutableEnemy(choice.EnemyId)!, options[i].Move);
                     branch.Weight *= options[i].Chance;
-                    rolled[i] = branch;
+                    outcomes[i] = branch;
                 }
-                return rolled;
+                return outcomes;
             });
         }
     }
+
+    /// <summary>An enemy whose moves are given (not <paramref name="rolled"/>) that a stun gained in the projection took off them (decision #827).</summary>
+    private static bool OffItsGivenMove(SimEnemy enemy, Func<int, bool> rolled) => enemy.OffItsForecast && !rolled(enemy.Id);
 
     /// <summary>
     /// An enemy makes <paramref name="move"/> this projected turn: its hits, its code's steps (unknown when they aren't read and it isn't only attacks).
@@ -1245,7 +1273,14 @@ public static partial class SimEngine
                 foreach (var branch in states)
                 {
                     var enemy = branch.Enemy(choice.EnemyId);
-                    if (enemy == null || enemy.ProjectedMove != move.Id) continue;
+                    if (enemy == null) continue;
+                    // Given no move, its move not known (decision #827: off the moves the forecast gave it).
+                    if (enemy is { ProjectedMove: null, MoveUnknown: { } why })
+                    {
+                        unknown ??= why;
+                        continue;
+                    }
+                    if (enemy.ProjectedMove != move.Id) continue;
                     made = true;
                     if (enemy.LandedUnknown) { unknown = "what comes before its hits isn't followed"; break; }
                     var landed = enemy.LandedOnYou ?? Array.Empty<int>();

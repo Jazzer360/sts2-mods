@@ -23,7 +23,7 @@ public class StateJsonCarriesTests
         "SimState.ArrowAwayAt", "SimState.EventCard", "SimState.EventPool", "SimState.DrawnCard", "SimState.DrawnCardId", "SimState.DrawnCardLeftHand",
         "SimState.EnergyLossWatch", "SimState.OrbTargets", "SimState.PlayEvents", "SimState.Bound",
         "SimEnemy.KilledInDamage", "SimEnemy.ClassCandidates", "SimEnemy.PresentChance", "SimEnemy.TurnEndBlock", "SimEnemy.TurnEndBlockBroken",
-        "SimEnemy.ProjectedMove", "SimEnemy.MoveUnknown", "SimEnemy.MoveNotForecast", "SimEnemy.LandedOnYou", "SimEnemy.LandedUnknown",
+        "SimEnemy.ProjectedMove", "SimEnemy.MoveUnknown", "SimEnemy.MoveNotForecast", "SimEnemy.LandedOnYou", "SimEnemy.LandedUnknown", "SimEnemy.OffItsForecast",
     ];
 
     /// <summary>How a run is asked for, set by SimEngine as it begins one (Run, the search, the projection), never by the adapter.</summary>
