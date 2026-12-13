@@ -353,6 +353,19 @@ public class SimDrawnCardTests
     }
 
     [Fact]
+    public void AStrikeHellraiserPlayedIsntInYourHandForStampede()
+    {
+        // A Strike Stampede could pick, drawn and played at once by Hellraiser: it has left your hand (its play carries its id in the followed hand: -1000 less the draws so far, as it joined),
+        // so Stampede finds nothing to play as your turn ends. One play of it, 6 damage.
+        var state = Hellraised(Pile((HellStrike(targets: 1) with { Pickable = true }, 2)), hand: 3);
+        state.You.Stampede = 1;
+        state.You.AutoHand = new();
+        var outcome = SimEngine.Run(state, new SimPlay { Name = "Draw1", HandCard = 7, HandDelta = -1, Body = { new CardEventAction(CardEvent.Drawn, Count: 1) } });
+        Assert.All(outcome.Branches, branch => Assert.Equal(1, branch.AutoPlayed));
+        Assert.All(outcome.Branches, branch => Assert.Equal(44, branch.Enemies[0].Hp));
+    }
+
+    [Fact]
     public void ADrawInsideADrawThatActsOnItKeepsTheOuterOnesRecord()
     {
         // Pillage draws a Strike that plays itself (Hellraiser) and acts on what it draws: its own draw is recorded apart, and

@@ -98,4 +98,35 @@ public class InvincibleAutoPlayTests
         Assert.Empty(after.You.Draw!.Top);
         Assert.Contains(after.You.Draw.Discard, group => group.Card.ActsFromTop);
     }
+
+    /// <summary>A Skill of yours that draws <paramref name="count"/>.</summary>
+    private static SimPlay Draws(int count) => new()
+    {
+        Name = "Draw", HandCard = 1, HandDelta = -1,
+        Card = new SimCardPlay(new SimCard("Draw", SimCardType.Skill), Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+        Body = { new CardEventAction(CardEvent.Drawn, count) { JoinsHand = true } },
+    };
+
+    [Theory]
+    // Your draw pile not read card by card: its draws counted alone, or by the pile's count on screen.
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ItsTopIsKnownUntilTheDrawsTakeEveryCopy(bool counted)
+    {
+        // Two copies make your draw pile: a draw of one leaves one on top, known; a draw of both leaves the top not known (the discard pile shuffles in).
+        static SimState TwoOnTop(bool counted)
+        {
+            var state = OnTop();
+            state.You.Draw = null;
+            state.You.InvincibleTop = Invincible(block: 10);
+            state.You.InvincibleDrawPile = 2;
+            if (counted) { state.You.DrawPileCount = 2; state.You.DiscardPileCount = 0; }
+            return state;
+        }
+        var one = Assert.Single(ThePlay.Leaves(TwoOnTop(counted), Draws(count: 1)));
+        Assert.NotNull(one.You.InvincibleTop);
+        Assert.Equal(1, one.You.InvincibleDrawPile);
+        var both = Assert.Single(ThePlay.Leaves(TwoOnTop(counted), Draws(count: 2)));
+        Assert.Null(both.You.InvincibleTop);
+    }
 }
