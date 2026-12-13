@@ -24,7 +24,7 @@ public static class HandModelled
             new[] { "SimEngine.RunPotionUse", "SimEngine.RunProcurePotion" },
             new[] { "PotionModel.OnUseWrapper", "PotionModel.RemoveBeforeUse", "Hook.BeforePotionUsed", "Hook.AfterPotionUsed", "PotionCmd.TryToProcure", "Hook.AfterPotionProcured" }),
         new("A card play: its shape (play count, result location), each play's hooks and its body in its program's order",
-            new[] { "SimEngine.RunCardPlay", "SimEngine.PlayOnce", "SimEngine.RunEnchantment", "SimEngine.DecideCardPlay", "SimEngine.PlayedOntoDrawPile", "SimEngine.PlayedIntoDiscardPile", "SimEngine.PlayedIntoExhaustPile", "SimEngine.ApplyPlay", "SimEngine.ApplyPlayTo", "SimEngine.RunScript", "SimEngine.RunScriptTo", "SimEngine.Count", "SimEngine.CardResolved", "SimEngine.RunFixedHits" },
+            new[] { "SimEngine.RunCardPlay", "SimEngine.PlayOnce", "SimEngine.RunEnchantment", "SimEngine.DecideCardPlay", "SimEngine.PlayedOntoDrawPile", "SimEngine.PlayedIntoDiscardPile", "SimEngine.PlayedIntoExhaustPile", "SimEngine.IntoExhaustPile", "SimEngine.ApplyPlay", "SimEngine.ApplyPlayTo", "SimEngine.RunScript", "SimEngine.RunScriptTo", "SimEngine.Count", "SimEngine.CardResolved", "SimEngine.RunFixedHits" },
             new[] { "CardModel.OnPlayWrapper", "EnchantmentModel.OnPlay", "Hook.ModifyCardPlayCount", "Hook.AfterModifyingCardPlayCount", "Hook.ModifyCardPlayResultLocation", "Hook.BeforeCardPlayed", "Hook.AfterCardPlayed", "CardCmd.AutoPlay" }),
         new("A player's melodies (beta, decision #759): a Wah, Cho or Ki play started this turn since their last Lose All Melodies holds that melody, a play gains one it didn't hold as it starts, and Lose All Melodies resets them; the times they lost them this turn name each completion of all three (decision #763) (read where the code asks: SimKeys.HoldsMelody, MelodyCount, FirstOfMelody, MelodyCompletion)",
             new[] { "SimEngine.LoseMelodies" },
@@ -131,8 +131,9 @@ public static class HandModelled
         new("Auto-plays: from the top of the draw pile, from the hand at the turn's end, the cards that play themselves, a card's auto-play of cards in your piles (decision #360)",
             new[] { "SimEngine.AutoPlayFromDraw", "SimEngine.AutoPlayTop", "SimEngine.UnbuiltFromPile", "SimEngine.PlayFromPile", "SimEngine.AutoPlayDrawn", "SimEngine.InvincibleFromPile", "SimEngine.AutoPlayFromHand", "SimEngine.Picked", "SimEngine.AutoPostPlay", "SimEngine.AutoPostPlayOf",
                 "SimEngine.RunAutoPlayCards", "SimEngine.AutoPlayRandom", "SimEngine.AutoPlayListed", "SimEngine.ListCards", "SimEngine.PlayFromHand", "SimEngine.PlayFromExhaust",
-                "SimEngine.LeavesHandUnplayed", "SimEngine.UnplayedIntoDiscardPile", "SimEngine.UnplayedCard", "SimEngine.UnplayedProfile" },
-            new[] { "CardPileCmd.AutoPlayFromDrawPile", "CardCmd.AutoPlay", "CardModel.MoveToResultPileWithoutPlaying", "Hook.BeforeCardAutoPlayed", "Hook.AfterAutoPostPlayPhaseEntered", "IAmInvincible.AfterAutoPostPlayPhaseEntered" }),
+                "SimEngine.LeavesHandUnplayed", "SimEngine.UnplayedToResultPile", "SimEngine.ExhaustsUnplayed", "SimEngine.UnplayedExhaustHeard", "SimEngine.UnplayedIntoDiscardPile",
+                "SimEngine.HandCardIntoExhaustPile" },
+            new[] { "CardPileCmd.AutoPlayFromDrawPile", "CardCmd.AutoPlay", "CardModel.MoveToResultPileWithoutPlaying", "CardPileCmd.RemoveFromCombat", "Hook.BeforeCardAutoPlayed", "Hook.AfterAutoPostPlayPhaseEntered", "IAmInvincible.AfterAutoPostPlayPhaseEntered" }),
         new("Orbs: the slots, a channel into them (the front one evoked when they're full), an evoke out of them, the passives' order at the turn's end, " +
             "TriggerPassive's count and its loop, a random orb, and the orb hooks' pipelines; an orb's damage and block as its code's commands run them " +
             "(each orb's own Passive, Evoke and values are read from its code, and Focus, Infused Core, Thunder and Gold-Plated Cables from theirs: decision #214)",

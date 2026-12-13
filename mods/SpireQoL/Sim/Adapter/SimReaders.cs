@@ -252,6 +252,8 @@ public static class SimReaders
             // Its own exhaust (the Exhaust keyword, added ones included; not a Power or a copy): a model that sends it there (Corruption) is
             // the simulator's (decision #192).
             ExhaustsSelf = Safe(() => card.Type != CardType.Power && !card.IsDupe && (card.Keywords.Contains(CardKeyword.Exhaust) || card.ExhaustOnNextPlay)),
+            // A Power's: an auto-play that doesn't play it exhausts it (CardModel.MoveToResultPileWithoutPlaying asks the keyword and the flag alone: decision #822).
+            ExhaustsUnplayedOnly = Safe(() => card.Type == CardType.Power && !card.IsDupe && (card.Keywords.Contains(CardKeyword.Exhaust) || card.ExhaustOnNextPlay)),
             ExhaustEnergy = CardEnergy.WhenExhausted(card),
             ExhaustTimes = CardEnergy.WhenExhausted(card) > 0 ? CardEnergy.ExhaustTimesOf(card.GetType()).Times : SimExhaustTimes.Unread,
             ExhaustReplays = CardEnergy.WhenExhausted(card) > 0 ? EnchantedReplays(card) : 0,

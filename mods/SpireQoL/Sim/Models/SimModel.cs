@@ -94,6 +94,13 @@ public sealed record SimCard(string Name, SimCardType Type)
     public bool StarCostX { get; init; }
     /// <summary>It exhausts itself once played (the Exhaust keyword, added ones included).</summary>
     public bool ExhaustsSelf { get; init; }
+    /// <summary>
+    /// It exhausts where an auto-play doesn't play it, though not where it's played: a Power with the Exhaust keyword (Goopy's on it) or Havoc's
+    /// ExhaustOnNextPlay. Played, a Power goes nowhere, so <see cref="ExhaustsSelf"/> is false for it; CardModel.MoveToResultPileWithoutPlaying asks the
+    /// keyword and the flag alone (decision #822).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ExhaustsUnplayedOnly { get; init; }
     /// <summary>A copy made by a replay (CardModel.IsDupe): Feral doesn't return it.</summary>
     public bool Dupe { get; init; }
     /// <summary>Whom it's aimed at (its TargetType: one enemy, every enemy, a random one; None for any other): Tag Team's test.</summary>

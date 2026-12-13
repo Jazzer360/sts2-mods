@@ -196,10 +196,15 @@ public static partial class SimEngine
     /// there), as its exhausted profile (CardPlayAction.ExhaustProfile). One whose profile isn't read isn't listed: the pile's count (SimPlayer.ExhaustPile,
     /// counted by its exhaust) then differs from its list, and a play from there is unknown.
     /// </summary>
-    private static void PlayedIntoExhaustPile(SimState state, CardPlayAction cardPlayAction, SimDrawCard? copy)
+    private static void PlayedIntoExhaustPile(SimState state, CardPlayAction cardPlayAction, SimDrawCard? copy) =>
+        IntoExhaustPile(state, cardPlayAction.Play.Owner, cardPlayAction.ExhaustProfile, cardPlayAction.PileProfile, copy);
+
+    /// <summary>
+    /// A card from its owner's hand into their exhaust pile (PlayedIntoExhaustPile; one an auto-play didn't play: HandCardIntoExhaustPile), as
+    /// <paramref name="profile"/> there, <paramref name="pileProfile"/> in their other piles; a followed copy (<paramref name="copy"/>) as PlayedIntoExhaustPile says.
+    /// </summary>
+    private static void IntoExhaustPile(SimState state, int owner, SimDrawCard? profile, SimDrawCard? pileProfile, SimDrawCard? copy)
     {
-        var owner = cardPlayAction.Play.Owner;
-        var profile = cardPlayAction.ExhaustProfile;
         var player = state.Player(owner);
         if (player == null) return;
         // A followed copy (decision #746: its own profile, which it was in your hand) joins the list wherever the pile is followed for it.
@@ -211,7 +216,7 @@ public static partial class SimEngine
         }
         var listed = player.ExhaustCards;
         if (profile == null || listed == null) return;
-        state.MutablePlayer(owner).ExhaustCards = listed.Appended(new SimExhaustedCard(profile) { Pile = cardPlayAction.PileProfile });
+        state.MutablePlayer(owner).ExhaustCards = listed.Appended(new SimExhaustedCard(profile) { Pile = pileProfile });
     }
 
     /// <summary>

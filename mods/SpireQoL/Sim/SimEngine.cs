@@ -2497,16 +2497,23 @@ public static partial class SimEngine
         });
 
     /// <summary>
-    /// A card from its owner's hand that an auto-play doesn't play (a listener's ShouldPlay says no, no enemy to aim at): out of their hand into their discard
-    /// pile (decision #820: CardCmd.AutoPlay's MoveToResultPileWithoutPlaying) as its play's profile, before what counts the hand after (Regret as the turn
-    /// ends) or shuffles that pile in; a followed copy goes with it.
+    /// A card from its owner's hand that an auto-play doesn't play (a listener's ShouldPlay says no, no enemy to aim at): out of their hand to its result pile
+    /// unplayed (decisions #820, #822: CardCmd.AutoPlay's MoveToResultPileWithoutPlaying, UnplayedToResultPile) before what counts the hand after (Regret as the
+    /// turn ends) or shuffles that pile in: their discard pile as its play's profile (SimPlay.PileProfile), or their exhaust pile as its exhausted profile
+    /// (SimPlay.ExhaustProfile), its exhaust heard; a followed copy goes with it.
     /// </summary>
-    internal static void LeavesHandUnplayed(SimState state, int player, SimHandCard card)
+    internal static IEnumerable<SimState> LeavesHandUnplayed(SimState state, int player, SimHandCard card)
     {
         var simPlayer = state.MutablePlayer(player);
-        HandCopyAutoPlayed(simPlayer, card.Name, UnplayedProfile(card));
         simPlayer.HandCount = Math.Max(0, simPlayer.HandCount - 1);
-        UnplayedIntoDiscardPile(state, player, UnplayedProfile(card), UnplayedCard(card));
+        var play = card.Plays.Count > 0 ? card.Plays[0] : null;
+        return UnplayedToResultPile(state, player, play?.Card?.Card, exhaustOnNextPlay: false,
+            intoExhaustPile: branch => HandCardIntoExhaustPile(branch, player, card.Name, play?.ExhaustProfile, play?.PileProfile),
+            intoDiscardPile: branch =>
+            {
+                HandCopyAutoPlayed(branch.MutablePlayer(player), card.Name, play?.PileProfile);
+                UnplayedIntoDiscardPile(branch, player, play?.PileProfile);
+            });
     }
 
     /// <summary>
@@ -2554,8 +2561,7 @@ public static partial class SimEngine
             if (RefusesToPlay(branch, card.Plays))
             {
                 branch.MutablePlayer(player).AutoHand = branch.Player(player)!.AutoHand!.Where(handCard => handCard.Id != card.Id).ToList();
-                LeavesHandUnplayed(branch, player, card);
-                result.Add(branch);
+                result.AddRange(LeavesHandUnplayed(branch, player, card));
                 continue;
             }
             if (yours) branch.AutoPlayed++;
@@ -2575,8 +2581,7 @@ public static partial class SimEngine
             if (plays.Count == 0)
             {
                 // No target: it goes to the discard pile unplayed (CardCmd.AutoPlay).
-                LeavesHandUnplayed(branch, player, card);
-                result.Add(branch);
+                result.AddRange(LeavesHandUnplayed(branch, player, card));
                 continue;
             }
             var targetWeight = branch.Weight / plays.Count;

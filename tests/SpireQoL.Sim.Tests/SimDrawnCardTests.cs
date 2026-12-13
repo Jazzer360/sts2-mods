@@ -404,25 +404,6 @@ public class SimDrawnCardTests
         Assert.Equal(50, branch.Enemies[0].Hp);
     }
 
-    /// <summary>
-    /// One that exhausts itself, or a replay's copy, goes to the exhaust pile or out of the fight unplayed (CardModel.MoveToResultPileWithoutPlaying), which
-    /// the simulation doesn't follow there: unknown, never into the discard pile (decision #820).
-    /// </summary>
-    [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public void AStrikeHellraiserCantPlayThatWouldntGoToYourDiscardPileIsUnknown(bool exhausts, bool dupe)
-    {
-        var strike = HellStrike(targets: 1);
-        var play = strike.Auto!.Plays[0];
-        play.Card = play.Card! with { Card = play.Card.Card with { ExhaustsSelf = exhausts, Dupe = dupe } };
-        var state = Hellraised(Pile((strike, 1)), hand: 3);
-        state.You.Powers = state.You.Powers.With(PowerId.Sloth, amount: 1);
-        var branch = Assert.Single(ThePlay.Leaves(state, new SimPlay { Name = "Draw1", HandCard = 7, HandDelta = -1, Body = { new CardEventAction(CardEvent.Drawn, Count: 1) } }));
-        Assert.Equal(SimEngine.UnplayedElsewhere, branch.Unmodelled);
-        Assert.DoesNotContain(branch.You.Draw!.Discard, group => group.Card.Key == "strike");
-    }
-
     [Fact]
     public void ADrawInsideADrawThatActsOnItKeepsTheOuterOnesRecord()
     {

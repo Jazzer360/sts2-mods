@@ -471,6 +471,25 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// A card in its owner's hand an auto-play didn't play that exhausts itself (LeavesHandUnplayed, decision #822): into their exhaust pile as a played one
+    /// goes there (IntoExhaustPile), its exhausted profile <paramref name="profile"/>; a followed copy of its class held in their hand joins the pile's list
+    /// as itself.
+    /// </summary>
+    private static void HandCardIntoExhaustPile(SimState state, int owner, string card, SimDrawCard? profile, SimDrawCard? pileProfile)
+    {
+        if (state.Player(owner) == null) return;
+        SimDrawCard? copy = null;
+        var player = state.MutablePlayer(owner);
+        var held = FollowsCopies(card) ? player.Copies?.FirstOrDefault(handCopy => handCopy.Pile == SimCopyPile.Hand && handCopy.Card.Listens == card) : null;
+        if (held != null)
+        {
+            CopyLeaves(player, held);
+            copy = held.Card;
+        }
+        IntoExhaustPile(state, owner, profile, pileProfile, copy);
+    }
+
+    /// <summary>
     /// The whole hand discarded where its cards are read (TakeFromHand: WholeHandTaken), each into the discard pile as its profile: the copies the hand held
     /// (moved to no pile followed as it left: RunLeaveHand) are those profiles there.
     /// </summary>
