@@ -119,4 +119,16 @@ public class SimTakeToHandTests
         Assert.Equal(1 + 1, Assert.Single(ThePlay.Leaves(state, play)).You.Draw!.DiscardCount); // the plain card left, and the card played once played
         Assert.Equal(2, branch.You.Taken);
     }
+
+    [Fact]
+    public void ARandomTakesBranchesShareTheWeightItStartsWith()
+    {
+        // Anointed's roll on a branch a quarter likely: the Burn 1/4 of it, the plain cards 3/4, so the branches still add to a quarter (a weight scaled
+        // by the cards' count would read the same once the branches are compared with each other, and wrong beside a branch that didn't roll).
+        var state = You((Plain, 3), (Burn, 1));
+        state.Weight = 0.25;
+        var outcome = SimEngine.Run(state, Takes(new TakeToHandAction(Count: 1, new Dictionary<string, int> { ["plain"] = 3, ["burn"] = 1 }) { Random = true }));
+        Assert.Equal(0.25, outcome.Branches.Sum(branch => branch.Weight), precision: 9);
+        Assert.Equal(0.25 / 4, outcome.Branches.Where(branch => branch.You.Taken > 0).Sum(branch => branch.Weight), precision: 9);
+    }
 }

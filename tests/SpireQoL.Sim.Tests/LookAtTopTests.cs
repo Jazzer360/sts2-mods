@@ -153,4 +153,23 @@ public class LookAtTopTests
         Assert.All(played, branch => Assert.DoesNotContain(branch.You.Draw!.Top, card => card.Key == "burn"));
         Assert.All(played, branch => Assert.Equal(4, branch.You.Draw!.Count));
     }
+
+    /// <summary>
+    /// A card made into your draw pile at a random spot while Ki Chant shuffles (decision #722: Biiig Hug's Soot): the card held on top for the put-back is
+    /// shuffled in with the rest in the game, so a spot above it is a spot in the rest. Of the pile's five spots (four cards), one is between the held card
+    /// and the known card beneath it, and four are in the rest, the held card's among them: 1/5 and 4/5, adding to the branch's weight.
+    /// </summary>
+    [Fact]
+    public void ACardMadeAtARandomSpotAsKiChantShufflesCountsTheHeldCardsSpotsInTheRest()
+    {
+        var soot = new SimDrawCard("soot") { Status = true };
+        var state = You();
+        state.You.Draw = new SimDrawPile { Top = new() { Plain, Burn }, Rest = new() { new SimDrawGroup(Plain, 2) }, MixedTop = 1 };
+        state.You.MadeCards = new Dictionary<string, SimDrawCard> { ["Soot"] = soot };
+        var branches = SimEngine.IntoDrawPile(state, Who.You, "Soot").ToList();
+        Assert.Equal(2, branches.Count);
+        Assert.Equal(1.0, branches.Sum(branch => branch.Weight), precision: 9);
+        Assert.Equal(0.2, Assert.Single(branches, branch => branch.You.Draw!.Top.Count == 3 && branch.You.Draw.Top[1] == soot).Weight, precision: 9);
+        Assert.Equal(0.8, Assert.Single(branches, branch => branch.You.Draw!.Rest.Any(group => group.Card == soot)).Weight, precision: 9);
+    }
 }

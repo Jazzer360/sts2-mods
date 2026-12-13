@@ -126,4 +126,27 @@ public class DrumOfBattleOrderTests
         Assert.All(ThePlay.Leaves(Board(energy: 0, handCount: 1 + 2), Takes(take)), branch => Assert.Equal(SimEngine.ExhaustOrderUnknown, branch.Unmodelled));
         Assert.All(ThePlay.Leaves(Board(energy: 3, handCount: 1 + 2), Takes(take)), branch => Assert.Equal(3, branch.You.Energy));
     }
+
+    [Fact]
+    public void ARollWeighsEachProfileByItsCopies()
+    {
+        // True Grit's random exhaust between a Drum and two plain cards: the Drum a third of the time, the plain cards two thirds, adding to one.
+        var after = ThePlay.Leaves(Board(energy: 0, handCount: 1 + 3),
+            Takes(new TakeFromHandAction(HandTakeWay.Random) { Event = CardEvent.Exhausted, Most = 1, PickedFrom = new[] { new SimDrawGroup(Drum, Count: 1), new SimDrawGroup(Plain, Count: 2) } }));
+        Assert.All(after, branch => Assert.Null(branch.Unmodelled));
+        Assert.Equal(1.0 / 3, ChanceOfEnergy(after, energy: 2), precision: 9);
+        Assert.Equal(2.0 / 3, ChanceOfEnergy(after, energy: 0), precision: 9);
+    }
+
+    [Fact]
+    public void ARollOfAHandNotReadGivesTheDrumItsShareOfTheCards()
+    {
+        // The same roll where your hand's cards aren't read (no PickedFrom: ExhaustFromHandAction's Random, each card equally likely): the Drum one card of
+        // three, so its energy a third of the time and another card two thirds, adding to one.
+        var after = ThePlay.Leaves(Board(energy: 0, handCount: 1 + 3),
+            Takes(new TakeFromHandAction(HandTakeWay.Random) { Event = CardEvent.Exhausted, Most = 1, ActingWhenExhausted = new ExhaustFromHandAction(ExhaustPick.Random) }));
+        Assert.All(after, branch => Assert.Null(branch.Unmodelled));
+        Assert.Equal(1.0 / 3, ChanceOfEnergy(after, energy: 2), precision: 9);
+        Assert.Equal(2.0 / 3, ChanceOfEnergy(after, energy: 0), precision: 9);
+    }
 }
