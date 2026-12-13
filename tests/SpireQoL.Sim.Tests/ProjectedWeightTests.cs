@@ -237,6 +237,17 @@ public class ProjectedWeightTests
         Assert.Equal(0.25, Chance(projection, enemyId: 1, "B"), precision: 6);
         Assert.Equal(0.125, Chance(projection, enemyId: 2, "B"), precision: 6);
         Assert.Equal(0.875, Chance(projection, enemyId: 2, "C"), precision: 6);
+        // The most likely first.
+        Assert.Equal(new[] { "C", "B" }, projection.ForecastOf(enemyId: 2)![0].Moves.Select(option => option.Move));
+        // Each outcome keeps the roll made in it: B for the third only while no teammate is to make C, which every outcome has (the second never takes B
+        // where the first did), so C, certain.
+        var noTeammateOnC = new (SimCondition, double)[]
+        {
+            (new CountCondition(SimCounted.SideNextMove, SimCompare.Greater, Than: 0) { Move = "C", ExcludingItself = true }, 0),
+            (new NotCondition(new CountCondition(SimCounted.SideNextMove, SimCompare.Greater, Than: 0) { Move = "C", ExcludingItself = true }), 1),
+        };
+        projection = Project(Fight(Rat(id: 0), Rat(id: 1), Rat(id: 2)), new() { [0] = Rules(NoTeammateOnB), [1] = Rules(NoTeammateOnB), [2] = Rules(noTeammateOnC) });
+        Assert.Equal(1.0, Chance(projection, enemyId: 2, "C"), precision: 6);
     }
 
     [Theory]
