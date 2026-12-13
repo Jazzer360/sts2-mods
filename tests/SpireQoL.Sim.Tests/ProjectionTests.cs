@@ -746,4 +746,112 @@ public class ProjectionTests
         Assert.Equal(new[] { 5 }, projection.Of(turn: 0, enemyId: 0, move: "B")!.Lands);
         Assert.Equal(new[] { 8 }, projection.Of(turn: 0, enemyId: 0, move: "C")!.Lands);
     }
+
+    [Fact]
+    public void ADeadEnemyKeptInTheFightMakesItsMoveOnlyInTheEnemyTurnEndingYours()
+    {
+        // Dead and kept in the fight (decision #431), it makes its move read from the board (2 Strength to the attacker) in the enemy turn after this one;
+        // it has no forecast after it (TheirTurnIsOver), so the attacker's 5 lands as 7 in every later turn, never 9.
+        var dead = new SimEnemy
+        {
+            Id = 0, Name = "Kept", Monster = "Kept", Hp = 0, MaxHp = 40, StartedAlive = false, KeptDead = true,
+            Move = new SimAction[] { new MovePowerAction(PowerId.Strength, Amount: 2, To: new[] { 1 }, Debuff: false) },
+        };
+        var projection = SimEngine.Project(Fight(dead, Attacker(id: 1, hp: 50, hit: 5)),
+            Turns(new[] { Certain(enemyId: 1, Attack("JAB", damage: 5)) }, new[] { Certain(enemyId: 1, Attack("JAB", damage: 5)) }));
+        Assert.Equal(new[] { 7 }, projection.Of(turn: 0, enemyId: 1, move: "JAB")!.Lands);
+        Assert.Equal(new[] { 7 }, projection.Of(turn: 1, enemyId: 1, move: "JAB")!.Lands);
+    }
+
+    [Fact]
+    public void RitualGivesItsStrengthAtEachProjectedEnemyTurnsEnd()
+    {
+        // Ritual 2 (RitualPower.AfterSideTurnEnd, its own side's): 2 more Strength as each enemy turn ends, the 5 landing as 7, then 9, then 11.
+        var ritual = Attacker(id: 0, hp: 50, hit: 5);
+        ritual.Powers = PowerSet.Empty.With(PowerId.Ritual, amount: 2);
+        var jab = Certain(enemyId: 0, Attack("JAB", damage: 5));
+        var projection = SimEngine.Project(Fight(ritual), Turns(new[] { jab }, new[] { jab }, new[] { jab }));
+        Assert.Equal(new[] { 7, 9, 11 }, Enumerable.Range(0, 3).Select(turn => projection.Of(turn, enemyId: 0, move: "JAB")!.Lands![0]));
+    }
+
+    [Fact]
+    public void ABoardEnemyOfAMonsterThatCanJoinTakesItsForecastMoves()
+    {
+        // A Zapbot on the board when another can join (its rules read for that, decision #378): the board's takes its forecast's moves, never a
+        // joining one's new machine.
+        var zapbot = Attacker(id: 0, hp: 18, hit: 3);
+        zapbot.Monster = "Zapbot";
+        var joining = new Dictionary<string, ProjectedRules>(StringComparer.Ordinal)
+        {
+            ["Zapbot"] = ProjectedRules.Joining(new MoveGraph(new Dictionary<string, MoveNode> { ["ZAP"] = new MoveNodeMove("ZAP", FollowUp: "ZAP") }, InitialId: "ZAP"),
+                new Dictionary<string, ProjectedMove> { ["ZAP"] = Attack("ZAP", damage: 14) }),
+        };
+        var projection = SimEngine.Project(Fight(zapbot), Turns(new[] { Certain(enemyId: 0, Attack("POKE", damage: 3)) }), rules: null, joining);
+        Assert.Equal(new[] { 3 }, projection.Of(turn: 0, enemyId: 0, move: "POKE")!.Lands);
+        Assert.Null(projection.ForecastOf(enemyId: 0));
+    }
+
+    [Fact]
+    public void APowerWhoseCodeIsntReadMakesTheProjectionUnknown()
+    {
+        var state = Fight(Attacker(id: 0, hp: 50, hit: 5));
+        state.You.Powers = state.You.Powers.With(new PowerId(ReadModelsFile.Unreadable.Name), amount: 1);
+        var projection = SimEngine.Project(state, Turns(new[] { Certain(enemyId: 0, Attack("JAB", damage: 5)) }));
+        Assert.Equal(ReadModelsFile.Unreadable.Unread, projection.Of(turn: 0, enemyId: 0, move: "JAB")!.Unknown);
+    }
+
+    [Fact]
+    public void AnUnknownTurnSaysWhyItsTurnIsUnknownBeforeWhyItsEndIs()
+    {
+        var state = Fight(Attacker(id: 0, hp: 50, hit: 5));
+        (state.Unmodelled, state.UnmodelledAtTheirTurnEnd) = ("unknown in the turn", "unknown at their turn's end");
+        var projection = SimEngine.Project(state, Turns(new[] { Certain(enemyId: 0, Attack("JAB", damage: 5)) }));
+        Assert.Equal("unknown in the turn", projection.Of(turn: 0, enemyId: 0, move: "JAB")!.Unknown);
+    }
+
+    [Fact]
+    public void HitsAfterAMoveThatIsntFollowedAreUnknown()
+    {
+        // The first enemy's ODD isn't read from its code (not only attacks): the second's Jab after it lands on a branch past what's followed.
+        var odd = new ProjectedMove("ODD");
+        var projection = SimEngine.Project(Fight(Attacker(id: 0, hp: 50, hit: 5), Attacker(id: 1, hp: 50, hit: 5)),
+            Turns(new[] { Certain(enemyId: 0, odd), Certain(enemyId: 1, Attack("JAB", damage: 5)) }));
+        Assert.Equal("what comes before its hits isn't followed", projection.Of(turn: 0, enemyId: 1, move: "JAB")!.Unknown);
+    }
+
+    [Fact]
+    public void AMoveWhoseCodeLandsFewerHitsThanItsIntentCountsOnlyWhatsCertain()
+    {
+        // Its intent reads two hits of 6, its code attacks once: not every hit lands, so only what's certain counts, its intent as your turn starts.
+        var twice = Attack("TWICE", damage: 6, hits: 2) with { Actions = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 1) } };
+        var projection = SimEngine.Project(Fight(Attacker(id: 0, hp: 50, hit: 6)), Turns(new[] { Certain(enemyId: 0, twice) }));
+        var hits = projection.Of(turn: 0, enemyId: 0, move: "TWICE")!;
+        Assert.Equal("not every hit lands in every outcome: only what's certain counts", hits.Uncertain);
+        Assert.Equal(new[] { 6, 6 }, hits.Lands);
+    }
+
+    [Fact]
+    public void ARollBeforeAMovesHitsSaysSoBeforeHowManyLand()
+    {
+        // The first enemy shouts (2 Strength to the second) or rests, half each; the second's TWICE, one hit of its two in its code, after it: its hits
+        // differ by the roll, and that's the reason given, though not every hit lands either.
+        var shout = new ProjectedMove("SHOUT") { Actions = new SimAction[] { new MovePowerAction(PowerId.Strength, Amount: 2, To: new[] { 1 }, Debuff: false) } };
+        var rest = new ProjectedMove("REST") { Actions = Array.Empty<SimAction>() };
+        var twice = Attack("TWICE", damage: 6, hits: 2) with { Actions = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 1) } };
+        var projection = SimEngine.Project(Fight(Attacker(id: 0, hp: 50, hit: 5), Attacker(id: 1, hp: 50, hit: 6)),
+            Turns(new[] { new ProjectedChoice(EnemyId: 0, new[] { (shout, 0.5), (rest, 0.5) }), Certain(enemyId: 1, twice) }));
+        Assert.Equal("a roll before its hits changes them: only what's certain counts", projection.Of(turn: 0, enemyId: 1, move: "TWICE")!.Uncertain);
+    }
+
+    [Fact]
+    public void AnEnemysPowerAtItsSidesTurnStartActsInEachProjectedTurn()
+    {
+        // Demon Form 2 on the enemy (DemonFormPower.AfterSideTurnStart, its own side's): 2 more Strength as each enemy turn starts, its 5 landing as 9 in
+        // your next turn's enemy turn (the one ending yours now gave 2 already), then 11.
+        var demon = Attacker(id: 0, hp: 50, hit: 5);
+        demon.Powers = PowerSet.Empty.With(PowerId.DemonForm, amount: 2);
+        var jab = Certain(enemyId: 0, Attack("JAB", damage: 5));
+        var projection = SimEngine.Project(Fight(demon), Turns(new[] { jab }, new[] { jab }));
+        Assert.Equal(new[] { 9, 11 }, Enumerable.Range(0, 2).Select(turn => projection.Of(turn, enemyId: 0, move: "JAB")!.Lands![0]));
+    }
 }

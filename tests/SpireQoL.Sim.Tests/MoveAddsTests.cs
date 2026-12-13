@@ -500,6 +500,51 @@ public class MoveAddsTests
         }
     }
 
+    /// <summary>A Guardbot the Summoner added, there by <paramref name="chance"/> (decision #601: SimEnemy.PresentChance).</summary>
+    private static SimEnemy MaybeGuardbot(int id, double chance) => new()
+    {
+        Id = id, Name = "Guardbot", Monster = "Guardbot", Hp = 18, MaxHp = 18, AddedBy = 0, PresentChance = chance,
+    };
+
+    [Fact]
+    public void ACreatureJoiningWhereOneIsThereByAChanceTakesTheSameIdWithItAndWithout()
+    {
+        // The Guardbot (id 1) is there half the time. The Summoner adds a Zapbot: id 2 whether the Guardbot is there or not (its id stays taken in the
+        // branch without it: SimState.EnemyIdsFrom), so it's one creature there in every branch, its Zaps counted.
+        var start = Fight(Summoner(), MaybeGuardbot(id: 1, chance: 0.5));
+        var adds = new ProjectedChoice(EnemyId: 0, new[] { (new ProjectedMove("ADD") { Actions = new SimAction[] { new MoveSpawnAction(Bot("Zapbot")) } }, 1.0) });
+        var projection = SimEngine.Project(start, new IReadOnlyList<ProjectedChoice>[] { new[] { adds } }, rules: null, AggroBotRules());
+        Assert.Equal(new[] { 14 }, projection.Of(turn: 1, enemyId: 2, move: "ZAP")!.Lands);
+    }
+
+    [Theory]
+    [InlineData(3, false)]
+    [InlineData(4, true)]
+    public void AtMostThreeCreaturesThereByAChanceAreFollowed(int count, bool unknown)
+    {
+        // Each doubles the phase's branches (WhetherPresent): three are followed, a fourth makes what follows unknown, with why.
+        var start = Fight(new[] { Summoner(), Biter() }.Concat(Enumerable.Range(2, count).Select(id => MaybeGuardbot(id, chance: 0.5))).ToArray());
+        var projection = SimEngine.Project(start, BiterJabs(turns: 1), rules: null, joining: null);
+        var jab = projection.Of(turn: 0, enemyId: 1, move: "JAB")!;
+        if (unknown) Assert.Equal($"a roll decides whether {count} creatures are in the fight", jab.Unknown);
+        else
+        {
+            Assert.Null(jab.Unknown);
+            Assert.Equal(new[] { 5 }, jab.Lands);
+        }
+    }
+
+    [Fact]
+    public void EveryCreatureThereByAChanceIsThereOrNotInItsOwnBranches()
+    {
+        // Two Guardbots there half the time each: the Summoner, the Counter and none, one or both of them. Fewer than 3 on its side holds only where both
+        // are gone, so the Counter's roll is known neither way (decision #601), never SMALL as if one of them were always there.
+        var counter = new SimEnemy { Id = 1, Name = "Counter", Monster = "Counter", Hp = 40 };
+        var start = Fight(Summoner(), counter, MaybeGuardbot(id: 2, chance: 0.5), MaybeGuardbot(id: 3, chance: 0.5));
+        var projection = SimEngine.Project(start, Array.Empty<IReadOnlyList<ProjectedChoice>>(), new Dictionary<int, ProjectedRules> { [1] = Counting(than: 3) });
+        Assert.Equal("", Moves(projection, enemyId: 1));
+    }
+
     [Fact]
     public void ACreatureSomeBranchesHaveIsPutBeforeEveryCreatureOfAGreaterId()
     {
