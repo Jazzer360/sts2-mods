@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 
 namespace SpireQoL.Procs.Programs;
@@ -50,6 +51,48 @@ public static class MonsterCode
 
     /// <summary>One of the game's virtual methods a class overrides that's a hook (not a monster's looks or its move rules' construction).</summary>
     public static bool IsHook(MethodInfo method) => method.IsVirtual && !method.Attributes.HasFlag(MethodAttributes.NewSlot) && !method.IsSpecialName && !NotHooks.Contains(method.Name);
+
+    /// <summary>How many calls deep <see cref="OwnCalls"/> follows a monster's own methods (decisions #511, #837, #838).</summary>
+    public const int OwnCallDepth = 3;
+
+    /// <summary>
+    /// A method reached in <see cref="OwnCalls"/>: the method, the code that runs for it (an async method's state machine: ProgramReader.BodyOf), and each
+    /// call in that code the walk followed, by its instruction's index in the list the caller's reading gave, with what it reached.
+    /// </summary>
+    public sealed record OwnCall(MethodBase Method, MethodBase Body, IReadOnlyList<(int At, OwnCall Called)> Calls)
+    {
+        /// <summary>This method and every method the walk reached from it, each as often as it was reached, callers first.</summary>
+        public IEnumerable<OwnCall> All()
+        {
+            yield return this;
+            foreach (var (_, called) in Calls)
+                foreach (var each in called.All()) yield return each;
+        }
+    }
+
+    /// <summary>
+    /// A monster's method (a move, a getter) and the monster's own methods its code calls (decision #838: Fabricator's moves give their bots Minion in
+    /// SpawnBot, two calls down), <see cref="OwnCallDepth"/> calls deep. <paramref name="callsIn"/> lists the calls in a body, as the caller reads code
+    /// (the running game's, or a branch's assembly file in the tests): each one's index and the method it names (null where it names none the caller can
+    /// find). A call to an instance method of a monster class (not MonsterModel's own) that has a body is followed each time it's made, so what it does is
+    /// counted once for each call, as the game runs it; a method already on the way to it isn't followed again. Shared by the reader of a move's powers
+    /// and of the fields its code changes (MovePowers) and the catalog's scan of every power a move gives (MovePowerScalingTests).
+    /// </summary>
+    public static OwnCall OwnCalls(MethodBase method, Func<MethodBase, IEnumerable<(int At, MethodBase? Callee)>> callsIn)
+    {
+        OwnCall Reach(MethodBase each, int depth, ImmutableStack<MethodBase> way)
+        {
+            var body = ProgramReader.BodyOf(each);
+            var calls = new List<(int, OwnCall)>();
+            if (depth < OwnCallDepth)
+                foreach (var (at, callee) in callsIn(body))
+                    if (callee is MethodInfo { IsStatic: false, DeclaringType: { } declaring } own && GameTypes.Derives(declaring, "MonsterModel")
+                        && own.GetMethodBody() != null && !way.Contains(own))
+                        calls.Add((at, Reach(own, depth + 1, way.Push(own))));
+            return new OwnCall(each, body, calls);
+        }
+        return Reach(method, depth: 0, ImmutableStack.Create(method));
+    }
 }
 
 /// <summary>The game's class hierarchy read by name, so beta's loaded types and main's read from its assembly file answer alike (decision #182).</summary>

@@ -139,8 +139,9 @@ internal static class MovePowers
     private static bool Reads(MethodInfo? getter, HashSet<FieldInfo> fields) => getter != null && OwnFields(getter, written: false).Overlaps(fields);
 
     /// <summary>
-    /// The fields of its monster's own classes (a MonsterModel's) a method reads or writes, following the monster's own methods it calls three calls deep
-    /// (an async method's state machine read for its body). Read once a method; code that can't be read touches none.
+    /// The fields of its monster's own classes (a MonsterModel's) a method reads or writes, itself and the monster's own methods it calls, followed by the
+    /// walk the powers' reading shares (MonsterCode.OwnCalls: three calls deep, an async method's state machine read for its body), a method made
+    /// into a delegate followed too (it may run as the move does). Read once a method; code that can't be read touches none.
     /// </summary>
     private static IReadOnlySet<FieldInfo> OwnFields(MethodInfo method, bool written)
     {
@@ -149,24 +150,17 @@ internal static class MovePowers
             if (FieldUses.TryGetValue((method, written), out var known)) return known;
         }
         var found = new HashSet<FieldInfo>();
-        void Scan(MethodBase each, int depth)
+        var read = new Dictionary<MethodBase, List<CodeInstruction>>();
+        List<CodeInstruction>? Readable(MethodBase body)
         {
-            var body = each.GetCustomAttribute<AsyncStateMachineAttribute>()?.StateMachineType
-                .GetMethod(nameof(System.Runtime.CompilerServices.IAsyncStateMachine.MoveNext), BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) ?? each;
-            List<CodeInstruction> code;
-            try { code = Diagnostics.GameCode.Instructions(body); }
-            catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException or ArgumentException) { return; }
-            foreach (var instruction in code)
-            {
+            try { return CodeOf(body, read); }
+            catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException or ArgumentException) { return null; }
+        }
+        foreach (var reached in Procs.Programs.MonsterCode.OwnCalls(method, body => Readable(body) is { } code ? CallsIn(code, delegates: true) : []).All())
+            foreach (var instruction in Readable(reached.Body) ?? [])
                 if (instruction.operand is FieldInfo { IsStatic: false } field && typeof(MonsterModel).IsAssignableFrom(field.DeclaringType)
                     && (written ? instruction.opcode == OpCodes.Stfld : instruction.opcode == OpCodes.Ldfld || instruction.opcode == OpCodes.Ldflda))
                     found.Add(field);
-                else if (depth < 3 && instruction.operand is MethodInfo { IsStatic: false, IsAbstract: false } called && typeof(MonsterModel).IsAssignableFrom(called.DeclaringType)
-                         && called.DeclaringType != typeof(MonsterModel))
-                    Scan(called, depth + 1);
-            }
-        }
-        Scan(method, depth: 0);
         lock (FieldUses) FieldUses[(method, written)] = found;
         return found;
     }
@@ -363,16 +357,64 @@ internal static class MovePowers
     /// <summary>The move's Apply calls as read from its code (the catalog scan and the rules' shape checks).</summary>
     internal static List<Call> CallsOf(MethodInfo method) => Read(method);
 
+    /// <summary>
+    /// The move's Apply calls in the order its code makes them: its own, and those of the monster's own methods it calls (decision #838: Fabricator's
+    /// SpawnBot gives each bot Minion), followed by the walk the catalog's scan shares (MonsterCode.OwnCalls), each called method's in the place of its call.
+    /// </summary>
     private static List<Call> Read(MethodInfo method)
     {
-        var body = method.GetCustomAttribute<AsyncStateMachineAttribute>()?.StateMachineType
-            .GetMethod(nameof(System.Runtime.CompilerServices.IAsyncStateMachine.MoveNext), BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) ?? (MethodBase)method;
-        var code = Diagnostics.GameCode.Instructions(body);
-        var calls = new List<Call>();
+        var code = new Dictionary<MethodBase, List<CodeInstruction>>();
+        var walk = Procs.Programs.MonsterCode.OwnCalls(method, body => CallsIn(CodeOf(body, code)));
+        var calls = ReadReached(walk, code, out var made);
+        // Made but applied another way (Dampen: added to the target directly): the icon alone.
+        if (calls.Count == 0 && made != null) calls.Add(new Call(made, Constant: null, Getter: null));
+        return calls;
+    }
+
+    /// <summary>A body's instructions, read once a reading (<paramref name="read"/>: the bodies this reading has read).</summary>
+    private static List<CodeInstruction> CodeOf(MethodBase body, Dictionary<MethodBase, List<CodeInstruction>> read)
+    {
+        if (!read.TryGetValue(body, out var code)) read[body] = code = Diagnostics.GameCode.Instructions(body);
+        return code;
+    }
+
+    /// <summary>
+    /// The calls in a body's code (call and callvirt), by index, with the method each names: what MonsterCode.OwnCalls follows. <paramref name="delegates"/>:
+    /// a method made into a delegate too (ldftn: a lambda, a method group passed on), which may run then, later or never.
+    /// </summary>
+    private static IEnumerable<(int At, MethodBase? Callee)> CallsIn(List<CodeInstruction> code, bool delegates = false)
+    {
+        for (var i = 0; i < code.Count; i++)
+            if ((code[i].opcode == OpCodes.Call || code[i].opcode == OpCodes.Callvirt || delegates && (code[i].opcode == OpCodes.Ldftn || code[i].opcode == OpCodes.Ldvirtftn))
+                && code[i].operand is MethodBase callee)
+                yield return (i, callee);
+    }
+
+    /// <summary>
+    /// The Apply calls in a reached method's body, with those of the methods it calls in its place (in the order the code runs them). Each is certain
+    /// only where it's on every way through its own method and each call on the way to it is on every way through its caller (decision #109).
+    /// <paramref name="made"/>: the power the body itself made last (ModelDb.Power&lt;T&gt;()), for the move's own made-not-applied power.
+    /// </summary>
+    private static List<Call> ReadReached(Procs.Programs.MonsterCode.OwnCall reached, Dictionary<MethodBase, List<CodeInstruction>> read, out Type? made)
+    {
+        var code = CodeOf(reached.Body, read);
+        var called = reached.Calls.ToLookup(call => call.At, call => call.Called);
+        var found = new List<List<Call>>();
         var at = new List<int>();
-        Type? made = null; // a power made first (ModelDb.Power<T>().ToMutable(): Sandpit, Dampen), applied by the plain Apply
+        made = null; // a power made first (ModelDb.Power<T>().ToMutable(): Sandpit, Dampen), applied by the plain Apply
         for (var i = 0; i < code.Count; i++)
         {
+            if (called.Contains(i))
+            {
+                foreach (var each in called[i])
+                {
+                    var inner = ReadReached(each, read, out _);
+                    if (inner.Count == 0) continue;
+                    found.Add(inner);
+                    at.Add(i);
+                }
+                continue;
+            }
             if (code[i].operand is not MethodInfo otherMethod) continue;
             if (otherMethod is { IsGenericMethod: true, Name: "Power" } && otherMethod.DeclaringType?.Name == "ModelDb")
             {
@@ -383,19 +425,20 @@ internal static class MovePowers
             var power = otherMethod.IsGenericMethod ? otherMethod.GetGenericArguments()[0] : made;
             if (power == null) continue;
             // A getter followed by a neg: the amount is minus that number (Toadpole's Spike Spit applies -SpikenAmount Thorns).
-            calls.Add(AmountBefore(code, i) is var (constant, getter, from, combined)
-                ? new Call(power, constant, getter, Negated: getter != null && combined == null && from + 1 < code.Count && code[from + 1].opcode == OpCodes.Neg, Combined: combined,
-                    OnItsOwnCreature: TargetIsItsOwnCreature(code, from, getter != null))
-                : new Call(power, Constant: null, Getter: null));
+            found.Add(new List<Call>
+            {
+                AmountBefore(code, i) is var (constant, getter, from, combined)
+                    ? new Call(power, constant, getter, Negated: getter != null && combined == null && from + 1 < code.Count && code[from + 1].opcode == OpCodes.Neg, Combined: combined,
+                        OnItsOwnCreature: TargetIsItsOwnCreature(code, from, getter != null))
+                    : new Call(power, Constant: null, Getter: null),
+            });
             at.Add(i);
         }
-        if (calls.Count > 0)
-        {
-            var certain = Branches.OnEveryPath(code, at);
-            for (var callIndex = 0; callIndex < calls.Count; callIndex++) calls[callIndex] = calls[callIndex] with { Certain = certain[callIndex] };
-        }
-        // Made but applied another way (Dampen: added to the target directly): the icon alone.
-        if (calls.Count == 0 && made != null) calls.Add(new Call(made, Constant: null, Getter: null));
+        if (found.Count == 0) return new List<Call>();
+        var certain = Branches.OnEveryPath(code, at);
+        var calls = new List<Call>();
+        for (var index = 0; index < found.Count; index++)
+            calls.AddRange(found[index].Select(call => call with { Certain = call.Certain && certain[index] }));
         return calls;
     }
 

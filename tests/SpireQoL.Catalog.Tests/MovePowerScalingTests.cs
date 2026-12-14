@@ -89,9 +89,10 @@ public class MovePowerScalingTests
     }
 
     /// <summary>
-    /// Every PowerCmd.Apply call of every monster's moves on a branch (decision #836), through the monster's own methods a move calls, three calls deep
-    /// (Fabricator's SpawnBot): its power (a generic Apply's type argument, or the power ModelDb.Power made before a plain one), the power's type read
-    /// from its own getter's code, and its target, read back from the call over the arguments pushed after it.
+    /// Every PowerCmd.Apply call of every monster's moves on a branch (decision #837), through the monster's own methods a move calls (Fabricator's
+    /// SpawnBot), followed by the walk MovePowers reads a move's powers with (MonsterCode.OwnCalls: decision #838): its power (a generic Apply's type
+    /// argument, or the power ModelDb.Power made before a plain one), the power's type read from its own getter's code, and its target, read back from
+    /// the call over the arguments pushed after it.
     /// </summary>
     private static List<MoveApply> Applies(BranchCode code)
     {
@@ -99,12 +100,11 @@ public class MovePowerScalingTests
         foreach (var monster in code.Monsters())
             foreach (var move in MonsterCode.Moves(monster))
             {
-                var visited = new HashSet<MethodBase>();
-                void Scan(MethodBase method, int depth, bool isTheMove)
+                var walk = MonsterCode.OwnCalls(move, body => code.Read(body).Select((instruction, at) => (at, instruction))
+                    .Where(each => each.instruction.IsCall).Select(each => (each.at, code.Callee(body, each.instruction))));
+                foreach (var reached in walk.All())
                 {
-                    var body = ProgramReader.BodyOf(method);
-                    if (!visited.Add(body)) return;
-                    var ops = code.Read(body);
+                    var ops = code.Read(reached.Body);
                     string? made = null;
                     for (var i = 0; i < ops.Count; i++)
                     {
@@ -114,63 +114,56 @@ public class MovePowerScalingTests
                         {
                             var power = member.GenericArguments is [var generic] ? generic : made;
                             var targetAt = member.ParameterTypes.ToList().FindIndex(type => type is "Creature" || type.StartsWith("IEnumerable", StringComparison.Ordinal));
-                            var target = targetAt < 0 ? ApplyTarget.Another : TargetOf(ops, i, above: member.ParameterCount - targetAt - 1, isTheMove && body == method);
+                            var target = targetAt < 0 ? ApplyTarget.Another
+                                : TargetOf(ops, CodeDecoder.Producer(ops, i, CodeDecoder.ArgumentDepth(member, targetAt)), targetsIsAnArgument: reached.Method == move && reached.Body == move);
                             found.Add(new MoveApply(monster.Name, power ?? "?", power == null ? null : PowerTypeOf(code, power), target));
                         }
-                        else if (depth < 3 && member.HasThis && code.Callee(body, ops[i]) is { DeclaringType: { } declaring } callee
-                                 && declaring.Namespace == "MegaCrit.Sts2.Core.Models.Monsters" && declaring.Name != "MonsterModel" && callee.GetMethodBody() != null)
-                            Scan(callee, depth + 1, isTheMove: false);
                     }
                 }
-                Scan(move, depth: 0, isTheMove: true);
             }
         return found;
     }
 
     /// <summary>
-    /// Where the target of the Apply call at <paramref name="call"/> comes from: the instruction that leaves it on the stack, found walking back over the
-    /// <paramref name="above"/> arguments pushed after it (each instruction's pops and pushes). Base.Creature (MonsterModel.get_Creature) is its own
-    /// creature; the move's targets parameter (its async state machine's field, or the argument itself) the move's targets; GetOpponentsOf its
-    /// opponents; anything else (a local, a teammate, a creature just added), or code the walk can't follow (a branch), another creature.
+    /// Where a creature (or creatures) a move's code pushes at <paramref name="producer"/> comes from: base.Creature (MonsterModel.get_Creature) is its own
+    /// creature; the move's targets parameter (its async state machine's field, or the argument itself) the move's targets; GetOpponentsOf its opponents.
+    /// A foreach's item (a local or the state machine's field, stored once, from an enumerator's Current) is traced back to its collection: each of the
+    /// move's targets in turn is the move's targets. Anything else (a teammate, a creature just added), or code the walk can't follow (a branch, a value
+    /// stored more than once), is another creature (decision #839).
     /// </summary>
-    private static ApplyTarget TargetOf(List<CodeOp> ops, int call, int above, bool targetsIsAnArgument)
+    private static ApplyTarget TargetOf(List<CodeOp> ops, int? producer, bool targetsIsAnArgument)
     {
-        var fromTheTop = above + 1;
-        for (var j = call - 1; j >= 0; j--)
-        {
-            var instruction = ops[j];
-            if (instruction.IsBranch) return ApplyTarget.Another;
-            var pushed = Pushed(instruction);
-            if (pushed >= fromTheTop)
-            {
-                if (instruction.IsCall && instruction.Member is { Name: "get_Creature" }) return ApplyTarget.ItsOwnCreature;
-                if (instruction.IsCall && instruction.Member is { Name: "GetOpponentsOf" }) return ApplyTarget.ItsOpponents;
-                if (instruction.OpCode == OpCodes.Ldfld && instruction.Member is { Name: "targets" }) return ApplyTarget.TheMovesTargets;
-                if (targetsIsAnArgument && (instruction.OpCode == OpCodes.Ldarg_1 || (instruction.OpCode == OpCodes.Ldarg_S || instruction.OpCode == OpCodes.Ldarg) && instruction.Slot == 1)) return ApplyTarget.TheMovesTargets;
-                return ApplyTarget.Another;
-            }
-            fromTheTop += Popped(instruction) - pushed;
-        }
-        return ApplyTarget.Another;
+        if (producer is not { } at) return ApplyTarget.Another;
+        var instruction = ops[at];
+        if (instruction.IsCall && instruction.Member is { Name: "get_Creature" }) return ApplyTarget.ItsOwnCreature;
+        if (instruction.IsCall && instruction.Member is { Name: "GetOpponentsOf" }) return ApplyTarget.ItsOpponents;
+        if (instruction.OpCode == OpCodes.Ldfld && instruction.Member is { Name: "targets" }) return ApplyTarget.TheMovesTargets;
+        if (targetsIsAnArgument && IsLoad(instruction, OpCodes.Ldarg_1, OpCodes.Ldarg_S, OpCodes.Ldarg) && instruction.Slot == 1) return ApplyTarget.TheMovesTargets;
+        // A foreach's item: what its one store took from an enumerator's Current, and the enumerator's from its collection's GetEnumerator.
+        if (StoredOnce(ops, instruction) is not { } item || ops[item] is not { IsCall: true, Member.IsEnumeratorCurrent: true }) return ApplyTarget.Another;
+        if (CodeDecoder.Producer(ops, item, depth: 0) is not { } enumerator || StoredOnce(ops, ops[enumerator]) is not { } made
+            || ops[made] is not { IsCall: true, Member.Name: "GetEnumerator" }) return ApplyTarget.Another;
+        return TargetOf(ops, CodeDecoder.Producer(ops, made, depth: 0), targetsIsAnArgument);
     }
 
-    private static int Pushed(CodeOp instruction) => instruction.OpCode.StackBehaviourPush switch
-    {
-        StackBehaviour.Push0 => 0,
-        StackBehaviour.Push1_push1 => 2,
-        StackBehaviour.Varpush => instruction.Member is { ReturnsValue: true } ? 1 : 0,
-        _ => 1,
-    };
+    private static bool IsLoad(CodeOp instruction, params OpCode[] loads) => loads.Contains(instruction.OpCode);
 
-    private static int Popped(CodeOp instruction) => instruction.OpCode.StackBehaviourPop switch
+    /// <summary>
+    /// What leaves the value a local or a field of the async state machine (<paramref name="load"/>, the load of it) holds, where the code stores it
+    /// once (a null stored as it's cleared after a loop aside): the producer of that store's value. Null for any other load, or more than one store.
+    /// </summary>
+    private static int? StoredOnce(List<CodeOp> ops, CodeOp load)
     {
-        StackBehaviour.Pop0 => 0,
-        StackBehaviour.Pop1 or StackBehaviour.Popi or StackBehaviour.Popref => 1,
-        StackBehaviour.Pop1_pop1 or StackBehaviour.Popi_pop1 or StackBehaviour.Popi_popi or StackBehaviour.Popi_popi8 or StackBehaviour.Popi_popr4
-            or StackBehaviour.Popi_popr8 or StackBehaviour.Popref_pop1 or StackBehaviour.Popref_popi => 2,
-        StackBehaviour.Varpop => (instruction.Member?.ParameterCount ?? 0) + (instruction.Member is { HasThis: true } && instruction.OpCode != OpCodes.Newobj ? 1 : 0),
-        _ => 3,
-    };
+        Func<CodeOp, bool> stores;
+        if (IsLoad(load, OpCodes.Ldloc, OpCodes.Ldloc_S, OpCodes.Ldloc_0, OpCodes.Ldloc_1, OpCodes.Ldloc_2, OpCodes.Ldloc_3) && load.Slot is { } slot)
+            stores = each => IsLoad(each, OpCodes.Stloc, OpCodes.Stloc_S, OpCodes.Stloc_0, OpCodes.Stloc_1, OpCodes.Stloc_2, OpCodes.Stloc_3) && each.Slot == slot;
+        else if (load.OpCode == OpCodes.Ldfld && load.Member is { } field)
+            stores = each => each.OpCode == OpCodes.Stfld && each.Member is { } stored && stored.DeclaringType == field.DeclaringType && stored.Name == field.Name;
+        else return null;
+        var values = Enumerable.Range(0, ops.Count).Where(at => stores(ops[at]))
+            .Select(at => CodeDecoder.Producer(ops, at, depth: 0)).Where(value => value is not { } at || ops[at].OpCode != OpCodes.Ldnull).ToList();
+        return values is [{ } only] ? only : null;
+    }
 
     /// <summary>A power's PowerModel.Type on the branch, read from its getter's code (ldc.i4 then ret): Buff, Debuff, None; null where it isn't that shape.</summary>
     private static string? PowerTypeOf(BranchCode code, string power)
@@ -180,17 +173,6 @@ public class MovePowerScalingTests
         if (getter == null) return null;
         return code.Read(getter) is [{ Integer: { } value }, { OpCode: var returns }] && returns == OpCodes.Ret ? code.EnumName("PowerType", value) : null;
     }
-
-    /// <summary>
-    /// The debuffs a move gives another creature than its own, its targets or its opponents, reviewed: each lands where MovePowers has it, on a player,
-    /// and PowerCmd.Apply doesn't scale it. A new one (a debuff a move gives another enemy) fails here: MovePowers would show it unscaled where
-    /// PowerCmd.Apply scales it on that enemy.
-    /// </summary>
-    private static readonly Dictionary<string, string> GivenAnotherCreature = new(StringComparer.Ordinal)
-    {
-        ["MagiKnight: DampenPower"] = "Dampen's move gives it to each of the move's targets in turn (foreach over targets, its own Dampen made first): the players",
-        ["SpectralKnight: HexPower"] = "Hex's move gives it to each of the move's targets in turn (foreach over targets): the players",
-    };
 
     [Theory]
     [MemberData(nameof(Branches))]
@@ -203,6 +185,13 @@ public class MovePowerScalingTests
         Assert.DoesNotContain(applies, apply => apply.Type == null);
         var debuffs = applies.Where(apply => apply.Type == "Debuff").ToList();
         Assert.Equal(new[] { "CeremonialBeast: PlowPower" }, debuffs.Where(apply => apply.Target == ApplyTarget.ItsOwnCreature).Select(apply => apply.ToString()).Distinct().Order(StringComparer.Ordinal));
-        Assert.Equal(GivenAnotherCreature.Keys.Order(StringComparer.Ordinal), debuffs.Where(apply => apply.Target == ApplyTarget.Another).Select(apply => apply.ToString()).Distinct().Order(StringComparer.Ordinal));
+        // A foreach over the move's targets is traced back to them (decision #839): Hex's each target, and Dampen's (its own Dampen made first).
+        Assert.Contains(debuffs, apply => apply is { Monster: nameof(SpectralKnight), Power: nameof(HexPower), Target: ApplyTarget.TheMovesTargets });
+        Assert.Contains(debuffs, apply => apply is { Monster: nameof(MagiKnight), Power: nameof(DampenPower), Target: ApplyTarget.TheMovesTargets });
+        // A power a move gives in its monster's own methods is found: Fabricator's Minion on each bot SpawnBot makes (a buff, on another creature).
+        Assert.Contains(applies, apply => apply is { Monster: nameof(Fabricator), Power: nameof(MinionPower), Type: "Buff", Target: ApplyTarget.Another });
+        // Every other debuff a move gives goes to its targets or its opponents (the players), which PowerCmd.Apply doesn't scale: one given another creature
+        // (another enemy, where PowerCmd.Apply scales it) would be shown unscaled by MovePowers.
+        Assert.Empty(debuffs.Where(apply => apply.Target == ApplyTarget.Another).Select(apply => apply.ToString()).Distinct());
     }
 }
