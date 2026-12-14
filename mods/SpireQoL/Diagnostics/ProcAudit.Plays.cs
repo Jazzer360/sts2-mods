@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using SpireQoL.Cards;
 using SpireQoL.Combat;
+using SpireQoL.Features;
 using SpireQoL.Procs;
 using SpireQoL.Sim;
 using MegaCrit.Sts2.Core.Runs;
@@ -537,6 +538,9 @@ public sealed partial class ProcAudit
     private (List<string>? Diff, SkipReason? Skip, ShownTabsWait? Wait) ShownCheck(CardModel card, List<TabSpec> now, CardPrediction nowPrediction,
         TurnEndModel forecastNow)
     {
+        // With Proc Tags off no tab is drawn in your hand (its frame doesn't run): nothing shown to hold (decision #861), where tabs it drew before it went
+        // off may still be recorded.
+        if (!ProcIndicatorsFeature.IsOn(_ctx.Settings.Features)) return (null, SkipReason.ShownProcTagsOff, null);
         if (!_ctx.Predictions.LastTabs.TryGetValue(card, out var last) || !_ctx.Predictions.LastPredictions.TryGetValue(card, out var shownPrediction))
             return (null, SkipReason.ShownNoneRecorded, null);
         // Drawn on the last frame the card was in hand: not held from an earlier board while its simulation ran (decision #105), nor

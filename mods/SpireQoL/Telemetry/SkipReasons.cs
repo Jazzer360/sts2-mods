@@ -54,6 +54,11 @@ public sealed partial class SkipReason
     public static readonly SkipReason MendLeftEarly = NothingToCheck("mend: left the rest site before the heal landed", "the heal never landed");
     public static readonly SkipReason AboutToBlow = NothingToCheck("an enemy about to blow before the play", "a Waterfall Giant about to blow explodes on its turn whatever the play does");
     public static readonly SkipReason PotionActsOnItsOwn = NothingToCheck("a potion that acts on its own", "no decision of yours: the potion used itself");
+    /// <summary>
+    /// Proc Tags is off (decision #861): no proc tab was drawn on any card in your hand, so the shown-tabs check has none to hold to the play's start; the
+    /// play's outcome is still checked against its own prediction.
+    /// </summary>
+    public static readonly SkipReason ShownProcTagsOff = NothingToCheck("tabs shown: Proc Tags is off", "no proc tab is drawn in your hand while Proc Tags is off");
     /// <summary>A bonus paid in some outcomes only is a chance shown as a chance, never a mismatch.</summary>
     public static readonly SkipReason PaidInSomeOutcomes = NothingToCheck("paid in some outcomes only", "a roll decides it: shown as a chance");
 

@@ -25,9 +25,18 @@ public sealed class ProcIndicatorsFeature : IFeature, IFrameFeature
 
     public ProcIndicatorsFeature(QolContext ctx) => _ctx = ctx;
 
-    public string Id => "proc-indicators";
+    public const string FeatureId = "proc-indicators";
+
+    public string Id => FeatureId;
     public string DisplayName => "Proc Tags";
     public bool EnabledByDefault => true;
+
+    /// <summary>
+    /// Whether Proc Tags is on in these switches (its saved switch, else on: EnabledByDefault, as ModEntry's FeatureEnabled reads it). Off, its frame
+    /// doesn't run, so no card in your hand has proc tabs drawn (CardPredictions.LastTabs): the play check's shown-tabs check has nothing to hold
+    /// (decision #861).
+    /// </summary>
+    internal static bool IsOn(IReadOnlyDictionary<string, bool> features) => !features.TryGetValue(FeatureId, out var on) || on;
 
     public void Apply(Harmony harmony)
     {
