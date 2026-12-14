@@ -169,7 +169,7 @@ public static class HistoryQueryReader
         var types = new List<SimCardType>();
         for (var value = low.Value; value <= low.Value + span.Value; value++)
         {
-            if (enumName("CardType", value) is not { } name || !Enum.TryParse<SimCardType>(name, out var type)) return (types, "a card type " + value);
+            if (enumName("CardType", value) is not { } name || !EnumNames.TryParse<SimCardType>(name, out var type)) return (types, "a card type " + value);
             types.Add(type);
         }
         return (types, null);
@@ -222,7 +222,7 @@ public static class HistoryQueryReader
             return With(query with { Details = query.Details | HistoryDetail.CardOrMove });
         // A card's tag (e.CardPlay.Card.Tags.Contains(CardTag.Shiv)).
         if (test is QueryValue { Name: "Contains", Arguments: [QueryValue tags, ConstantValue tag] } && PathOf(tags, entry) is ["CardPlay", "Card", "Tags"] or ["Card", "Tags"] && literal.Holds)
-            return enumName("CardTag", tag.Value) is { } tagName && Enum.TryParse<SimCardTag>(tagName, out var simTag) && query.CardTag == null
+            return enumName("CardTag", tag.Value) is { } tagName && EnumNames.TryParse<SimCardTag>(tagName, out var simTag) && query.CardTag == null
                 ? With(query with { CardTag = simTag }) : Unknown();
         if (test is not CompareValue compare || !literal.Holds) return Unknown();
         var left = compare.Left is QueryValue leftQuery ? PathOf(leftQuery, entry) : null;
@@ -233,7 +233,7 @@ public static class HistoryQueryReader
             {
                 case ["Power"]: return With(query with { Power = PowerId.Of(classTest.Type) });
                 case ["Card"]: return With(query with { Card = CardId.Of(classTest.Type) });
-                case ["Orb"]: return Enum.TryParse<OrbKind>(classTest.Type.Replace("Orb", "", StringComparison.Ordinal), out var orb) ? With(query with { Orb = orb }) : Unknown();
+                case ["Orb"]: return EnumNames.TryParse<OrbKind>(classTest.Type.Replace("Orb", "", StringComparison.Ordinal), out var orb) ? With(query with { Orb = orb }) : Unknown();
                 case ["Affliction"]: return (query, "an affliction", literal.ToString());
             }
             return Unknown();
@@ -244,7 +244,7 @@ public static class HistoryQueryReader
         switch (compare.Operator, left)
         {
             case (Comparison.Equal, ["CardPlay", "Card", "Type"] or ["Card", "Type"]):
-                return compare.Right is ConstantValue type && enumName("CardType", type.Value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var simType)
+                return compare.Right is ConstantValue type && enumName("CardType", type.Value) is { } typeName && EnumNames.TryParse<SimCardType>(typeName, out var simType)
                     ? With(query with { CardType = simType }) : Unknown();
             case (Comparison.Greater, ["Result", "UnblockedDamage"]) when compare.Right is ConstantValue { Value: 0 }:
                 return With(query with { Details = query.Details | HistoryDetail.Unblocked });

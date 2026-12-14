@@ -525,7 +525,7 @@ public static class RoomReadings
 
     /// <summary>A room type's or a map point type's member as rooms (they share their names: Monster, Shop, RestSite...; a point's Unknown is a ?).</summary>
     private static Where WhereOf(string? member) =>
-        Enum.TryParse<Where>(member, out var where) && where is not (Where.None or Where.Everywhere or Where.Combat) ? where : Where.Other;
+        SpireQoL.Sim.EnumNames.TryParse<Where>(member, out var where) && where is not (Where.None or Where.Everywhere or Where.Combat) ? where : Where.Other;
 
     private static readonly ConcurrentDictionary<(Assembly, string), Where?> RoomClasses = new();
 

@@ -271,7 +271,7 @@ public static partial class SimAdapter
     /// <summary>The tag a card filter asks for and nothing else (c =&gt; c.Tags.Contains(tag)), as the simulator names it; null for any other filter.</summary>
     private static SimCardTag? TagOf(LambdaValue filter) =>
         filter.Body.Terms is [[{ Holds: true, Test: QueryValue { Name: "Contains", Arguments: [QueryValue { Name: "Tags", Of: ParameterValue card }, ConstantValue { Value: var tag }] } }]]
-        && card.Name == filter.Parameter && Enum.GetName(typeof(CardTag), (int)tag) is { } name && Enum.TryParse<SimCardTag>(name, out var simTag) ? simTag : null;
+        && card.Name == filter.Parameter && Enum.GetName(typeof(CardTag), (int)tag) is { } name && EnumNames.TryParse<SimCardTag>(name, out var simTag) ? simTag : null;
 
     /// <summary>
     /// A value set on the power a PowerCmd.Apply&lt;T&gt; of the play gave back (result.DynamicVars.X.BaseValue = v: Monologue's Strength to its Power): T, the

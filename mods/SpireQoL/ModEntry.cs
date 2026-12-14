@@ -380,5 +380,5 @@ public static class ModEntry
     }
 
     private static Key ParseKey(string? name, Key fallback)
-        => Enum.TryParse<Key>(name, ignoreCase: true, out var key) ? key : fallback;
+        => SpireQoL.Sim.EnumNames.TryParse<Key>(name, out var key, ignoreCase: true) ? key : fallback;
 }

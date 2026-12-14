@@ -378,7 +378,7 @@ public static class BoardCounts
     {
         if (filter.Terms is not [[{ Test: Programs.CompareValue { Operator: Programs.Comparison.Equal or Programs.Comparison.NotEqual, Left: Programs.QueryValue { Name: "Type" }, Right: Programs.ConstantValue constant } compare } literal]])
             return null;
-        if (!Enum.TryParse<SimCardType>(((CardType)constant.Value).ToString(), out var type) || type == SimCardType.None) return null;
+        if (!EnumNames.TryParse<SimCardType>(((CardType)constant.Value).ToString(), out var type) || type == SimCardType.None) return null;
         return (type, (compare.Operator == Programs.Comparison.Equal) == literal.Holds);
     }
 
@@ -393,7 +393,7 @@ public static class BoardCounts
         foreach (var literal in only)
             if (literal.Test is Programs.CompareValue { Operator: Programs.Comparison.Equal or Programs.Comparison.NotEqual, Left: Programs.QueryValue { Name: "Type", Of: Programs.ParameterValue }, Right: Programs.ConstantValue constant } compare
                 && (compare.Operator == Programs.Comparison.Equal) == literal.Holds
-                && Enum.TryParse<SimCardType>(((CardType)constant.Value).ToString(), out var type) && type != SimCardType.None)
+                && EnumNames.TryParse<SimCardType>(((CardType)constant.Value).ToString(), out var type) && type != SimCardType.None)
                 return type;
         return SimCardType.None;
     }

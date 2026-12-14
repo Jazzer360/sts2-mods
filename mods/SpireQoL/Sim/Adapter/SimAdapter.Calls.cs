@@ -267,7 +267,7 @@ public static partial class SimAdapter
             {
                 if (HandOf(filtered, play) is not (var player, var type, var known)) return null;
                 if (filter.Body.Terms is [[var only]] && only.Test is CompareValue { Operator: Comparison.Equal, Left: QueryValue { Name: "Type", Of: ParameterValue { Name: var typed } }, Right: ConstantValue { Value: var typeValue } }
-                    && only.Holds && typed == filter.Parameter && Enum.GetName(typeof(CardType), (int)typeValue) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var simType))
+                    && only.Holds && typed == filter.Parameter && Enum.GetName(typeof(CardType), (int)typeValue) is { } typeName && EnumNames.TryParse<SimCardType>(typeName, out var simType))
                     return (player, simType, known && type == null);
                 if (filter.Body.Terms is [[var xTest]] && xTest.Test is CompareValue { Left: QueryValue { Name: "CostsX", Of: QueryValue { Name: "EnergyCost", Of: ParameterValue { Name: var costed } } }, Right: ConstantValue { Value: 0 } } xCompare
                     && (xCompare.Operator == Comparison.Equal) == xTest.Holds && costed == filter.Parameter)

@@ -396,7 +396,7 @@ public static class ProgramReader
     /// <summary>A melody tag the code names (a CardTag constant: Wah, Cho or Ki), or null.</summary>
     internal static SpireQoL.Sim.SimCardTag? MelodyTag(ProgramValue tag) =>
         StepValues.Unstored(tag) is ConstantValue { Value: var number } && HistoryQueryReader.LoadedEnumName("CardTag", number) is { } name
-        && Enum.TryParse<SpireQoL.Sim.SimCardTag>(name, out var parsed) && SpireQoL.Sim.SimKeys.IsMelody(parsed) ? parsed : null;
+        && SpireQoL.Sim.EnumNames.TryParse<SpireQoL.Sim.SimCardTag>(name, out var parsed) && SpireQoL.Sim.SimKeys.IsMelody(parsed) ? parsed : null;
 
     /// <summary>A call counting a player's melodies (MelodyCmd.MelodyCount(player), v0.115.0), its player one <paramref name="isPlayer"/> accepts.</summary>
     internal static bool MelodyCounted(ProgramValue value, Func<ProgramValue, bool> isPlayer) =>

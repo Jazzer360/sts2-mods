@@ -888,7 +888,7 @@ public static class CardEffects
     public static SpireQoL.Sim.OrbKind? OrbOf(CommandStep channel)
     {
         if (channel.Command.GenericArguments is [var orb])
-            return orb.EndsWith("Orb", StringComparison.Ordinal) && Enum.TryParse<SpireQoL.Sim.OrbKind>(orb[..^3], out var kind) && kind is not (SpireQoL.Sim.OrbKind.Unknown or SpireQoL.Sim.OrbKind.Random)
+            return orb.EndsWith("Orb", StringComparison.Ordinal) && SpireQoL.Sim.EnumNames.TryParse<SpireQoL.Sim.OrbKind>(orb[..^3], out var kind) && kind is not (SpireQoL.Sim.OrbKind.Unknown or SpireQoL.Sim.OrbKind.Random)
                 ? kind : null;
         return channel.Values.Any(value => value.Parts().Any(part => part is QueryValue { Name: "GetRandomOrb" })) ? SpireQoL.Sim.OrbKind.Random : null;
     }

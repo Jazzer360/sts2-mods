@@ -277,7 +277,7 @@ public static class SimReaders
         try
         {
             foreach (var cardTag in card.Tags)
-                if (Enum.TryParse<SimCardTag>(cardTag.ToString(), out var tag)) tags.Add(tag);
+                if (EnumNames.TryParse<SimCardTag>(cardTag.ToString(), out var tag)) tags.Add(tag);
         }
         catch
         {
@@ -298,7 +298,7 @@ public static class SimReaders
         Tags = TagsOf(card).ToHashSet(),
         Ethereal = card.Keywords.Contains(CardKeyword.Ethereal),
         Affliction = card.Affliction == null ? SimAffliction.None
-            : Enum.TryParse<SimAffliction>(card.Affliction.GetType().Name, out var simAffliction) ? simAffliction : SimAffliction.Other,
+            : EnumNames.TryParse<SimAffliction>(card.Affliction.GetType().Name, out var simAffliction) ? simAffliction : SimAffliction.Other,
     };
 
     /// <summary>A flag of a card read, false where the read throws.</summary>
@@ -311,7 +311,7 @@ public static class SimReaders
         try { foreach (var (key, dynamicVar) in card.DynamicVars) vars[key] = dynamicVar.BaseValue; } catch { /* none */ }
         var tags = TagsOf(card).ToHashSet();
         var affliction = card.Affliction == null ? SimAffliction.None
-            : Enum.TryParse<SimAffliction>(card.Affliction.GetType().Name, out var simAffliction) ? simAffliction : SimAffliction.Other;
+            : EnumNames.TryParse<SimAffliction>(card.Affliction.GetType().Name, out var simAffliction) ? simAffliction : SimAffliction.Other;
         bool enchantmentGainsBlock;
         // Read through its gate (Fool.EnchantmentGainsBlock): EnchantmentModel.GainsBlock is beta-only (v0.113.1), and naming it here made this
         // whole method fail to compile on main (MissingMethodException: no card simulated at all).

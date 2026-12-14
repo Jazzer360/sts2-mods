@@ -334,7 +334,7 @@ internal static class HistoryLedger
 
     /// <summary>An entry's kind, by its class (CardExhaustedEntry: CardExhausted), worked out once per class.</summary>
     private static HistoryKind? KindOf(CombatHistoryEntry entry) => Kinds.GetOrAdd(entry.GetType(), type =>
-        type.Name.EndsWith("Entry", StringComparison.Ordinal) && Enum.TryParse<HistoryKind>(type.Name[..^"Entry".Length], out var kind) ? kind : null);
+        type.Name.EndsWith("Entry", StringComparison.Ordinal) && EnumNames.TryParse<HistoryKind>(type.Name[..^"Entry".Length], out var kind) ? kind : null);
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, HistoryKind?> Kinds = new();
 }

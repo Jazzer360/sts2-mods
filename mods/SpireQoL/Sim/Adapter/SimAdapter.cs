@@ -695,7 +695,7 @@ public static partial class SimAdapter
     internal static List<SimCardTag> DrawnTagsAsked(IEnumerable<AbstractModel> models) =>
         models.Select(model => SimModels.Get(SimReaders.ModelName(model))).OfType<ReadModel>()
             .SelectMany(read => DrawHooksOf(read).Values().OfType<HookFactValue>().Where(fact => fact.Fact == HookFact.CardTag))
-            .Select(fact => Enum.Parse<SimCardTag>(fact.Of!)).Distinct().ToList();
+            .Select(fact => EnumNames.Parse<SimCardTag>(fact.Of!)).Distinct().ToList();
 
     /// <summary>
     /// The cards a draw hook of a model of yours read from its code auto-plays as they're drawn (decision #718: AutoPlayDrawnStep, Hellraiser's), each such
@@ -705,7 +705,7 @@ public static partial class SimAdapter
     internal static List<List<SimCardTag>> DrawnAutoPlays(IEnumerable<AbstractModel> models) =>
         models.Select(model => SimModels.Get(SimReaders.ModelName(model))).OfType<ReadModel>().Select(DrawHooksOf)
             .Where(hooks => hooks.Steps().Any(step => step is AutoPlayDrawnStep))
-            .Select(hooks => hooks.Values().OfType<HookFactValue>().Where(fact => fact.Fact == HookFact.CardTag).Select(fact => Enum.Parse<SimCardTag>(fact.Of!)).Distinct().ToList())
+            .Select(hooks => hooks.Values().OfType<HookFactValue>().Where(fact => fact.Fact == HookFact.CardTag).Select(fact => EnumNames.Parse<SimCardTag>(fact.Of!)).Distinct().ToList())
             .ToList();
 
     /// <summary>The tags among <paramref name="asked"/> the card has (the game's CardTag by the simulator's name), null for none.</summary>
@@ -713,7 +713,7 @@ public static partial class SimAdapter
     {
         List<SimCardTag>? tags = null;
         foreach (var tag in card.Tags)
-            if (Enum.TryParse<SimCardTag>(tag.ToString(), out var simTag) && asked.Contains(simTag)) (tags ??= new List<SimCardTag>()).Add(simTag);
+            if (EnumNames.TryParse<SimCardTag>(tag.ToString(), out var simTag) && asked.Contains(simTag)) (tags ??= new List<SimCardTag>()).Add(simTag);
         return tags;
     }
 
@@ -1163,7 +1163,7 @@ public static partial class SimAdapter
                               && OnDrawn(tested) && (compare.Operator == Procs.Programs.Comparison.Equal) == literal.Holds
                               && compare.Operator is Procs.Programs.Comparison.Equal or Procs.Programs.Comparison.NotEqual)
             .Select(literal => (Procs.Programs.CompareValue)literal.Test).FirstOrDefault()
-            is { Right: Procs.Programs.ConstantValue { Value: var cardType } } && Enum.TryParse<SimCardType>(((CardType)cardType).ToString(), out var simType) ? simType : null;
+            is { Right: Procs.Programs.ConstantValue { Value: var cardType } } && EnumNames.TryParse<SimCardType>(((CardType)cardType).ToString(), out var simType) ? simType : null;
         foreach (var step in program.All())
         {
             switch (step)
@@ -1390,7 +1390,7 @@ public static partial class SimAdapter
                 const System.Reflection.BindingFlags declared = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
                 if (ModelDb.All.OfType<AfflictionModel>().FirstOrDefault(affliction => affliction.GetType().Name == entering.Affliction)?.GetType() is not { } afflictionType
                     || afflictionType.GetMethods(declared).Any(method => method.Name is "CanAfflict" or "CanAfflictCardType" or "get_CanAfflictUnplayableCards")
-                    || !Enum.TryParse<SimAffliction>(entering.Affliction, out var affliction) || affliction == SimAffliction.Other)
+                    || !EnumNames.TryParse<SimAffliction>(entering.Affliction, out var affliction) || affliction == SimAffliction.Other)
                     return SimAffliction.None;
                 return affliction;
             }

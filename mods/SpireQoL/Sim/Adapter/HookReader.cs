@@ -607,7 +607,7 @@ public static partial class HookReader
     /// </summary>
     private static HookProgram? UnknownWhereItActs(Translation reader, MethodInfo hook, HookProgram? read, GapOf? gap, string why)
     {
-        if (!Enum.TryParse<HookName>(hook.Name, out var name)) return null;
+        if (!EnumNames.TryParse<HookName>(hook.Name, out var name)) return null;
         if (hook.ReturnType.Name == "Boolean")
             return name == HookName.ShouldPlay ? new HookProgram(name, Array.Empty<HookStep>()) { Returns = reader.CardAnswer(hook, why).Answer } : null;
         if (!hook.ReturnType.Name.StartsWith("Task", StringComparison.Ordinal)) return null;
@@ -674,7 +674,7 @@ public static partial class HookReader
 
     /// <summary>The engine's kind for an orb class (its name less "Orb", as ChannelStep names it), or null for a class the engine has no kind for.</summary>
     public static OrbKind? OrbKindOf(string orbClass) =>
-        Enum.TryParse<OrbKind>(orbClass.EndsWith("Orb", StringComparison.Ordinal) ? orbClass[..^3] : orbClass, out var kind) && kind is not (OrbKind.Unknown or OrbKind.Random) ? kind : null;
+        EnumNames.TryParse<OrbKind>(orbClass.EndsWith("Orb", StringComparison.Ordinal) ? orbClass[..^3] : orbClass, out var kind) && kind is not (OrbKind.Unknown or OrbKind.Random) ? kind : null;
 
     /// <summary>The power class is a temporary power: it implements the game's ITemporaryPower (PowerRule.Temporary, decision #668).</summary>
     private static bool IsTemporaryPower(Type type) => type.GetInterfaces().Any(implemented => implemented.Name == PowerRule.TemporaryInterface);
@@ -1718,7 +1718,7 @@ public static partial class HookReader
             try
             {
                 // A player's next turn's start (CombatManager.SetupPlayerTurn's hooks, decision #306): run in a projection, the hook's player that player.
-                if (PlayersTurnStartHooks.Contains(hook.Name)) return OnlyAsThePlayersTurnStarts(hook, Enum.Parse<HookName>(hook.Name), when: null);
+                if (PlayersTurnStartHooks.Contains(hook.Name)) return OnlyAsThePlayersTurnStarts(hook, EnumNames.Parse<HookName>(hook.Name), when: null);
                 // PowerCmd.Apply calls it only for a power whose ShouldScaleInMultiplayer is true (read from its code: PowerModel's is false); then
                 // it's PowerCmd.Apply's own rule, read for every power class into its PowerRule (decision #234) and run by the engine as it lands one.
                 if (hook.Name == "GetScaledAmountForMultiplayer")
@@ -1745,13 +1745,13 @@ public static partial class HookReader
                     if (horizon.Length > 0) return (null, new GapOf(ReaderCapability.ValueNotFollowed, horizon), null);
                     // A relic's body whose every command waits on its owner, a player, taking part: it acts only as the players' next turn starts,
                     // which a projection runs (decision #306).
-                    return OnlyAsThePlayersTurnStarts(hook, Enum.Parse<HookName>(hook.Name), when: new HookFactValue(HookFact.TakesPart));
+                    return OnlyAsThePlayersTurnStarts(hook, EnumNames.Parse<HookName>(hook.Name), when: new HookFactValue(HookFact.TakesPart));
                 }
                 // Whether its owner's death sets off Fatal (decisions #431, #622): asked of every power on a dying creature by the adapter (SimAdapter.DeathSetsOffFatal, a
                 // constant answer), else of the power's own question as the asker runs (OwnQuestions, SimEngine.DeathSetsOffFatal).
                 if (hook.Name == "ShouldOwnerDeathTriggerFatal")
                     return (null, null, "read by the adapter for the creature it's on (SimAdapter.DeathSetsOffFatal: a constant answer), else read as its own question and asked as Fatal's test runs (SimEngine.DeathSetsOffFatal)");
-                if (!Enum.TryParse<HookName>(hook.Name, out var name)) return (null, new GapOf(ReaderCapabilities.OfHook(hook.Name), $"gap: the simulator runs no read model's {hook.Name}"), null);
+                if (!EnumNames.TryParse<HookName>(hook.Name, out var name)) return (null, new GapOf(ReaderCapabilities.OfHook(hook.Name), $"gap: the simulator runs no read model's {hook.Name}"), null);
                 // A creature-valued Modify hook (a damage's redirect: Wuppy's Loyalty, Die For You): the creature of the first way that holds.
                 if (name is HookName.ModifyPreBlockDamageTarget or HookName.ModifyUnblockedDamageTarget)
                     return (new HookProgram(name, Array.Empty<HookStep>()) { Returns = Pruned(CreatureWays(ProgramReader.ReadReturnedWays(_type, hook, _read))) }, null, null);
@@ -1831,7 +1831,7 @@ public static partial class HookReader
         {
             if (hook.Name == "AfterAddedToRoom")
                 return (null, null, "it runs as the monster joins the fight: before the board the first decision reads, or for a creature a move or a death adds, read with it as it joins (its starting powers)");
-            if (!Enum.TryParse<HookName>(hook.Name, out _))
+            if (!EnumNames.TryParse<HookName>(hook.Name, out _))
             {
                 ModelProgram program;
                 try { program = ProgramReader.Read(_type, _read, hook.Name); }
@@ -3418,7 +3418,7 @@ public static partial class HookReader
                 tests.AddRange(only.Select(literal => literal.Test is CompareValue { Operator: Comparison.NotEqual, Left: var tested, Right: NullValue } ? literal with { Test = tested } : literal));
             }
             static bool IsEachCard(ProgramValue value) => Unstored(value) is NamedValue { Name: "each" };
-            SimAffliction Affliction(string name) => Enum.TryParse<SimAffliction>(name, out var affliction) && affliction is not (SimAffliction.None or SimAffliction.Other)
+            SimAffliction Affliction(string name) => EnumNames.TryParse<SimAffliction>(name, out var affliction) && affliction is not (SimAffliction.None or SimAffliction.Other)
                 ? affliction : throw new Gap(ReaderCapability.CardFacts, $"gap: an affliction {name} the simulator doesn't name");
             switch (command.Command.FullName)
             {
@@ -3432,7 +3432,7 @@ public static partial class HookReader
                             // each.Type == T, or each.Type != T not holding.
                             case { Test: CompareValue { Operator: Comparison.Equal or Comparison.NotEqual, Left: QueryValue { Name: "Type", Of: { } typeOf }, Right: ConstantValue typeValue } typeTest }
                                 when type == null && literal.Holds == (typeTest.Operator == Comparison.Equal) && IsEachCard(typeOf)
-                                && EnumName(_game, "CardType", typeValue.Value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var parsed) && parsed != SimCardType.None:
+                                && EnumName(_game, "CardType", typeValue.Value) is { } typeName && EnumNames.TryParse<SimCardType>(typeName, out var parsed) && parsed != SimCardType.None:
                                 type = parsed;
                                 break;
                             case { Holds: false, Test: QueryValue { Name: "Affliction", Of: { } afflictionOf } } when IsEachCard(afflictionOf):
@@ -3481,7 +3481,7 @@ public static partial class HookReader
             foreach (var told in _body.Steps.OfType<CommandStep>())
             {
                 if (!ProgramReader.IsHookTold(told.Command) || !told.Values.Any(value => Equals(Unstored(value), Unstored(items)))) continue;
-                if (!Enum.TryParse<HookName>(told.Command.Name, out var hook)) throw new Gap(ReaderCapability.CommandNotTranslated, $"gap: tells {told.Command.FullName}, which the simulator doesn't run");
+                if (!EnumNames.TryParse<HookName>(told.Command.Name, out var hook)) throw new Gap(ReaderCapability.CommandNotTranslated, $"gap: tells {told.Command.FullName}, which the simulator doesn't run");
                 _told.Add(told);
                 return hook;
             }
@@ -4058,7 +4058,7 @@ public static partial class HookReader
                         return orbAt >= 0 && IsRandomOrb(values[orbAt]) ? new ChannelStep(OrbKind.Random) : throw new Gap(ReaderCapability.Orbs, "gap: an orb made first");
                     }
                     var orb = member.GenericArguments[0];
-                    return Enum.TryParse<OrbKind>(orb.EndsWith("Orb", StringComparison.Ordinal) ? orb[..^3] : orb, out var kind) && kind is not (OrbKind.Unknown or OrbKind.Random)
+                    return EnumNames.TryParse<OrbKind>(orb.EndsWith("Orb", StringComparison.Ordinal) ? orb[..^3] : orb, out var kind) && kind is not (OrbKind.Unknown or OrbKind.Random)
                         ? new ChannelStep(kind) : throw new Gap(ReaderCapability.Orbs, $"gap: channels a {orb}");
                 }
                 // OrbCmd.Passive(choiceContext, orb, target, countAffectedByHooks) of its owner's front orb with no target, the trigger-count hooks left out
@@ -5241,11 +5241,11 @@ public static partial class HookReader
                 // A draw hook's card drawn (Hellraiser's `card.Tags.Contains(CardTag.Strike)`): its profile's tags (SimDrawCard.Tags, kept where a listener asks them).
                 case QueryValue { Name: "Contains", Arguments: [QueryValue { Name: "Tags", Of: { } tagsOf }, ConstantValue tag] }
                     when IsPlayCard(tagsOf) || (IsCostHook(_hook) || IsDrawHook(_hook)) && IsEventCard(tagsOf):
-                    return EnumName(_game, "CardTag", tag.Value) is { } tagName && Enum.TryParse<SimCardTag>(tagName, out _)
+                    return EnumName(_game, "CardTag", tag.Value) is { } tagName && EnumNames.TryParse<SimCardTag>(tagName, out _)
                         ? new HookFactValue(HookFact.CardTag) { Of = tagName } : throw new Gap(ReaderCapability.CardFacts, $"gap: tests the card's tag {tag.Value}");
                 // The tag of the card a damage comes from (cardSource.Tags.Contains: Phantom Blades' Shivs, decision #491), the damage's card's (SimCard.Tags).
                 case QueryValue { Name: "Contains", Arguments: [QueryValue { Name: "Tags", Of: { } sourceTagsOf }, ConstantValue sourceTag] } when IsSourceCard(Unstored(sourceTagsOf)):
-                    return EnumName(_game, "CardTag", sourceTag.Value) is { } sourceTagName && Enum.TryParse<SimCardTag>(sourceTagName, out _)
+                    return EnumName(_game, "CardTag", sourceTag.Value) is { } sourceTagName && EnumNames.TryParse<SimCardTag>(sourceTagName, out _)
                         ? new HookFactValue(HookFact.SourceCardTag) { Of = sourceTagName } : throw new Gap(ReaderCapability.CardFacts, $"gap: tests the damage's card's tag {sourceTag.Value}");
                 // A card drawn in a simulation is never the turn's hand draw.
                 // The card exhausted is an Ethereal one its owner's turn end exhausts (AfterCardExhausted's causedByEthereal).
@@ -5319,7 +5319,7 @@ public static partial class HookReader
                     return new HookFactValue(HookFact.PoweredAttack);
                 // A flag of the props (props.HasFlag(ValueProp.Unpowered)): the simulator's props keep the game's flags, read by the flag's name.
                 case QueryValue { Name: "HasFlag", Of: { } flagsOf, Arguments: [ConstantValue flag] } when IsProps(flagsOf):
-                    return EnumName(_game, "ValueProp", flag.Value) is { } flagName && Enum.TryParse<SimProps>(flagName, out var simFlag) && simFlag != SimProps.None
+                    return EnumName(_game, "ValueProp", flag.Value) is { } flagName && EnumNames.TryParse<SimProps>(flagName, out var simFlag) && simFlag != SimProps.None
                         && (int)simFlag == (int)flag.Value
                         ? new HookFactValue(HookFact.PropsHave) { Of = flagName } : throw new Gap(ReaderCapability.DamageProps, $"gap: tests the props' flag {flag.Value}");
                 case QueryValue { Name: "IsPoweredCardOrMonsterMoveBlock", Arguments: [var props] } when IsProps(props):
@@ -5360,7 +5360,7 @@ public static partial class HookReader
                 // The card played's affliction is a class (Galvanic's cardPlay.Card.Affliction is Galvanized), or the costed card's (Tangled's card.Affliction is
                 // Entangled), by the simulator's name for it.
                 case QueryValue { Name: "is", Of: QueryValue { Name: "Affliction", Of: { } afflictedOf }, Type: var afflictionClass } when IsPlayCard(afflictedOf) || IsCostHook(_hook) && IsEventCard(afflictedOf):
-                    return Enum.TryParse<SimAffliction>(afflictionClass, out var affliction) && affliction is not (SimAffliction.None or SimAffliction.Other)
+                    return EnumNames.TryParse<SimAffliction>(afflictionClass, out var affliction) && affliction is not (SimAffliction.None or SimAffliction.Other)
                         ? new HookFactValue(HookFact.CardAffliction) { Of = afflictionClass } : throw new Gap(ReaderCapability.CardFacts, $"gap: tests the card's affliction {afflictionClass}");
                 case QueryValue { Name: "Contains", Of: QueryValue { Name: "Keywords", Of: { } keywordsOf }, Arguments: [ConstantValue keyword] } when IsPlayCard(keywordsOf) || IsEventCard(keywordsOf):
                     return EnumName(_game, "CardKeyword", keyword.Value) == "Ethereal" ? new HookFactValue(HookFact.CardEthereal) : throw new Gap(ReaderCapability.CardFacts, $"gap: tests the card's keyword {keyword.Value}");
@@ -5791,7 +5791,7 @@ public static partial class HookReader
                 HookValue? any = null;
                 for (var value = low; value <= low + span; value++)
                 {
-                    var simType = EnumName(_game, "CardType", value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var parsed) ? parsed
+                    var simType = EnumName(_game, "CardType", value) is { } typeName && EnumNames.TryParse<SimCardType>(typeName, out var parsed) ? parsed
                         : throw new Gap(ReaderCapability.CardFacts, $"gap: a card type {value}");
                     var isIt = new HookMath(HookOperation.Equal, new HookFactValue(HookFact.CardType), new HookConstant((int)simType));
                     any = any == null ? isIt : new HookMath(HookOperation.Or, any, isIt);
@@ -5800,7 +5800,7 @@ public static partial class HookReader
             }
             if (compare.Left is QueryValue { Type: "CardModel", Name: "Type", Of: { } typeOf } && (IsPlayCard(typeOf) || IsEventCard(typeOf) || IsAttackCard(typeOf)) && compare.Right is ConstantValue cardType)
             {
-                var simType = EnumName(_game, "CardType", cardType.Value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var parsed) ? parsed
+                var simType = EnumName(_game, "CardType", cardType.Value) is { } typeName && EnumNames.TryParse<SimCardType>(typeName, out var parsed) ? parsed
                     : throw new Gap(ReaderCapability.CardFacts, $"gap: a card type {cardType.Value}");
                 return new HookMath(OperationOf(compare.Operator), new HookFactValue(HookFact.CardType), new HookConstant((int)simType));
             }
@@ -5994,7 +5994,7 @@ public static partial class HookReader
             {
                 ConstantValue { Value: 0 } => new HookConstant((int)SimKeyword.None),
                 QueryValue { Name: "Add", Of: ParameterValue { Name: "keywords" } or NamedValue { Name: "keywords" }, Arguments: [ConstantValue keyword] }
-                    when EnumName(_game, "CardKeyword", keyword.Value) is { } keywordName && Enum.TryParse<SimKeyword>(keywordName, out var added) => new HookConstant((int)added),
+                    when EnumName(_game, "CardKeyword", keyword.Value) is { } keywordName && EnumNames.TryParse<SimKeyword>(keywordName, out var added) => new HookConstant((int)added),
                 var other => throw new Gap(ReaderCapability.CardCosts, $"gap: changes a card's keywords the reader can't follow ({other})"),
             };
             return new HookWays(ways.Ways.Select(way => new HookWay(Condition(way.When) ?? new HookConstant(1m), KeywordValue(way.Value))).ToList());
@@ -7197,7 +7197,7 @@ public static partial class HookReader
             if (!pool.Parts().Any(part => part is QueryValue { Name: "CardPool" }) || !pool.Parts().Any(IsOwner)) return null;
             if (ofType.Body.Terms is not [[{ Holds: true, Test: CompareValue { Operator: Comparison.Equal, Left: QueryValue { Name: "Type", Of: ParameterValue { Name: var tested } }, Right: ConstantValue type } }]]
                 || tested != ofType.Parameter) return null;
-            return EnumName(_game, "CardType", type.Value) is { } typeName && Enum.TryParse<SimCardType>(typeName, out var simType) ? (count, simType) : null;
+            return EnumName(_game, "CardType", type.Value) is { } typeName && EnumNames.TryParse<SimCardType>(typeName, out var simType) ? (count, simType) : null;
         }
 
         /// <summary>
@@ -7219,7 +7219,7 @@ public static partial class HookReader
                 || !IsOwner(Unstored(player)) && !(IsHookPlayer(player) && TestsHookPlayerIsOwnerOnEveryWay(add.Condition))) return null;
             if (_body == null || Procs.Programs.MadePools.Read(values[0], _body) is not { } shape) return null;
             var kept = shape.Parts.Select(part => part.Types is [var only] ? only : (MegaCrit.Sts2.Core.Entities.Cards.CardType?)null).Distinct().ToList();
-            var type = kept is [{ } one] && Enum.TryParse<SimCardType>(one.ToString(), out var simType) ? simType : SimCardType.None;
+            var type = kept is [{ } one] && EnumNames.TryParse<SimCardType>(one.ToString(), out var simType) ? simType : SimCardType.None;
             // A roll of distinct cards takes at most as many as its pool holds (CardFactory.GetDistinctForCombat's TakeRandom(count)): its count where the
             // pool is sure to hold that many (decision #689: Spectrum Shift's, Hello World's, Orange Dough's).
             var made = values[0];
@@ -7288,7 +7288,7 @@ public static partial class HookReader
                 || !IsOwner(Unstored(player)) && !(IsHookPlayer(player) && (TestsHookPlayerIsOwnerOnEveryWay(condition) || TestsHookPlayerIsOwnerOnEveryWay(_loopCondition)))) return null;
             if (_body == null || Procs.Programs.MadePools.Read(card, _body) is not { } shape) return null;
             var kept = shape.Parts.Select(part => part.Types is [var only] ? only : (MegaCrit.Sts2.Core.Entities.Cards.CardType?)null).Distinct().ToList();
-            var type = kept is [{ } one] && Enum.TryParse<SimCardType>(one.ToString(), out var simType) ? simType : SimCardType.None;
+            var type = kept is [{ } one] && EnumNames.TryParse<SimCardType>(one.ToString(), out var simType) ? simType : SimCardType.None;
             return RandomMake(new HookConstant(1m), type, shape) with { UpToPool = true };
         }
 
@@ -7372,7 +7372,7 @@ public static partial class HookReader
         private static SimCardType TypeKeptBy(Procs.Programs.MadePools.Shape shape)
         {
             var kept = shape.Parts.Select(part => part.Types is [var only] ? only : (MegaCrit.Sts2.Core.Entities.Cards.CardType?)null).Distinct().ToList();
-            return kept is [{ } one] && Enum.TryParse<SimCardType>(one.ToString(), out var simType) ? simType : SimCardType.None;
+            return kept is [{ } one] && EnumNames.TryParse<SimCardType>(one.ToString(), out var simType) ? simType : SimCardType.None;
         }
 
         /// <summary>A loop's items that are a card factory's roll (listed or not, kept in a local or not).</summary>
@@ -7675,7 +7675,7 @@ public static partial class HookReader
             if (lambda.Body.Terms is not [[{ Holds: true, Test: var test }]]) return null;
             if (test is CompareValue { Operator: Comparison.NotEqual, Left: var isOrb, Right: NullValue }) test = isOrb;
             if (test is not QueryValue { Name: "is", Of: ParameterValue or NamedValue, Type: var orbClass } isQuery || isQuery.Of is ParameterValue { Name: var name } && name != lambda.Parameter) return null;
-            return Enum.TryParse<OrbKind>(orbClass.EndsWith("Orb", StringComparison.Ordinal) ? orbClass[..^3] : orbClass, out var kind) && kind is not (OrbKind.Unknown or OrbKind.Random) ? kind : null;
+            return EnumNames.TryParse<OrbKind>(orbClass.EndsWith("Orb", StringComparison.Ordinal) ? orbClass[..^3] : orbClass, out var kind) && kind is not (OrbKind.Unknown or OrbKind.Random) ? kind : null;
         }
 
         /// <summary>The card whose owner a value is (card.Owner, card.Owner.Creature); null otherwise.</summary>

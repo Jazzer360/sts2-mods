@@ -113,7 +113,7 @@ public sealed class MainRuleJson : JsonConverter<MainRule>
         if (reader.TokenType == JsonTokenType.Number) return (MainRule)reader.GetInt32() & AllRules;
         var rules = MainRule.None;
         foreach (var name in (reader.GetString() ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-            if (Enum.TryParse<MainRule>(name, out var rule)) rules |= rule;
+            if (EnumNames.TryParse<MainRule>(name, out var rule)) rules |= rule;
         return rules;
     }
 

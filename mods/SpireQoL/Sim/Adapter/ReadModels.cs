@@ -324,7 +324,7 @@ public static partial class ReadModels
             {
                 var hookReading = reading.Hooks.FirstOrDefault(each => each.Hook == hook);
                 bool enemy, player;
-                if (hookReading is not { Translated: true } || !Enum.TryParse<HookName>(hook, out var name))
+                if (hookReading is not { Translated: true } || !EnumNames.TryParse<HookName>(hook, out var name))
                     (enemy, player) = NotReadActsFor(type, hook, hookReading, read, enemiesSide: true);
                 else if (reading.Spec.Of(name) is not { } program) (enemy, player) = (false, false); // read: nothing it runs there
                 else (enemy, player) = (ActsAtTheirTurnEnd(program, enemyOwner: true), ActsAtTheirTurnEnd(program, enemyOwner: false));
@@ -391,7 +391,7 @@ public static partial class ReadModels
                 if (handWritten != null && handWritten.Overrides(hook)) continue; // its hand-written model answers it
                 var hookReading = reading.Hooks.FirstOrDefault(each => each.Hook == hook);
                 bool enemy, player;
-                if (hookReading is not { Translated: true } || !Enum.TryParse<HookName>(hook, out var name))
+                if (hookReading is not { Translated: true } || !EnumNames.TryParse<HookName>(hook, out var name))
                     (enemy, player) = NotReadActsFor(type, hook, hookReading, read, enemiesSide: false);
                 else if (reading.Spec.Of(name) is not { } program) (enemy, player) = (false, false); // read: nothing it runs there
                 else (enemy, player) = (ActsAsYourTurnStarts(program, enemyOwner: true), ActsAsYourTurnStarts(program, enemyOwner: false));

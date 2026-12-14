@@ -195,7 +195,7 @@ public sealed class ReadModel : SimModel
     {
         if (!Overrides(hook)) return false;
         if (Who.IsEnemy(owner)) return true;
-        if (!Enum.TryParse<HookName>(hook, out var name)) return true;
+        if (!EnumNames.TryParse<HookName>(hook, out var name)) return true;
         var program = Spec.Of(name);
         if (program == null) return true;
         if (!_paidWhere.ContainsKey(name) && (AllWaitOnTakingPart(program.Steps) || name == HookName.AfterBlockCleared && AllWaitOnItsOwnerTold(program.Steps))) return false;
@@ -462,8 +462,8 @@ public sealed class ReadModel : SimModel
     internal ReadModel(ModelSpec spec, List<string>? matches) : base(spec.Name, spec.Hooks.Select(program => SimHookOf(program.Hook))
         .Append(spec.Outcome != null || spec.Payouts?.Count > 0 ? nameof(OutcomeTab) : "")
         // A payout decided where it's paid runs in its hook; one of the next turn's start, or an extra turn, is asked as the players' turn is over.
-        .Concat(spec.Payouts?.Where(payout => !payout.NextTurn && !payout.ExtraTurn && Enum.TryParse<HookName>(payout.Hook, out _))
-            .Select(payout => SimHookOf(Enum.Parse<HookName>(payout.Hook))) ?? Array.Empty<string>())
+        .Concat(spec.Payouts?.Where(payout => !payout.NextTurn && !payout.ExtraTurn && EnumNames.TryParse<HookName>(payout.Hook, out _))
+            .Select(payout => SimHookOf(EnumNames.Parse<HookName>(payout.Hook))) ?? Array.Empty<string>())
         .Where(hook => hook.Length > 0).Distinct())
     {
         _matches = matches;
@@ -482,7 +482,7 @@ public sealed class ReadModel : SimModel
         foreach (var let in spec.Steps().OfType<LetStep>()) _localSlots.TryAdd(let.Name, _localSlots.Count);
         foreach (var payout in spec.Payouts ?? Array.Empty<Payout>())
         {
-            HookName? hook = Enum.TryParse<HookName>(payout.Hook, out var parsed) ? parsed : null;
+            HookName? hook = EnumNames.TryParse<HookName>(payout.Hook, out var parsed) ? parsed : null;
             if (payout.ExtraTurn) _paysExtraTurn = true;
             else if (payout.NextTurn && payout.AtTheTurnsEnd is { } atTheTurnsEnd)
                 _paidNextTurn = _paidNextTurn.Append((Compile(atTheTurnsEnd), Compile(payout.Amount ?? new HookConstant(1m)), hook)).ToArray();
@@ -4239,12 +4239,12 @@ public sealed class ReadModel : SimModel
             // The melodies (decision #759): the play's own gain as it started (its bit of FirstThisTurn), what the owner's player holds now.
             case HookFact.PlayGainsMelody:
             {
-                var bit = SimKeys.FirstOfMelody(Enum.Parse<SimCardTag>(fact.Of!));
+                var bit = SimKeys.FirstOfMelody(EnumNames.Parse<SimCardTag>(fact.Of!));
                 return (in HookArgs args) => args.Play is { } gaining && (gaining.FirstThisTurn & bit) != 0 ? 1m : 0m;
             }
             case HookFact.HoldsMelody:
             {
-                var melody = Enum.Parse<SimCardTag>(fact.Of!);
+                var melody = EnumNames.Parse<SimCardTag>(fact.Of!);
                 return (in HookArgs args) => args.State.Player(args.Owner) is { } holder && SimKeys.HoldsMelody(holder.Turn, melody) ? 1m : 0m;
             }
             case HookFact.MelodyCount: return (in HookArgs args) => args.State.Player(args.Owner) is { } holder ? SimKeys.MelodyCount(holder.Turn) : 0m;
@@ -4298,7 +4298,7 @@ public sealed class ReadModel : SimModel
             case HookFact.CausedByEthereal: return (in HookArgs args) => args.Hook == HookName.AfterCardExhausted && args.State.EtherealNow ? 1m : 0m;
             case HookFact.CardTag:
             {
-                var tag = Enum.Parse<SimCardTag>(named!);
+                var tag = EnumNames.Parse<SimCardTag>(named!);
                 // The costed card's for a cost or keyword pass (SimCostedCard: its tags as read, SimReaders.CostedFacts), the card drawn's for a draw hook
                 // (its profile's: SimDrawCard.Tags, the tags the board's listeners ask), else the card played's.
                 return (in HookArgs args) =>
@@ -4316,7 +4316,7 @@ public sealed class ReadModel : SimModel
             case HookFact.CardAffliction:
             {
                 // The card played's affliction, by the simulator's name for its class (SimCard.Affliction).
-                var affliction = Enum.TryParse<SimAffliction>(named, out var parsed) ? parsed : throw new InvalidOperationException($"{Name}: no affliction {named}");
+                var affliction = EnumNames.TryParse<SimAffliction>(named, out var parsed) ? parsed : throw new InvalidOperationException($"{Name}: no affliction {named}");
                 // A card played, auto-played or costed, as the simulation has it: a loop of a model's code may have afflicted its owner's cards (decisions
                 // #475, #478: Tangled's Entangled Attacks cost more once it's applied).
                 return (in HookArgs args) => (IsCostHook(args.Hook) ? args.Costed is { } costed ? SimEngine.AfflictionOf(args.State, costed.Owner, costed.Card) : null
@@ -4340,7 +4340,7 @@ public sealed class ReadModel : SimModel
                 return (in HookArgs args) => (args.Damage?.Card ?? args.Block?.Card)?.Name == named ? 1m : 0m;
             case HookFact.SourceCardTag:
             {
-                var sourceTag = Enum.Parse<SimCardTag>(named!);
+                var sourceTag = EnumNames.Parse<SimCardTag>(named!);
                 return (in HookArgs args) => (args.Damage?.Card ?? args.Block?.Card)?.Is(sourceTag) == true ? 1m : 0m;
             }
             case HookFact.OwnersTurn: return (in HookArgs args) => Who.IsPlayer(args.Owner) != args.State.EnemiesSideNow ? 1m : 0m;
@@ -4348,13 +4348,13 @@ public sealed class ReadModel : SimModel
             case HookFact.OrbIsOwners: return (in HookArgs args) => args.Orb.Player == args.Owner ? 1m : 0m;
             case HookFact.OrbIs:
             {
-                var kind = Enum.Parse<OrbKind>(named!);
+                var kind = EnumNames.Parse<OrbKind>(named!);
                 return (in HookArgs args) => args.Orb.Kind == kind ? 1m : 0m;
             }
             case HookFact.PropsHave:
             {
                 // The game's flag by its name (ValueProp's and SimProps' numbers are the same, but the name is what the reader checked).
-                var flag = Enum.TryParse<SimProps>(named, out var parsedFlag) && parsedFlag != SimProps.None ? parsedFlag : throw new InvalidOperationException($"{Name}: no props flag {named}");
+                var flag = EnumNames.TryParse<SimProps>(named, out var parsedFlag) && parsedFlag != SimProps.None ? parsedFlag : throw new InvalidOperationException($"{Name}: no props flag {named}");
                 return (in HookArgs args) => (args.Damage?.Props ?? args.Block?.Props ?? args.Hit?.Props ?? args.Attack?.Props)?.HasFlag(flag) == true ? 1m : 0m;
             }
             // An attack (decision #228): its id, the one under way, its card's and a damage's card's identity, whether it's a card's.
@@ -4540,7 +4540,7 @@ public sealed class ReadModel : SimModel
             case HookFact.CopyPile:
             {
                 var own = Name;
-                var pile = Enum.Parse<SimCopyPile>(named ?? "");
+                var pile = EnumNames.Parse<SimCopyPile>(named ?? "");
                 return (in HookArgs args) =>
                 {
                     if (args.PileCopy is { } listed) return CopyIn(args.State, own, listed.Copy, pile);
@@ -4700,7 +4700,7 @@ public sealed class ReadModel : SimModel
                 return (in HookArgs args) => args.State.Player(args.Owner)?.Orbs.Count ?? 0;
             case HookFact.OwnerOrbCount:
             {
-                var kind = Enum.Parse<OrbKind>(named!);
+                var kind = EnumNames.Parse<OrbKind>(named!);
                 return (in HookArgs args) =>
                 {
                     var count = 0;

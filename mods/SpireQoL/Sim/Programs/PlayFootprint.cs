@@ -460,7 +460,7 @@ internal static class PlayFootprint
                 {
                     case HookFact.PlayIsOwners: return play.Owner == _owner ? 1m : 0m;
                     case HookFact.CardType: return (int)play.Card.Type;
-                    case HookFact.CardTag when Enum.TryParse<SimCardTag>(fact.Of, out var tag): return play.Card.Is(tag) ? 1m : 0m;
+                    case HookFact.CardTag when EnumNames.TryParse<SimCardTag>(fact.Of, out var tag): return play.Card.Is(tag) ? 1m : 0m;
                     case HookFact.PlayIsAutoPlay: return 1m;
                     case HookFact.PlayEnergySpent or HookFact.PlayStars: return 0m;
                 }
