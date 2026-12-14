@@ -980,7 +980,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         if (FightRestore.WentBack)
         {
             StopForARestore();
-            if (_wasPlayerTurn && !playerTurn) Skip(SkipReason.FightWentBack, Sts2State.TurnNumber);
+            if (_wasPlayerTurn && !playerTurn) Skip(FightRestore.Reason, Sts2State.TurnNumber);
             _wasPlayerTurn = playerTurn;
             return;
         }
@@ -1065,10 +1065,10 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     /// </summary>
     private void StopForARestore()
     {
-        if (HasFrozen) Skip(SkipReason.FightWentBack);
-        if (_projectionDue || _projectedJob != null) Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.FightWentBack);
+        if (HasFrozen) Skip(FightRestore.Reason);
+        if (_projectionDue || _projectedJob != null) Telemetry.Audits.Skipped(Telemetry.Audits.Intent, FightRestore.Reason);
         foreach (var landing in (_landingsHeld ?? new List<Landing>()).Concat(_landingsDue ?? new List<Landing>()))
-            Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.FightWentBack, landing.Name);
+            Telemetry.Audits.Skipped(Telemetry.Audits.Intent, FightRestore.Reason, landing.Name);
         Unfreeze(cancel: true);
         (_landingsHeld, _landingsDue) = (null, null);
         StopWatchingBonuses();

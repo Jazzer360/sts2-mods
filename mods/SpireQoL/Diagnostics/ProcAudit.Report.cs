@@ -256,9 +256,10 @@ public sealed partial class ProcAudit
     /// <summary>A play not checked because the fight's state went back (decision #852): counted for the combat summary and the session.</summary>
     private void NotCheckedAfterARestore(string? card)
     {
-        var reason = SkipReason.FightWentBack.Text;
+        var why = FightRestore.Reason;
+        var reason = why.Text;
         _skipCounts[reason] = (_skipCounts.TryGetValue(reason, out var count) ? count : 0) + 1;
-        Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Play, Sts2State.TurnNumber, SkipReason.FightWentBack, card));
+        Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Play, Sts2State.TurnNumber, why, card));
     }
 
     private void Summarize()

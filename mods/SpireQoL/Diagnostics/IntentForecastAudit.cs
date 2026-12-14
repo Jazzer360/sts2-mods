@@ -37,7 +37,7 @@ internal static class IntentForecastAudit
             // The fight's state went back (decision #852): its move log may not be the restored fight's.
             if (Diagnostics.FightRestore.WentBack)
             {
-                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.FightWentBack, __instance.GetType().Name);
+                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, Diagnostics.FightRestore.Reason, __instance.GetType().Name);
                 return;
             }
             if (IntentReader.Graph(machine) is not { } graph)

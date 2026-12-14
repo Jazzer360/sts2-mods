@@ -550,7 +550,7 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
         // The fight's state went back (decision #852): the tabs were shown on a board the restored fight doesn't continue.
         if (Diagnostics.FightRestore.WentBack)
         {
-            Telemetry.Audits.Skipped(Telemetry.Audits.Potion, Telemetry.SkipReason.FightWentBack, pending.Potion.GetType().Name);
+            Telemetry.Audits.Skipped(Telemetry.Audits.Potion, Diagnostics.FightRestore.Reason, pending.Potion.GetType().Name);
             return;
         }
         var problems = new List<(string Key, string Text)>();

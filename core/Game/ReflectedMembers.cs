@@ -101,6 +101,8 @@ public static class ReflectedMembers
     // The run, the hand, the fight's history.
     /// <summary>RunManager.State: the run in progress (a new object per run).</summary>
     public static readonly ReflectedValue<MegaCrit.Sts2.Core.Runs.RunState?> RunState = new(typeof(MegaCrit.Sts2.Core.Runs.RunManager), "State");
+    /// <summary>RunManager._startTime: when the run began (Unix seconds), kept by its saves, so the same on every load of one run and new for each run.</summary>
+    public static readonly ReflectedValue<long> RunStartTime = new(typeof(MegaCrit.Sts2.Core.Runs.RunManager), "_startTime");
     /// <summary>NPlayerHand._currentCardPlay: the card play in progress (the mouse's or a controller's).</summary>
     public static readonly ReflectedValue<MegaCrit.Sts2.Core.Nodes.Combat.NCardPlay?> CurrentCardPlay = new(typeof(MegaCrit.Sts2.Core.Nodes.Combat.NPlayerHand), "_currentCardPlay");
     /// <summary>CombatHistoryEntry.CurrentSide: whose turn an entry was logged in.</summary>

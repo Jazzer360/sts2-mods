@@ -27,6 +27,7 @@ public sealed partial class SkipReason
     private const string NoItemOfItsOwn = "Skip reasons without an item of their own";
     private const string NotModelledItem = "Not modelled, or stopped at a cap";
     private const string WentBackItem = "A fight whose state went back (";
+    private const string RunWentBackItem = "A run that went back (";
 
     // ---------------------------------------------------------------- why an expected skip has nothing to check
 
@@ -183,6 +184,9 @@ public sealed partial class SkipReason
     // The fight's state went back (decision #852: a restore of an earlier point, FightTimeline): what an audit held from before it isn't the restored
     // fight's, so its checks stop for the rest of the fight.
     public static readonly SkipReason FightWentBack = Gap("the fight's state went back (a restore of an earlier point)", WentBackItem);
+    // The run went back (decision #854: a restore through the menu, RunTimeline): the checks outside fights, and the fights' checks, stop until it passes
+    // the furthest floor it had seen.
+    public static readonly SkipReason RunWentBack = Gap("the run went back (a restore of an earlier point through the menu)", RunWentBackItem);
 
     // Without an item of their own until decision #577.
     public static readonly SkipReason TurnEndAutoPlayNoBranch = Gap("an end-of-turn auto-play no branch made (another source)", NoItemOfItsOwn);

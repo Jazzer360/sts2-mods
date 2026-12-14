@@ -28,6 +28,8 @@
     <Compile Include="..\..\mods\SpireQoL\Diagnostics\OtherActionTakenBack.cs" LinkBase="Diagnostics" />
     <!-- Whether the fight's state went back (decision #852): pure C#, so a fight's frames can be played through it. -->
     <Compile Include="..\..\mods\SpireQoL\Diagnostics\FightTimeline.cs" LinkBase="Diagnostics" />
+    <!-- Whether the run went back (decision #854): pure C#, so a run's frames can be played through it. -->
+    <Compile Include="..\..\mods\SpireQoL\Diagnostics\RunTimeline.cs" LinkBase="Diagnostics" />
     <InternalsVisibleTo Include="SpireQoL.Sim.Tests" />
     <!-- The profiling tool (tools/SimProfile) runs the simulator as the tests do. -->
     <InternalsVisibleTo Include="SimProfile" />

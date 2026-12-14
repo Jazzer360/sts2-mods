@@ -195,6 +195,8 @@ public static class ModEntry
         host.AddLateFrame("preload-watch", Cards.GamePreload.Watch);
         // Whether the fight's state went back (decision #852), started over out of a fight whichever audits are on.
         host.AddLateFrame("fight-timeline", Diagnostics.FightRestore.AfterFrame);
+        // Whether the run went back (decision #854: a restore through the menu), kept across the menu, started over for each run.
+        host.AddLateFrame("run-timeline", Diagnostics.RunRestore.AfterFrame);
         Menu.SettingsCatalog.Check(Log);
 
         Combat.TurnEndModel.PartTime = host.AddPartTime;

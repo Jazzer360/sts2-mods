@@ -366,6 +366,8 @@ public sealed class RestPreviewFeature : IFeature, IFrameFeature
     {
         if (me == null) return;
         var creature = me.Creature;
+        // The run went back (decision #854): the rest may be one its first timeline already took.
+        if (_pendingRest != null && _restCheckFrames + 1 >= 90 && Diagnostics.RunRestore.Stops(Telemetry.Audits.Rest, "rest-heal")) _pendingRest = null;
         if (_pendingRest is { } want && ++_restCheckFrames >= 90)
         {
             var what = $"rest: HP {creature.CurrentHp}/{creature.MaxHp}, predicted {want.Hp}/{want.Max}";
@@ -402,6 +404,8 @@ public sealed class RestPreviewFeature : IFeature, IFrameFeature
         }
         // BeforeCombatStart has run by the time your first turn's cards are dealt; nothing hits you before you act.
         if (++_bossFrames < 45) return;
+        // The run went back (decision #854): the boss fight may be one its first timeline already started.
+        if (Diagnostics.RunRestore.Stops(Telemetry.Audits.Rest, "rest-boss")) { _bossPredicted = null; return; }
         var line = $"boss start: HP {creature.CurrentHp}/{creature.MaxHp}, predicted {boss}";
         ModEntry.Log.Detail($"[audit] [rest] {line}{(creature.CurrentHp == boss ? ", matched" : "")}");
         Telemetry.Audits.Done(Telemetry.Audits.Rest, creature.CurrentHp == boss, "rest-boss");
@@ -427,6 +431,8 @@ public sealed class RestPreviewFeature : IFeature, IFrameFeature
         var changed = pending.FirstOrDefault(entry => entry.Key.Creature.CurrentHp != entry.Value.Hp || entry.Key.Creature.MaxHp != entry.Value.Max);
         if (changed.Key == null) { _mendFrames = 0; return; }
         if (++_mendFrames < 90) return;
+        // The run went back (decision #854): the Mend may be one its first timeline already made.
+        if (Diagnostics.RunRestore.Stops(Telemetry.Audits.Rest, "rest-mend")) { _pendingMend = null; return; }
         var creature = changed.Key.Creature;
         var want = changed.Value;
         var what = $"mend: teammate HP {creature.CurrentHp}/{creature.MaxHp}, predicted {want.WantHp}/{want.WantMax}";

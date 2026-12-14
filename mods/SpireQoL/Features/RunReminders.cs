@@ -257,6 +257,8 @@ public sealed partial class RunReminders
             Telemetry.Audits.Skipped(Telemetry.Audits.Reminders, SkipReason.EventRunEnded, window.Option.TextKey);
             return;
         }
+        // The run went back (decision #854): the option may be one its first timeline already chose.
+        if (Diagnostics.RunRestore.Stops(Telemetry.Audits.Reminders, window.Option.TextKey)) return;
         // Chosen before a worker had read it (decision #352: nothing was shown for it yet), and closed before the reading came (TickWindow waits for
         // it: decision #602; choosing again or a fight closes at once); the check waits for nothing on the game's thread.
         window.Reading ??= ReadyReadingOf(window.Option);
@@ -499,6 +501,8 @@ public sealed partial class RunReminders
         var me = rewardWatch.Me;
         var added = me.Deck.Cards.Count(card => !rewardWatch.Start.Deck.Contains(card));
         if (added == 0) return; // skipped or sacrificed
+        // The run went back (decision #854): the screen may be one its first timeline already played.
+        if (Diagnostics.RunRestore.Stops(Telemetry.Audits.Reminders, "card reward")) return;
         var problems = new List<(string Key, string Text)>();
         if (added != rewardWatch.PerPick) problems.Add(("cards", $"{added} cards joined the deck, predicted {rewardWatch.PerPick}"));
         var gold = me.Gold - rewardWatch.Start.Gold;
@@ -512,8 +516,10 @@ public sealed partial class RunReminders
                 if (healed != heals) problems.Add((nameof(BookOfFiveRings), $"Book of Five Rings: {(healed ? "healed" : "didn't heal")} ({rewardWatch.BookAdded}→{now} cards), predicted {(heals ? "a heal" : "no heal")}"));
             }
         }
-        CheckCardRules(me, me.Deck.Cards.Where(card => !rewardWatch.Start.Deck.Contains(card)).ToList(), givesUpgraded: false, shown: null, "card reward");
-        var what = $"card reward: {added} added (predicted {rewardWatch.PerPick}), gold {rewardWatch.Start.Gold}→{me.Gold}";
+        var addedCards = me.Deck.Cards.Where(card => !rewardWatch.Start.Deck.Contains(card)).ToList();
+        CheckCardRules(me, addedCards, givesUpgraded: false, shown: null, "card reward");
+        // The cards by name, so a report tells which joined (a pick, and what else added one while the screen was watched).
+        var what = $"card reward: {added} added [{string.Join(", ", addedCards.Select(card => card.GetType().Name))}] (predicted {rewardWatch.PerPick}), gold {rewardWatch.Start.Gold}→{me.Gold}";
         ModEntry.Log.Detail($"[audit] [reminders] {what}{(problems.Count == 0 ? ", matched" : "; " + string.Join("; ", problems.Select(problem => problem.Text)))}");
         Telemetry.Audits.Done(Telemetry.Audits.Reminders, problems.Count == 0, problems.Count == 0 ? "card reward" : "reminder-reward");
         if (problems.Count > 0)
@@ -911,6 +917,8 @@ public sealed partial class RunReminders
             return;
         }
         _shopWatch = null;
+        // The run went back (decision #854): the purchase may be one its first timeline already made.
+        if (Diagnostics.RunRestore.Stops(Telemetry.Audits.Reminders, "shop")) return;
         if (RunMe() is not { } me) return;
         var paid = entryGoldBefore.GoldBefore - me.Gold;
         var what = $"shop: bought {entryGoldBefore.Entry.GetType().Name}, gold {entryGoldBefore.GoldBefore}→{me.Gold}, predicted net {entryGoldBefore.Net}";
