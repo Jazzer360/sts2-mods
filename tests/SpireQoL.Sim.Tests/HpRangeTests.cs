@@ -45,15 +45,31 @@ public class HpRangeTests
     }
 
     [Fact]
-    public void AMovesTestOfItsLifeOrItsSidesIsUnknownWhereALossNotFollowedMayHaveKilled()
+    public void AMovesTestOfItsSidesLifeIsUnknownWhereALossNotFollowedMayHaveKilled()
     {
-        // At 4 with 6 not followed it may be dead by then: whether it's alive, and how many of its side live, aren't known.
+        // At 4 with 6 not followed it may be dead by then: how many of its side live isn't known.
         var mayBeDead = Board(hp: 4, notFollowed: 6);
         Assert.Null(SimEngine.Holds(mayBeDead, new CountCondition(SimCounted.MonsterSideAlive, SimCompare.Greater, Than: 0), monster: 0));
         Assert.Equal(SimEngine.HpRangeSplitsATest, mayBeDead.Unmodelled);
+    }
+
+    [Fact]
+    public void AMovesTestOfItsOwnLifeReadsItAlive()
+    {
+        // Decision #860: a move is made only while its monster lives, and the projection shows what it does while it lives (decision #308), as a read
+        // model's test of its own owner's life (decision #857). At 4 with 6 not followed it may be dead by then, yet its move asks it alive: exact.
         var alive = Board(hp: 4, notFollowed: 6);
-        Assert.Null(SimEngine.Holds(alive, new CountCondition(SimCounted.MonsterAlive, SimCompare.Greater, Than: 0), monster: 0));
-        // At 10 with 6 not followed it lives at both ends.
+        Assert.True(SimEngine.Holds(alive, new CountCondition(SimCounted.MonsterAlive, SimCompare.Greater, Than: 0), monster: 0));
+        Assert.Null(alive.Unmodelled);
+        var dead = Board(hp: 4, notFollowed: 6);
+        Assert.False(SimEngine.Holds(dead, new CountCondition(SimCounted.MonsterAlive, SimCompare.Equal, Than: 0), monster: 0));
+        Assert.Null(dead.Unmodelled);
+        // A death the simulation follows (its own attack's Thorns, Fabricator's SpawnBot) still reads dead.
+        var killed = Board(hp: 4, notFollowed: 6);
+        killed.MutableEnemy(id: 0)!.Hp = 0;
+        Assert.True(SimEngine.Holds(killed, new CountCondition(SimCounted.MonsterAlive, SimCompare.Equal, Than: 0), monster: 0));
+        Assert.Null(killed.Unmodelled);
+        // At 10 with 6 not followed it lives at both ends, as before.
         var lives = Board(hp: 10, notFollowed: 6);
         Assert.True(SimEngine.Holds(lives, new CountCondition(SimCounted.MonsterAlive, SimCompare.Greater, Than: 0), monster: 0));
         Assert.Null(lives.Unmodelled);

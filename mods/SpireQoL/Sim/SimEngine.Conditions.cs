@@ -88,12 +88,13 @@ public static partial class SimEngine
     internal const string HpRangeCantTellATest = "a test of two creatures' HP, or of the living by their HP, which HP losses the forecast doesn't follow may change by then";
 
     /// <summary>
-    /// The condition asks an enemy's HP or whether one is alive (decision #855): the play's target's HP, the asking monster's HP or life, its side's living
-    /// creatures, the encounter's free slots; what a loss the projection didn't follow can change.
+    /// The condition asks an enemy's HP or whether one is alive (decision #855): the play's target's HP, the asking monster's HP, its side's living
+    /// creatures, the encounter's free slots; what a loss the projection didn't follow can change. Not the asking monster's own life (decision #860): its
+    /// move runs only while it lives, so it reads alive (SimCounted.MonsterAlive).
     /// </summary>
     internal static bool AsksTheHpRange(SimCondition condition) => condition switch
     {
-        CountCondition counted => counted.Counted is SimCounted.TargetHp or SimCounted.MonsterHp or SimCounted.MonsterAlive or SimCounted.MonsterSideAlive or SimCounted.FreeSlots,
+        CountCondition counted => counted.Counted is SimCounted.TargetHp or SimCounted.MonsterHp or SimCounted.MonsterSideAlive or SimCounted.FreeSlots,
         NotCondition not => AsksTheHpRange(not.Inner),
         AllCondition all => all.Parts.Any(AsksTheHpRange),
         AnyCondition any => any.Parts.Any(AsksTheHpRange),
@@ -229,8 +230,11 @@ public static partial class SimEngine
             }
             case SimCounted.MonsterHp:
                 return state.Enemy(monster) is not { Alive: true } asking ? 0 : HpRollRead(state, asking, "its move tests it") ? null : state.HpAsAsked(asking);
+            // Its own life reads alive across a projection's HP range (decision #860, as a read model's owner does: decision #857): its move is made only
+            // while it lives, and the projection shows what it does while it lives (decision #308). A death the simulation follows (its own attack's
+            // Thorns) still reads dead.
             case SimCounted.MonsterAlive:
-                return state.Enemy(monster) is { } itself && state.AliveAsAsked(itself) ? 1 : 0;
+                return state.Enemy(monster) is { Alive: true } ? 1 : 0;
             // A dead one kept in the fight holds the powers that stay on it (decision #607: Adaptable on the Test Subject, its Respawn's GetPower<T>()).
             case SimCounted.MonsterPower:
                 return counted.Power is { } its && state.Enemy(monster) is { } holder && (holder.Alive || holder.KeptDead) ? holder.Powers[its] : 0;
