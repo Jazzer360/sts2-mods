@@ -3768,25 +3768,17 @@ public sealed class ReadModel : SimModel
     {
         var state = args.State;
         // Its comparisons don't take a split answer as unknown (AtEitherHp): here either end holding is a kill that may happen.
-        var asking = state.KillAsksTheHpRange;
-        state.KillAsksTheHpRange = true;
-        try { if (test(in args) != 0m) return true; }
-        finally { state.KillAsksTheHpRange = asking; }
+        if (state.AskedAsAKillAsksTheHpRange(ValueAsked, (test, args)) != 0m) return true;
         if (!state.Forecasting || !state.AnyEnemyLossNotFollowed()) return false;
         var unknownBefore = state.Unmodelled;
         state.Unmodelled = null;
-        state.EnemyHpLessUnfollowed = true;
-        try
-        {
-            var lowest = args with { Asked = null };
-            return test(in lowest) != 0m || state.Unmodelled != null;
-        }
-        finally
-        {
-            state.EnemyHpLessUnfollowed = false;
-            state.Unmodelled = unknownBefore;
-        }
+        try { return state.AskedLessUnfollowed(ValueAsked, (test, args with { Asked = null })) != 0m || state.Unmodelled != null; }
+        finally { state.Unmodelled = unknownBefore; }
     }
+
+    /// <summary>A value asked as a scoped question (SimState.AskedLessUnfollowed, AskedAsAKillAsksTheHpRange), kept once so asking it allocates nothing.</summary>
+    private static readonly SimState.ScopedQuestion<(Evaluate Value, HookArgs Args), decimal> ValueAsked =
+        static (SimState state, in (Evaluate Value, HookArgs Args) asked) => asked.Value(in asked.Args);
 
     /// <summary>
     /// A comparison that reads a creature's HP, asked of a projection (decision #855): as the board holds it, and again at the least HP each enemy may
@@ -3804,17 +3796,7 @@ public sealed class ReadModel : SimModel
     }
 
     /// <summary>A value asked at the least HP each enemy may hold by now (decision #855: SimState.EnemyHpLessUnfollowed), its tests asked afresh.</summary>
-    private static decimal AtTheLeastHp(Evaluate value, in HookArgs args)
-    {
-        var state = args.State;
-        state.EnemyHpLessUnfollowed = true;
-        try
-        {
-            var lowest = args with { Asked = null };
-            return value(in lowest);
-        }
-        finally { state.EnemyHpLessUnfollowed = false; }
-    }
+    private static decimal AtTheLeastHp(Evaluate value, in HookArgs args) => args.State.AskedLessUnfollowed(ValueAsked, (value, args with { Asked = null }));
 
     /// <summary>
     /// An amount its code works out per card in its owner's hand (cards.Count * Block: Cloak Clasp's block, Obsidian Vice's damage): Incoming

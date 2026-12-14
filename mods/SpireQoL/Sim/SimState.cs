@@ -2318,15 +2318,42 @@ public sealed class SimState
     /// While a projection asks a test again at the other end of the HP range its losses not followed leave (decision #851: a kill's, ReadModel.HoldsAtEitherHp;
     /// decision #855: any other test of an enemy's HP, a read model's (ReadModel.AtEitherHp) and a condition's (SimEngine.Holds)), a test of an enemy's HP
     /// reads it less those losses (SimEnemy.HpAtTheLeast), the least it may hold by then, and one they may have killed isn't alive. Set and cleared around
-    /// that one question; never kept.
+    /// that one question (AskedLessUnfollowed); never kept.
     /// </summary>
-    internal bool EnemyHpLessUnfollowed;
+    internal bool EnemyHpLessUnfollowed => _enemyHpLessUnfollowed;
+    private bool _enemyHpLessUnfollowed;
 
     /// <summary>
     /// A projection's kill is asking its test at both ends of the HP range itself (decision #851: ReadModel.HoldsAtEitherHp), where either end holding is a
-    /// kill that may happen: the comparisons inside it don't take a split answer as unknown (decision #855). Set and cleared around that one question.
+    /// kill that may happen: the comparisons inside it don't take a split answer as unknown (decision #855). Set around that one question
+    /// (AskedAsAKillAsksTheHpRange); never kept.
     /// </summary>
-    internal bool KillAsksTheHpRange;
+    internal bool KillAsksTheHpRange => _killAsksTheHpRange;
+    private bool _killAsksTheHpRange;
+
+    /// <summary>A question asked of the state inside one of its scopes (AskedLessUnfollowed, AskedAsAKillAsksTheHpRange), with what it asks.</summary>
+    internal delegate TAnswer ScopedQuestion<TAsked, TAnswer>(SimState state, in TAsked asked);
+
+    /// <summary>
+    /// <paramref name="question"/> asked with EnemyHpLessUnfollowed set (decision #856): the flag is as it was once the question is answered, or throws,
+    /// so no caller can leave it set. Nothing is allocated: a question kept in a static field, what it asks a struct.
+    /// </summary>
+    internal TAnswer AskedLessUnfollowed<TAsked, TAnswer>(ScopedQuestion<TAsked, TAnswer> question, in TAsked asked)
+    {
+        var before = _enemyHpLessUnfollowed;
+        _enemyHpLessUnfollowed = true;
+        try { return question(this, in asked); }
+        finally { _enemyHpLessUnfollowed = before; }
+    }
+
+    /// <summary><paramref name="question"/> asked with KillAsksTheHpRange set (decision #856), as AskedLessUnfollowed sets its own.</summary>
+    internal TAnswer AskedAsAKillAsksTheHpRange<TAsked, TAnswer>(ScopedQuestion<TAsked, TAnswer> question, in TAsked asked)
+    {
+        var before = _killAsksTheHpRange;
+        _killAsksTheHpRange = true;
+        try { return question(this, in asked); }
+        finally { _killAsksTheHpRange = before; }
+    }
 
     /// <summary>An enemy's HP as a test asks it (decision #855): the least it may hold while EnemyHpLessUnfollowed, else the HP the state holds.</summary>
     internal int HpAsAsked(SimEnemy enemy) => EnemyHpLessUnfollowed ? enemy.HpAtTheLeast : enemy.Hp;

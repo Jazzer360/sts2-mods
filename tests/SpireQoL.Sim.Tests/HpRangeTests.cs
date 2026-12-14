@@ -152,6 +152,28 @@ public class HpRangeTests
         Assert.True(projected.Enemy(id: 0)!.MayHaveDiedUnfollowed);
     }
 
+    private static readonly SimState.ScopedQuestion<int, bool> Throws = static (SimState state, in int asked) => throw new InvalidOperationException($"asked {asked}");
+
+    private static readonly SimState.ScopedQuestion<int, (bool LessUnfollowed, bool KillAsks)> FlagsInside =
+        static (SimState state, in int asked) => (state.EnemyHpLessUnfollowed, state.KillAsksTheHpRange);
+
+    [Fact]
+    public void AScopedQuestionLeavesItsFlagAsItWasWhenItThrows()
+    {
+        // Decision #856: the flags are set only around the question asked, whatever it does; nothing outside can leave one set.
+        var state = Board(hp: 12, notFollowed: 5);
+        Assert.Throws<InvalidOperationException>(() => state.AskedLessUnfollowed(Throws, asked: 1));
+        Assert.False(state.EnemyHpLessUnfollowed);
+        Assert.Throws<InvalidOperationException>(() => state.AskedAsAKillAsksTheHpRange(Throws, asked: 2));
+        Assert.False(state.KillAsksTheHpRange);
+        // Inside, each sets its own; nested, the inner one leaves the outer's as it found it.
+        Assert.Equal((true, false), state.AskedLessUnfollowed(FlagsInside, asked: 0));
+        Assert.Equal((false, true), state.AskedAsAKillAsksTheHpRange(FlagsInside, asked: 0));
+        Assert.Equal((true, true), state.AskedAsAKillAsksTheHpRange(static (SimState outer, in int asked) => outer.AskedLessUnfollowed(FlagsInside, in asked), asked: 0));
+        Assert.False(state.EnemyHpLessUnfollowed);
+        Assert.False(state.KillAsksTheHpRange);
+    }
+
     /// <summary>Enemies at <paramref name="hps"/> in a projection, each with the HP loss it didn't follow in <paramref name="notFollowed"/>.</summary>
     private static SimState Enemies(int[] hps, int[] notFollowed)
     {

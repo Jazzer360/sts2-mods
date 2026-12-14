@@ -71,12 +71,12 @@ public static partial class SimEngine
     }
 
     /// <summary>The condition asked at the least HP each enemy may hold by now (decision #855: SimState.EnemyHpLessUnfollowed), set for that question only.</summary>
-    private static bool? HoldsAtTheLeastHp(SimState state, SimCondition condition, int monster)
-    {
-        state.EnemyHpLessUnfollowed = true;
-        try { return HoldsNow(state, condition, monster); }
-        finally { state.EnemyHpLessUnfollowed = false; }
-    }
+    private static bool? HoldsAtTheLeastHp(SimState state, SimCondition condition, int monster) =>
+        state.AskedLessUnfollowed(HoldsNowAsked, (condition, monster));
+
+    /// <summary>HoldsNow as a scoped question (SimState.AskedLessUnfollowed), kept once so asking it allocates nothing.</summary>
+    private static readonly SimState.ScopedQuestion<(SimCondition Condition, int Monster), bool?> HoldsNowAsked =
+        static (SimState state, in (SimCondition Condition, int Monster) asked) => HoldsNow(state, asked.Condition, asked.Monster);
 
     /// <summary>Why a projection's test of an enemy's HP isn't known (decision #855): its answer differs across the HP its losses not followed leave.</summary>
     internal const string HpRangeSplitsATest = "a test of an enemy's HP or life, which an HP loss the forecast doesn't follow may have lowered by then";
