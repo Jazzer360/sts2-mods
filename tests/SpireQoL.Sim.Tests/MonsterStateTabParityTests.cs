@@ -95,7 +95,7 @@ public class MonsterStateTabParityTests
         for (var i = 0; i < enemies; i++)
         {
             var enemy = new SimEnemy { Id = i, Name = $"E{i}", Hp = random.Next(1, 40), Block = random.Next(3) == 0 ? random.Next(1, 10) : 0,
-                Hits = Enumerable.Range(0, random.Next(0, 3)).Select(_ => random.Next(1, 12)).ToList() };
+                Hits = Enumerable.Range(0, random.Next(0, 3)).Select(_ => random.Next(1, 12)).ToList(), CanTransitionAway = true };
             enemy.IntendsToAttack = enemy.Hits.Count > 0;
             var power = Group[random.Next(Group.Length)];
             var amount = power == PowerId.Plow ? random.Next(1, 30) : power == PowerId.Stock ? random.Next(0, 3) : power == PowerId.CurlUp ? random.Next(3, 9) : random.Next(1, 4);

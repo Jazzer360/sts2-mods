@@ -1073,13 +1073,18 @@ public static partial class SimEngine
     /// </summary>
     private static void StunSpent(SimState state, int enemyId)
     {
+        // Made, the STUNNED move can transition away (MoveState.PerformMove), so a stun from here on takes (decision #829).
         if (!state.Forecasting)
         {
-            if (state.Enemy(enemyId) is { StunMade: false }) state.MutableEnemy(enemyId)!.StunMade = true;
+            if (state.Enemy(enemyId) is { StunMade: false } or { CanTransitionAway: not true })
+            {
+                var made = state.MutableEnemy(enemyId)!;
+                (made.StunMade, made.CanTransitionAway) = (true, true);
+            }
             return;
         }
         var enemy = state.MutableEnemy(enemyId)!;
-        (enemy.Stunned, enemy.StunnedMove, enemy.MoveIsStunned) = (false, null, false);
+        (enemy.Stunned, enemy.StunnedMove, enemy.MoveIsStunned, enemy.CanTransitionAway) = (false, null, false, true);
         // A stun it gained in the projection (SimEngine.Stun), not the one it held as the projection started: its given moves no longer follow (decision #827).
         if (enemy.StunnedThisTurn) enemy.OffItsForecast = true;
     }

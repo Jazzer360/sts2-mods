@@ -3369,6 +3369,8 @@ public sealed class ReadModel : SimModel
                         return One(args.State);
                     }
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
+                    // Its next move can't transition away (one it must make once first): the stun changes nothing (decision #829).
+                    if (!SimEngine.StunTakes(args.State, enemy)) return One(args.State);
                     // A move state its monster keeps, by its id as the creature was read (decision #571).
                     SimEngine.Stun(args.State.MutableEnemy(args.Owner)!, next ?? (nextOf != null ? enemy.Rules?.States?.GetValueOrDefault(nextOf) : null), stunnedMove);
                     return One(args.State);

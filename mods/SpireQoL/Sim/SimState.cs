@@ -377,8 +377,9 @@ public sealed class SimEnemy
     public int? MaxHp { get => Read(_maxHp); set => _maxHp = Written(value); }
     private int? _maxHp;
     /// <summary>
-    /// Its next move's MoveState.CanTransitionAway as the game has it (decision #427: what an unforced SetMoveImmediate asks, Queen's Enrage), then the one
-    /// a hook sets it to (SimMove.CanTransitionAway); null: not known (a stun, a move not read), so an unforced switch is unknown.
+    /// Its next move's MoveState.CanTransitionAway as the game has it (decision #427: what an unforced SetMoveImmediate asks, Queen's Enrage, and a stun:
+    /// decision #829), then the one a hook sets it to (SimMove.CanTransitionAway); false after a stun until its STUNNED move is made, true once a move is
+    /// made; null: not known (a move not read), so an unforced switch or a stun is unknown.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? CanTransitionAway { get => Read(_canTransitionAway); set => _canTransitionAway = Written(value); }

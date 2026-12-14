@@ -176,6 +176,7 @@ public class SimModelEffectTests
         // from its rule's per-branch test (decision #307: its next move an attack where it woke, still asleep on its 2 stacks where it didn't).
         var state = new SimState { Enemies = { Enemy(id: 0, hp: 40), Enemy(id: 1, hp: 40) } };
         state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Asleep, amount: 2);
+        state.Enemies[0].CanTransitionAway = true; // its move on screen, as the adapter reads it
         WakeTabParityTests.WithSleeperRules(state.Enemies[0]);
         var proc = new SimPlay { Name = "Defend" };
         proc.Procs.Add(new ProcHit { Spread = SimPlay.Target.Random, Damage = { [0] = 5, [1] = 5 }, Times = 1 });

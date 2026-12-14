@@ -31,6 +31,18 @@ public class ImbalancedTests
     }
 
     [Fact]
+    public void AMoveItMustMakeFirstCanBeStunnedOnceItsMade()
+    {
+        // Its next move can't transition away until it's made (decision #829); MoveState.PerformMove marks it made before its code runs, so the stun
+        // its blocked hit sets off during that move takes.
+        var state = Fight(yourBlock: 10, hits: 6);
+        state.Enemies[0].CanTransitionAway = false;
+        var outcome = SimEngine.Run(state);
+        Assert.True(outcome.StunnedInAll(enemyId: 0));
+        Assert.Null(Assert.Single(outcome.Branches).Unmodelled);
+    }
+
+    [Fact]
     public void AnyHitOfItsAttackCounts()
     {
         // Its second hit is taken whole by block you had left after the first: the code asks of every hit it deals, not the first.

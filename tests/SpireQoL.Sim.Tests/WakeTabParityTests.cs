@@ -87,7 +87,7 @@ public class WakeTabParityTests
         for (var i = 0; i < enemies; i++)
         {
             kinds[i] = (Sleeper)random.Next(3);
-            var enemy = new SimEnemy { Id = i, Name = $"E{i}", Hp = random.Next(15, 60), Block = random.Next(3) == 0 ? random.Next(1, 10) : 0 };
+            var enemy = new SimEnemy { Id = i, Name = $"E{i}", Hp = random.Next(15, 60), Block = random.Next(3) == 0 ? random.Next(1, 10) : 0, CanTransitionAway = true };
             var stacks = random.Next(1, 4);
             var plating = random.Next(2) == 0 ? random.Next(4, 13) : 0;
             switch (kinds[i])

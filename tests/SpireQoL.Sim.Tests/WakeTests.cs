@@ -13,7 +13,7 @@ public class WakeTests
     {
         var state = new SimState { TurnNumber = 2, RoundNumber = 2 };
         state.You.Hp = 50;
-        var enemy = new SimEnemy { Id = 0, Name = "E0", Hp = 80, Block = block, Powers = PowerSet.Empty.With(power, amount: stacks) };
+        var enemy = new SimEnemy { Id = 0, Name = "E0", Hp = 80, Block = block, Powers = PowerSet.Empty.With(power, amount: stacks), CanTransitionAway = true };
         if (plating > 0) enemy.Powers = enemy.Powers.With(PowerId.Plating, amount: plating);
         WakeTabParityTests.WithSleeperRules(enemy);
         state.Enemies.Add(enemy);
@@ -102,6 +102,24 @@ public class WakeTests
         // Not woken: its Plating stays (its turn's end takes a stack of it).
         var asleep = Sleeper(PowerId.Slumber, stacks: 3, plating: 9);
         Assert.True(SimEngine.Run(asleep).Branches.Single().Enemy(id: 0)!.Powers.Has(PowerId.Plating));
+    }
+
+    [Fact]
+    public void StunnedBeforeItWakesItsWakeChangesNoMove()
+    {
+        // A stun before the hit that takes its last stack (decision #829): its next move is that STUNNED one, which it must make once first, so
+        // Slumber's CreatureCmd.Stun(WakeUpMove) changes nothing (MonsterModel.SetMoveImmediate, unforced). Its stunned move is the first stun's,
+        // which takes nothing: its Plating stays.
+        var state = Sleeper(PowerId.Slumber, stacks: 1, plating: 9);
+        var stunThenStrike = new SimPlay
+        {
+            Name = "Whistle", IsAttack = true, HitTarget = SimPlay.Target.Single, TargetId = 0,
+            Body = { new StunTargetAction(), ScriptBuilder.Attack(baseDamage: 5, mode: SimPlay.Target.Single) },
+        };
+        var woken = SimEngine.Run(state, stunThenStrike).Branches.Single();
+        Assert.Null(woken.Unmodelled);
+        Assert.False(woken.Enemy(id: 0)!.Powers.Has(PowerId.Slumber));
+        Assert.True(woken.Enemy(id: 0)!.Powers.Has(PowerId.Plating));
     }
 
     [Fact]

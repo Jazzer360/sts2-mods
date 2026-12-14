@@ -469,8 +469,8 @@ public class ReadModelParityTests
         state.Teammates.Add(new SimPlayer { Hp = 40, MaxHp = 60, Block = 0, HandCount = 2, Energy = 2, OrbCapacity = 3 });
         state.Teammates[0].Orbs.Add(new SimOrb { Kind = OrbKind.Frost, Passive = 2, Evoke = 5 });
         state.Teammates[0].Orbs.Add(new SimOrb { Kind = OrbKind.Frost, Passive = 2, Evoke = 5 });
-        state.Enemies.Add(new SimEnemy { Id = 0, Name = "E0", Hp = 30, Hits = new List<int> { 6 } });
-        state.Enemies.Add(new SimEnemy { Id = 1, Name = "E1", Hp = 25, Block = 5, Hits = new List<int> { 3, 3 } });
+        state.Enemies.Add(new SimEnemy { Id = 0, Name = "E0", Hp = 30, Hits = new List<int> { 6 }, CanTransitionAway = true });
+        state.Enemies.Add(new SimEnemy { Id = 1, Name = "E1", Hp = 25, Block = 5, Hits = new List<int> { 3, 3 }, CanTransitionAway = true });
         foreach (var variable in VarsOf(model.Spec))
         {
             var key = $"{owner}:{model.Name}:{variable.Key}";

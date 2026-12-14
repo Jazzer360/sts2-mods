@@ -44,6 +44,7 @@ public class ProjectedStunTests
         var eel = new SimEnemy
         {
             Id = Eel, Name = "TerrorEel", Monster = "TerrorEel", Hp = hp, MaxHp = 150, Hits = { 18 }, Intent = new List<IntentHit> { new(Base: 18) }, IntendsToAttack = true,
+            CanTransitionAway = true,
             Rules = new SimMoveRules(Graph, "CRASH_MOVE", MovesSoFar, new HashSet<string> { "CRASH_MOVE", "THRASH_MOVE" })
             {
                 States = new Dictionary<string, string> { ["TerrorState"] = "TERROR_MOVE" },
@@ -235,7 +236,8 @@ public class ProjectedStunTests
         return SimEngine.Project(state, turns, rules);
     }
 
-    private static SimEnemy RoarerWith(IReadOnlyList<SimAction> move) => new() { Id = Roarer, Name = "Roarer", Monster = "Roarer", Hp = 40, MaxHp = 40, Move = move };
+    private static SimEnemy RoarerWith(IReadOnlyList<SimAction> move) =>
+        new() { Id = Roarer, Name = "Roarer", Monster = "Roarer", Hp = 40, MaxHp = 40, Move = move, CanTransitionAway = true };
 
     [Fact]
     public void AGivenEnemyStunnedAfterItsMoveMakesNoGivenMoveAfterItsStunnedTurn()

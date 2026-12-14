@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 53 engine rules naming 275 game methods; 2 adapter rules; 7 hand-written models.
+# 54 engine rules naming 276 game methods; 2 adapter rules; 7 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -148,6 +148,9 @@ Your next turn's start in a projection (decision #306): its listeners' own code 
 An enemy's next move, rolled as your next turn starts, from its move rules on a simulated state (decision #307): after a stun made in the enemy turn, the move it named; a stun it hasn't made yet (gained after its move: decision #651) its next move, which attacks nothing; else what follows the move on screen
   game: Creature.PrepareForNextTurn, MonsterModel.RollMove, MonsterMoveStateMachine.RollMove, MonsterMoveStateMachine.FindNextMoveState, Creature.StunInternal, MonsterModel.IntendsToAttack
   simulator: SimEngine.NextMoveAttacks
+A stun takes only while the enemy's next move can transition away (decision #829): Creature.StunInternal sets its STUNNED move with an unforced SetMoveImmediate, which changes nothing while that move must be made once first and hasn't been (MoveState.PerformMove marks it made); not known, the branch is unknown
+  game: Creature.StunInternal, MonsterModel.SetMoveImmediate, MoveState.PerformMove
+  simulator: SimEngine.StunTakes, SimEngine.StunNotKnown
 An attack's results (decision #421): each damage result of its hits, kept while a listener asks them, for its AfterAttack listeners
   game: AttackCommand.Results, AttackCommand.Execute
   simulator: SimEngine.RecordAttackResult

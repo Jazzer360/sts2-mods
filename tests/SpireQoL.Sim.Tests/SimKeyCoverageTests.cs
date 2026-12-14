@@ -86,7 +86,7 @@ public class SimKeyCoverageTests
         ["SimEnemy.Escaped"] = "set with its HP at 0 and its death handled (decision #417), both keyed: nothing the simulator runs reads it",
         ["BoardFacts.EncounterSlots"] = "the encounter's slots, forgotten as a creature joins: the branches that differ there differ in their enemies too",
         ["SimEnemy.Rules"] = "fixed during a run, shared by every branch: the adapter's read of its move rules (decision #307)",
-        ["SimEnemy.CanTransitionAway"] = "changes only with its next move (a stun, a hook setting it: decision #427), whose id is keyed (NextMoveId) or whose stun is (Stunned)",
+        ["SimEnemy.CanTransitionAway"] = "changes only with its next move (a stun, a hook setting it: decision #427), whose id is keyed (NextMoveId) or whose stun is (Stunned), and as that move is made (decision #829), which every branch at the same point of the enemy turn (EnemyTurnNext, keyed) has done alike, a stunned one marking it (StunMade, keyed)",
     };
 
     private static SimState Board()

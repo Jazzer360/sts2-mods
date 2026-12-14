@@ -1451,13 +1451,30 @@ public static partial class SimEngine
         if (notes.AfterOsty != null) foreach (var (simModel, listenerOwner) in notes.AfterOsty) simModel.AfterModifyingHpLost(state, listenerOwner, afterOsty: true);
     }
 
+    /// <summary>
+    /// Whether CreatureCmd.Stun stuns <paramref name="enemy"/> (decision #829): Creature.StunInternal sets its STUNNED move with an unforced
+    /// MonsterModel.SetMoveImmediate, which changes nothing while its next move can't transition away (MoveState.CanTransitionAway: a move it must make
+    /// once first and hasn't, the Waterfall Giant's About to Blow, the Ceremonial Beast's stun, a stun not yet made). Not known (SimEnemy.CanTransitionAway
+    /// null): the stun is followed and the branch is unknown.
+    /// </summary>
+    internal static bool StunTakes(SimState state, SimEnemy enemy)
+    {
+        if (enemy.CanTransitionAway == false) return false;
+        if (enemy.CanTransitionAway == null) state.Unmodelled ??= StunNotKnown(enemy.Name);
+        return true;
+    }
+
+    internal static string StunNotKnown(string name) => $"{name} is stunned only if its next move can transition away, which isn't known";
+
     internal static void Stun(SimEnemy enemy)
     {
         enemy.Stunned = true;
         enemy.StunnedThisTurn = true;
         enemy.StunMade = false; // a new stun waits for its STUNNED move (decision #651)
         enemy.NextMoveId = null; // its next move is the stun's now (Creature.StunInternal), whose id isn't read (decision #411)
-        enemy.CanTransitionAway = null; // nor is whether the stunned move can transition away (decision #427)
+        // The STUNNED move is made once before it transitions away (Creature.StunInternal's MustPerformOnceBeforeTransitioning): until it's made, another
+        // stun or an unforced switch changes nothing (decision #829).
+        enemy.CanTransitionAway = false;
     }
 
     /// <summary>
@@ -2365,7 +2382,11 @@ public static partial class SimEngine
             case KeepTargetDebuffsAction: branches.Do(KeepTargetDebuffs); break;
             case KeepAmountAction keepAmount: branches.Do(branch => KeepAmount(branch, keepAmount)); break;
             case StunTargetAction:
-                branches.Do(branch => { if (branch.CurrentPlay?.Target is { } aimed && Who.IsEnemy(aimed) && branch.Enemy(aimed) is { Alive: true }) Stun(branch.MutableEnemy(aimed)!); });
+                branches.Do(branch =>
+                {
+                    if (branch.CurrentPlay?.Target is { } aimed && Who.IsEnemy(aimed) && branch.Enemy(aimed) is { Alive: true } stunned && StunTakes(branch, stunned))
+                        Stun(branch.MutableEnemy(aimed)!);
+                });
                 break;
             case SpreadKeptDebuffsAction: branches.Each(SpreadKeptDebuffs); break;
             case UnreadAction unreadAction: branches.Do(branch => branch.Unmodelled ??= SimState.Unread(unreadAction.Member)); break;
@@ -3350,6 +3371,13 @@ public static partial class SimEngine
             StunSpent(state, enemy.Id);
             enemy = state.Enemy(enemy.Id)!; // its copy, where spending it made one
         }
+        // Its move is made (MoveState.PerformMove sets _performedAtLeastOnce before its code runs), so it can transition away: a stun from here on takes
+        // (decision #829).
+        if (enemy.CanTransitionAway != true)
+        {
+            state.MutableEnemy(enemy.Id)!.CanTransitionAway = true;
+            enemy = state.Enemy(enemy.Id)!;
+        }
         if (HitCount(enemy) == 0 && enemy.Move == null) return false;
         // Its move runs (MonsterModel.PerformMove's IsPerformingMove): killed during it, its powers listen to the move's end on beta.
         state.PerformingMove = enemy.Id;
@@ -3578,6 +3606,7 @@ public static partial class SimEngine
                         // CreatureCmd.Stun of itself (Creature.StunInternal: nothing once it's dead): its next move is the stunned move.
                         // In a projection, a stunned move of its own (decision #647) is what its next turn rolls.
                         case MoveStunAction moveStunAction when state.Enemy(id)!.Alive:
+                            if (!StunTakes(state, state.Enemy(id)!)) break;
                             Stun(state.MutableEnemy(id)!);
                             if (state.Forecasting && moveStunAction.StunnedAs is { } stunnedAs) state.MutableEnemy(id)!.StunnedMove = new SimStunnedMove(stunnedAs, NoStunnedCode, stunnedAs);
                             break;

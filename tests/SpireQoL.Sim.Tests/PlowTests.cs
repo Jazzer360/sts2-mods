@@ -16,7 +16,7 @@ public class PlowTests
         var state = new SimState { TurnNumber = 1 };
         state.You.Hp = 50;
         state.You.MaxHp = 70;
-        var enemy = new SimEnemy { Id = 0, Name = "Beast", Hp = hp, Hits = new() { 18 }, IntendsToAttack = true };
+        var enemy = new SimEnemy { Id = 0, Name = "Beast", Hp = hp, Hits = new() { 18 }, IntendsToAttack = true, CanTransitionAway = true };
         enemy.Powers = enemy.Powers.With(PowerId.Plow, plow).With(PowerId.Strength, amount: 4);
         state.Enemies.Add(enemy);
         return state;
