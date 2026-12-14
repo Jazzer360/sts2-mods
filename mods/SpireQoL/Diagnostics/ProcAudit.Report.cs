@@ -171,6 +171,7 @@ public sealed partial class ProcAudit
         var reporter = Sts2Mods.Core.Diagnostics.ErrorReporter.Instance;
         if (reporter is not { Enabled: true }) return;
         var card = otherWindow.Card.GetType().Name;
+        var replay = ReplayOf(otherWindow);
         foreach (var issue in issues)
         {
             var colon = issue.IndexOf(':');
@@ -201,11 +202,11 @@ public sealed partial class ProcAudit
                 foreach (var key in new[] { "player", "player_powers", "relics", "orbs", "enemies", "hand" })
                     if (otherWindow.Before.TryGetValue(key, out var before)) extra["before_" + key] = before;
             }
-            if (kind.StartsWith("after play", StringComparison.Ordinal) && otherWindow.Prediction?.Sim != null)
-            {
-                extra["sim_state"] = otherWindow.Prediction.Sim.Start.ToJson();
-                if (otherWindow.After != null) extra["sim_state_after"] = otherWindow.After.ToJson();
-            }
+            // Every play check's report replays (decision #853): the start state its prediction followed and the card's play at the aim it was played at.
+            if (replay.State != null) extra["sim_state"] = replay.State;
+            if (replay.Play != null) extra["sim_play"] = replay.Play;
+            if (kind.StartsWith("after play", StringComparison.Ordinal) && otherWindow.Prediction?.Sim != null && otherWindow.After != null)
+                extra["sim_state_after"] = otherWindow.After.ToJson();
             var lag = otherWindow.Lag < 0 ? "never seen in hand" : $"{otherWindow.Lag} frame(s)";
             // Tags: the card, the check, and the source the issue names (a relic or power, or the candidates).
             var source = fingerprint.Length > 1 && fingerprint[1] != card ? fingerprint[1] : "";
@@ -222,6 +223,20 @@ public sealed partial class ProcAudit
                 $"\nPlay: {windowSize} history entries from its action (span {otherWindow.From}..{otherWindow.To}), play started at {otherWindow.Start}; shuffles {otherWindow.Shuffles}",
                 extra, tags);
         }
+    }
+
+    /// <summary>
+    /// What a play check's report carries to replay it (decision #853), as JSON: the start state the check followed (teammates' hands included, as the
+    /// checks use them: decision #25; with the picks and the auto-plays the game showed inside the play, decisions #438 and #738, where they were the
+    /// play's own and not a chosen card's apart) and the card's play at the aim it was played at (its TargetId); null where the play had no simulation.
+    /// </summary>
+    private static (string? State, string? Play) ReplayOf(Window window)
+    {
+        if (window.Prediction?.Sim is not { } sim) return (null, null);
+        var start = sim.FullStart ?? sim.Start;
+        if (window.Chosen == null) start = start.WithMadePicks(window.MadePicks).WithMadeAutoPlays(window.MadeAutoPlays);
+        var play = sim.AimFor(window.Target) is { } aim && sim.PlayByTarget.TryGetValue(aim, out var aimed) ? aimed.ToJson() : null;
+        return (start.ToJson(), play);
     }
 
     /// <summary>"predicted 4, actual 0" → "less" (more/less than predicted; amounts left out).</summary>

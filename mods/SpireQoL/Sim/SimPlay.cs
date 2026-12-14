@@ -18,6 +18,15 @@ public sealed class SimPlay
     /// </summary>
     public enum Target { None, Single, All, Random, LeastHp }
 
+    /// <summary>
+    /// The play as a report carries it beside its start state (decision #853: a play check's report, so its play replays; SimState.ToJson's options),
+    /// its aim in it (TargetId).
+    /// </summary>
+    public string ToJson() => System.Text.Json.JsonSerializer.Serialize(this, SimJson.Options);
+
+    /// <summary>A play a report carried (ToJson), read back.</summary>
+    public static SimPlay FromJson(string json) => System.Text.Json.JsonSerializer.Deserialize<SimPlay>(json, SimJson.Options)!;
+
     public string Name = "";
     /// <summary>
     /// What the play is aimed at: an enemy's id, a teammate (Who.Teammate), or no one (Who.None). The one place a play's target is kept

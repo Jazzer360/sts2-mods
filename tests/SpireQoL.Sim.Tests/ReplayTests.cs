@@ -13,7 +13,9 @@ namespace SpireQoL.Sim.Tests;
 ///    comparison is wrong, not the simulator.
 /// Expectation fields (all optional): takenMin/takenMax (HP you lose), deadBeforeActing and
 /// aliveBeforeActing (enemy ids, every branch), hpAtTurnEnd ({ id: [min, max] }), throughBlock
-/// ({ id: [min, max] }), teammateTaken (HP each teammate loses: { teammate index: [min, max] }), youDie (in every branch, or in none).
+/// ({ id: [min, max] }), teammateTaken (HP each teammate loses: { teammate index: [min, max] }), youDie (in every branch, or in none),
+/// playFiredInAll and playFiredInNone (what the play set off: model names, in every branch or in none; a case with a "play").
+/// A case's "play" (a play check's report: its sim_play, decision #853) is played from the state before the turn's end.
 /// </summary>
 public class ReplayTests
 {
@@ -34,7 +36,9 @@ public class ReplayTests
         var state = SimState.FromJson(root.GetProperty("state").GetRawText());
         // A potion report's (decision #566): the potion drunk first, its powers as its code applies them (Snapshots/potion-uses.txt), the turn after it.
         var potion = root.TryGetProperty("potion", out var drunk) ? Potion(drunk) : null;
-        var outcome = potion == null ? SimEngine.Run(state) : SimEngine.Run(state, potion);
+        // A play check's report (decision #853): the card's play at the aim it was played at, as the board built it.
+        var play = root.TryGetProperty("play", out var played) ? SimPlay.FromJson(played.GetRawText()) : null;
+        var outcome = SimEngine.Run(state, potion ?? play);
         var expect = root.GetProperty("expect");
         // Each enemy's intent as the potion leaves it (the potion check's "after potion enemy intent": each hit's damage on you).
         if (potion != null && expect.TryGetProperty("intentAfter", out var intents))
@@ -73,6 +77,10 @@ public class ReplayTests
                 Assert.Equal(jsonProperty.Value[1].GetInt32(), outcome.TeammateTakenMax(teammateIndex));
             }
         }
+        if (expect.TryGetProperty("playFiredInAll", out var firedInAll))
+            foreach (var model in firedInAll.EnumerateArray()) Assert.True(outcome.PlayFiredEvery.Has(model.GetString()!), $"{file}: the play should set off {model} in every branch");
+        if (expect.TryGetProperty("playFiredInNone", out var firedInNone))
+            foreach (var model in firedInNone.EnumerateArray()) Assert.False(outcome.PlayFiredAny.Has(model.GetString()!), $"{file}: the play should set off {model} in no branch");
         if (expect.TryGetProperty("youDie", out var youDie))
             Assert.All(outcome.Branches, branch => Assert.Equal(youDie.GetBoolean(), branch.You.Died));
         if (expect.TryGetProperty("throughBlock", out var through))

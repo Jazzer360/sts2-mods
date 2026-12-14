@@ -40,6 +40,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - The checks no longer report mismatches in a fight whose state went back to an earlier point (its round lower than before, its history shorter, or the fight made anew without leaving it, as another mod's rewind or restart does): the forecast, intent, play and potion checks stop for the rest of that fight and count what they didn't check.
 
 #### Changed
+- Every play check report carries the simulator's start state and the card's play at the enemy it was played at, so a report about a missing or wrong tab can be replayed offline, as forecast reports can.
 - The forecast check holds the powers an enemy's move gives a creature it makes (the Fabricator's bots' Minion) to what Intent Details showed, as it holds the move's other powers, and Intent Details reads the block a move gives in the enemy's own methods it calls, as it reads its powers.
 
 ### Spire QoL 2.2.1
