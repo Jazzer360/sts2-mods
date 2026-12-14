@@ -52,6 +52,26 @@ public class NoDrawTabTests
     }
 
     [Fact]
+    public void UnceasingTopsDrawAsAPlayEmptiesYourHandIsStoppedByNoDraw()
+    {
+        // Issues #630 to #632 (Slice, the last card in your hand, with Bullet Time's No Draw on: "draws: predicted 1, actual 0"): Unceasing Top's
+        // draw (its AfterHandEmptied, CombatManager.CheckForEmptyHand once the card has resolved) goes through CardPileCmd.Draw, whose Hook.ShouldDraw
+        // No Draw answers no (decision #702): nothing drawn, No Draw flashing, its tab on the card.
+        var state = Board(noDraw: true);
+        state.You.HandCount = 1;
+        state.You.Relics = state.You.Relics.With(RelicId.UnceasingTop, amount: 0);
+        var slice = Card("Slice", cards: 0);
+        var played = SimEngine.Run(state, slice);
+        Assert.All(played.Branches, after =>
+        {
+            Assert.True(after.Fired.Has(RelicId.UnceasingTop.Name));
+            Assert.True(after.Flashed.Has(PowerId.NoDraw.Name));
+            Assert.Equal(0, after.You.Drawn);
+        });
+        Assert.Equal("proc:" + PowerId.NoDraw.Name, Assert.Single(Tabs(state, slice, PowerId.NoDraw.Name).Tabs).Value.Key);
+    }
+
+    [Fact]
     public void FiddleStoppingTheDrawsGivesNoTab()
     {
         // Fiddle stops its owner's draws during their turn too, but flashes only as the game tells it it stopped one (AfterPreventingDraw): no tab, as

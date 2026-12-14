@@ -79,6 +79,7 @@ public class SimKeyCoverageTests
         ["SimEnemy.UnblockedAtTurnEnd"] = "a copy of UnblockedInstances taken once your end of turn is over (that is in the key)",
         ["SimEnemy.DeathHandled"] = "follows Hp: a dead enemy's death is handled in the same step",
         ["SimEnemy.KilledInDamage"] = "the engine's scratch: read only while the damage that killed it runs (SimState.DamagesRunning), and its death is told in the same step",
+        ["SimEnemy.DeathBeingTold"] = "the engine's scratch: set and cleared around the AfterDeath its death tells, whose hooks never branch (ReadModel.RunHere), so no branch is keyed while it's set",
         ["SimEnemy.StunnedThisTurn"] = "follows Stunned, which is in the key",
         ["SimEnemy.InSlot"] = "as the adapter read the board, or the slot a joining creature's code puts it in (decision #416), the same on every branch where it joined: never different between branches of one run",
         ["SimEnemy.MaxHp"] = "as the adapter read the board, or a joining creature's HP, changed only by a move's SetMaxHp (decision #417), which every branch where the move ran runs alike: its HP, which is keyed, differs first",

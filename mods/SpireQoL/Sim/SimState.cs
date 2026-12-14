@@ -329,6 +329,14 @@ public sealed class SimEnemy
     /// </summary>
     [JsonIgnore] internal int KilledInDamage { get => Read(_killedInDamage); set => _killedInDamage = Written(value); }
     private int _killedInDamage;
+    /// <summary>
+    /// Its death's AfterDeath is being told (CreatureCmd.Kill runs Hook.AfterDeath before CombatManager.RemoveCreature and
+    /// Creature.RemoveAllPowersAfterDeath): it's still in the fight with its powers on, so they answer whether the fight ends (SimEngine.FightEnding)
+    /// for every listener told before its own (your relics before an Infested Parasite's Wrigglers come in). The engine's scratch: set and cleared
+    /// around the hooks it tells, which never branch.
+    /// </summary>
+    [JsonIgnore] internal bool DeathBeingTold { get => Read(_deathBeingTold); set => _deathBeingTold = Written(value); }
+    private bool _deathBeingTold;
 
     /// <summary>Its powers the simulator reads or changes (docs/SIMULATOR.md), in the order they were applied.</summary>
     public PowerSet Powers { get => Read(_powers); set => _powers = Listened(!PowerSet.SameNames(_powers, value), Written(value)); }

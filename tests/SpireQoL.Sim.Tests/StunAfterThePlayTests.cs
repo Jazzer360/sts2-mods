@@ -69,6 +69,40 @@ public class StunAfterThePlayTests
         Assert.False(tabs.AfterThePlay.ContainsKey(PowerId.Shriek.Name));
     }
 
+    /// <summary>
+    /// Plow the same way (issue #625: "didn't fire: PlowPower", played Leading Strike): the Ceremonial Beast at 166 with Plow 160 and Poison 2, your
+    /// Envenom 2. Leading Strike's 3 leaves it at 163 and Envenom takes its Poison to 4; its tick at its turn's start takes it to 159, at or below
+    /// 160, and PlowPower.AfterDamageReceived stuns it then. Ending the turn now, its tick leaves it at 164. The tab shows; the play isn't held to its flash.
+    /// </summary>
+    [Fact]
+    public void LeadingStrikesEnvenomStunsTheBeastAtItsPoisonTickAfterThePlay()
+    {
+        var beast = new SimEnemy { Id = 0, Name = "CeremonialBeast", Monster = "CeremonialBeast", Hp = 166, MaxHp = 262, Hits = { 19 }, IntendsToAttack = true };
+        beast.Powers = beast.Powers.With(PowerId.Plow, amount: 160).With(PowerId.Strength, amount: 6).With(PowerId.Weak, amount: 3).With(PowerId.Poison, amount: 2);
+        var board = new SimState { TurnNumber = 5, Enemies = { beast } };
+        board.You.Hp = 41;
+        board.You.MaxHp = 70;
+        board.You.Energy = 1;
+        board.You.HandCount = 4;
+        board.You.Powers = board.You.Powers.With(PowerId.Envenom, amount: 2);
+        var card = new SimCard(CardId.LeadingStrike.Name, SimCardType.Attack) { Energy = 1 };
+        var leadingStrike = new SimPlay
+        {
+            Name = CardId.LeadingStrike.Name, IsAttack = true, HandCard = 7, HandDelta = -1, TargetId = 0,
+            Card = new SimCardPlay(card, Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+            Body = { ScriptBuilder.Attack(baseDamage: 3) with { TargetId = 0 } },
+        };
+        var played = SimEngine.Run(board, leadingStrike);
+        Assert.True(played.StunnedInAll(enemyId: 0));
+        Assert.False(SimEngine.Run(board).StunnedInAll(enemyId: 0));
+        var tabs = new CardTabs { Chances = true, ProcNumbers = true };
+        var sources = beast.Powers.Items.Select(power => new TabSource(power.Name.Name, power.Name.Name, Owner: 0, OutcomePass: 0)).ToList();
+        tabs.Add(sources, board, SimEngine.Run(board), new[] { played });
+        Assert.True(tabs.Tabs.ContainsKey("proc:" + PowerId.Plow.Name));
+        Assert.Equal(new[] { false }, tabs.FiresBy[PowerId.Plow.Name].Every);
+        Assert.Equal(new[] { true }, tabs.AfterThePlay[PowerId.Plow.Name]);
+    }
+
     [Fact]
     public void AStrikeOnTheSameBoardIsSetOffAfterThePlayToo()
     {

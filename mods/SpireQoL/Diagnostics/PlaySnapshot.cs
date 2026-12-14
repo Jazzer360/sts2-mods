@@ -154,14 +154,18 @@ internal sealed class PlaySnapshot
         var drawn = entries.OfType<CardDrawnEntry>().Select(cardDrawnEntry => cardDrawnEntry.Card).ToHashSet(ReferenceEqualityComparer.Instance);
         var discarded = entries.OfType<CardDiscardedEntry>().Select(cardDiscardedEntry => cardDiscardedEntry.Card).ToHashSet(ReferenceEqualityComparer.Instance);
         var exhausted = entries.OfType<CardExhaustedEntry>().Select(cardExhaustedEntry => cardExhaustedEntry.Card).ToHashSet(ReferenceEqualityComparer.Instance);
+        // Every card a play started in the window, the played card's and each auto-play's (a Sly card a discard played).
+        var playedHere = entries.OfType<CardPlayStartedEntry>().Select(cardPlayStartedEntry => cardPlayStartedEntry.CardPlay.Card)
+            .Append(played).ToHashSet(ReferenceEqualityComparer.Instance);
         foreach (var (card, pileCost) in before.Cards)
         {
             if (!after.Cards.TryGetValue(card, out var otherCard)) continue; // gone (exhausted, removed): the budget's
             var own = card.GetType();
             var name = card.GetType().Name;
-            // The played card's cost changing is the game clearing its "this turn or until played" cost, either way
-            // (CardModel → CardEnergyCost.AfterCardPlayedCleanup: Splash, Bullet Time, Bookmark lowered it; a random cost raised it).
-            var playedCleanup = ReferenceEquals(card, played) && otherCard.Cost != pileCost.Cost;
+            // A played card's cost changing is the game clearing its "this turn or until played" cost, either way
+            // (CardModel → CardEnergyCost.AfterCardPlayedCleanup: Splash, Bullet Time, Bookmark lowered it; a random cost raised it), as any play
+            // of it ends: the card played, or one played during it (Survivor's discard playing a Sly Ricochet Bullet Time made free).
+            var playedCleanup = playedHere.Contains(card) && otherCard.Cost != pileCost.Cost;
             // An upgrade or downgrade changes the card's cost and keywords itself (OnUpgrade: Big Bang+
             // gains Innate): those are the upgrade's, checked as one change.
             var upgradeChanged = otherCard.Upgraded != pileCost.Upgraded;

@@ -161,6 +161,68 @@ public class FightEndTests
     }
 
     /// <summary>
+    /// The dead enemy's powers are still on it, and it still in the fight, while its own death's AfterDeath runs (CreatureCmd.Kill: Hook.AfterDeath
+    /// before CombatManager.RemoveCreature and Creature.RemoveAllPowersAfterDeath), and the listeners come in the fight's order, your relics before
+    /// the enemies' powers (CombatState.IterateHookListeners): Gremlin Horn's AfterDeath, before Infested's brings the Wrigglers in, finds the fight
+    /// held open by Infested (ShouldStopCombatFromEnding), so its energy and draw come (PlayerCmd.GainEnergy and CardPileCmd.Draw return only as
+    /// the fight ends). Issues #626 to #628's board (a Shiv killing the Phrog Parasite at 8 HP, your No Draw and Envenom on): 1 energy, the draw
+    /// stopped by No Draw, which shows its tab; Envenom's Poison lands on the dead Parasite, a power the play changed.
+    /// </summary>
+    [Fact]
+    public void AnInfestedEnemysDeathHoldsTheFightOpenForTheHooksBeforeItsOwn()
+    {
+        static SimState Board(bool noDraw)
+        {
+            var parasite = new SimEnemy
+            {
+                Id = 0, Name = "Phrog Parasite", Monster = "PhrogParasite", Hp = 8, MaxHp = 66, Hits = { 3, 3, 3, 3 }, IntendsToAttack = true,
+                Powers = PowerSet.Empty.With(PowerId.Infested, amount: 4).With(PowerId.Poison, amount: 4),
+                Spawns = Enumerable.Range(0, 4).Select(_ => new SimSpawn("Wriggler", new[] { 18, 19, 20, 21, 22 })
+                    { Source = PowerId.Infested, Monster = "Wriggler", UniqueFromEarlier = true }).ToList(),
+            };
+            var state = new SimState { TurnNumber = 4, Enemies = { parasite } };
+            state.You.Hp = 32;
+            state.You.MaxHp = 70;
+            state.You.HandCount = 1;
+            state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("plain"), Count: 1) } };
+            state.You.Relics = state.You.Relics.With(RelicId.GremlinHorn, 0);
+            state.Vars[$"{Who.You}:{RelicId.GremlinHorn}:Energy"] = 1;
+            state.Vars[$"{Who.You}:{RelicId.GremlinHorn}:Cards"] = 1;
+            state.You.Powers = state.You.Powers.With(PowerId.Envenom, amount: 2);
+            if (noDraw) state.You.Powers = state.You.Powers.With(PowerId.NoDraw, amount: 1);
+            return state;
+        }
+        var shiv = new SimCard(CardId.Shiv.Name, SimCardType.Attack) { ExhaustsSelf = true };
+        var play = new SimPlay
+        {
+            Name = CardId.Shiv.Name, IsAttack = true, HandCard = 7, HandDelta = -1, TargetId = 0,
+            Card = new SimCardPlay(shiv, Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+            Body = { Attack(baseDamage: 8) with { TargetId = 0 } },
+            After = { new CardEventAction(CardEvent.Exhausted, Count: 1) { Card = shiv } },
+        };
+        var stopped = SimEngine.Run(Board(noDraw: true), play);
+        Assert.All(stopped.Branches, after =>
+        {
+            Assert.False(after.Enemy(id: 0)!.Alive);
+            Assert.Equal(4, after.Enemies.Count(enemy => enemy.Alive));
+            Assert.Equal(1, after.You.Energy);
+            Assert.True(after.Fired.Has(PowerId.NoDraw.Name));
+            Assert.Equal(0, after.You.Drawn);
+        });
+        Assert.Contains(PowerId.Poison.Name, stopped.PlayPowersChanged);
+        var tabs = new CardTabs { Chances = true, ProcNumbers = true };
+        tabs.Add(new[] { new TabSource(PowerId.NoDraw.Name, PowerId.NoDraw.Name, Owner: null, OutcomePass: 2) }, Board(noDraw: true),
+            SimEngine.Run(Board(noDraw: true)), new[] { stopped });
+        Assert.True(tabs.Tabs.ContainsKey("proc:" + PowerId.NoDraw.Name));
+        // Without No Draw, the horn's draw takes the card left in your draw pile.
+        Assert.All(SimEngine.Run(Board(noDraw: false), play).Branches, after =>
+        {
+            Assert.Equal(1, after.You.Energy);
+            Assert.Equal(1, after.You.Drawn);
+        });
+    }
+
+    /// <summary>
     /// OstyCmd.Summon has no guard of its own: once the fight is ending, Hook.ModifySummonAmount reaches no one, and with Osty alive
     /// CreatureCmd.GainMaxHp raises his max HP while its Heal returns (CreatureCmd.Heal: IsEnding and not a player); the fight's log still has the
     /// summon (CombatHistory.Summoned), and Hook.AfterSummon reaches no one. A dead Osty is set to the amount's max HP and stays at 0 (the heal

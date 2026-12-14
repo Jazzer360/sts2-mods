@@ -2861,8 +2861,8 @@ public static partial class SimEngine
     /// listener's Hook.ShouldStopCombatFromEnding (Infested's, Stock's, Steam Eruption's: their deaths bring creatures in). The game asks the enemies'
     /// HP (Creature.IsAlive), not their kills: an attack on every enemy that killed them all is ending the fight while its results' hooks run, as a
     /// hit on the last one is. Hook.ShouldStopCombatFromEnding asks the powers of every creature in the fight (CombatState.IterateHookListeners): a
-    /// dead enemy's too while they're on it, until CreatureCmd.Kill takes them once the damage that killed it is over (<see cref="KillNotYetRun"/>),
-    /// and on beta to the end of a move it died during (<see cref="Listening"/>); a dead one kept in the fight (SimEnemy.KeptDead: the Test Subject
+    /// dead enemy's too while they're on it, until CreatureCmd.Kill takes them once the damage that killed it is over (<see cref="KillNotYetRun"/>)
+    /// and its death's AfterDeath has been told to every listener (SimEnemy.DeathBeingTold: Gremlin Horn's energy on an Infested Parasite's death), and on beta to the end of a move it died during (<see cref="Listening"/>); a dead one kept in the fight (SimEnemy.KeptDead: the Test Subject
     /// waiting to respawn) keeps the powers that stay on it (Adaptable's, which answers true), asked as long as it's there.
     /// </summary>
     internal static bool FightEnding(SimState state)
@@ -2873,7 +2873,7 @@ public static partial class SimEngine
         foreach (var (model, owner) in Listeners(state))
             if (model.Overrides(nameof(SimModel.ShouldStopCombatFromEnding)) && model.ShouldStopCombatFromEnding(state, owner)) return false;
         foreach (var enemy in state.Enemies)
-            if ((KillNotYetRun(enemy) || enemy.KeptDead) && !Listening(state, enemy, alsoDead: null) && DeadHoldsTheFightOpen(state, enemy)) return false;
+            if ((KillNotYetRun(enemy) || enemy.KeptDead || enemy.DeathBeingTold) && !Listening(state, enemy, alsoDead: null) && DeadHoldsTheFightOpen(state, enemy)) return false;
         return true;
     }
 
@@ -3074,9 +3074,12 @@ public static partial class SimEngine
                 foreach (var (model, listenerOwner) in ListenersWith(state, dead.Id))
                     if (model.Overrides(nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath)) && !model.ShouldCreatureBeRemovedFromCombatAfterDeath(state, listenerOwner, dead.Id))
                         keeper ??= model.Name;
-                // Its own powers hear its death (CreatureCmd.Kill runs AfterDeath before RemoveAllPowersAfterDeath); no other dead one's do.
+                // Its own powers hear its death (CreatureCmd.Kill runs AfterDeath before RemoveAllPowersAfterDeath); no other dead one's do. Still in the
+                // fight with them on while it's told, they hold the fight open for the listeners before them (FightEnding: SimEnemy.DeathBeingTold).
                 var (moveBefore, moveIdBefore) = (dead.Move, dead.NextMoveId);
+                state.MutableEnemyAt(i).DeathBeingTold = true;
                 foreach (var (model, listenerOwner) in ListenersWith(state, dead.Id)) model.AfterDeath(state, listenerOwner, dead.Id, removalPrevented: false);
+                if (state.Enemy(dead.Id) is { DeathBeingTold: true }) state.MutableEnemy(dead.Id)!.DeathBeingTold = false;
                 dead = state.Enemies[i];
                 // Brought back by its own death's code (Steam Eruption's TriggerAboutToBlowState: SetHpStep), it's in the fight again with the powers
                 // that stay on their dead owner (CreatureCmd.Kill's RemoveAllPowersAfterDeath runs after AfterDeath, whatever its HP: their
