@@ -966,6 +966,37 @@ public class MoveAddsTests
     }
 
     /// <summary>
+    /// The creatures each Lay Eggs of the forecast adds on the board of EggsLaid, the egg at <paramref name="hp"/> with Poison and Doom at their amounts
+    /// (none at 0).
+    /// </summary>
+    private static (int? First, int? Second, int? Third) EggsLaidUnderPoisonAndDoom(int hp, int poison, int doom)
+    {
+        var state = SlottedFight(SimSpawnSlot.Free, slots: 4);
+        state.Enemies[0].Move = Array.Empty<SimAction>();
+        var egg = state.Enemies[1];
+        egg.Hp = hp;
+        if (poison > 0) egg.Powers = egg.Powers.With(PowerId.Poison, poison);
+        if (doom > 0) egg.Powers = egg.Powers.With(PowerId.Doom, doom);
+        var projection = SimEngine.Project(state, Array.Empty<IReadOnlyList<ProjectedChoice>>(), LayingEveryTurn());
+        return (projection.Of(turn: 0, enemyId: 0, move: "LAY")!.CreaturesAdded, projection.Of(turn: 1, enemyId: 0, move: "LAY")!.CreaturesAdded,
+            projection.Of(turn: 2, enemyId: 0, move: "LAY")!.CreaturesAdded);
+    }
+
+    [Fact]
+    public void DoomAndAPoisonTickNotFollowedTogetherMayKillWhereNeitherAloneCould()
+    {
+        // 10 HP under Poison 2 and Doom 7: the tick the projection follows takes it to 8, which Doom 7 doesn't kill as that turn ends; the next tick (1)
+        // isn't followed (decision #571), and at 7 Doom kills it as the second enemy turn ends (DoomPower.IsOwnerDoomed: HP at most its amount). Doom's
+        // test is asked at its HP less the losses not followed too (decision #851), so the eggs of that turn and the next are unknown, as any death in a
+        // turn leaves them (decision #848), and the first stays exact.
+        Assert.Equal((2, null, null), EggsLaidUnderPoisonAndDoom(hp: 10, poison: 2, doom: 7));
+        // Neither alone can: Poison 2 takes 3 of 10, Doom 7 never reaches 10; nor can Doom 6 with both ticks (7 left).
+        Assert.Equal((2, 0, 0), EggsLaidUnderPoisonAndDoom(hp: 10, poison: 2, doom: 0));
+        Assert.Equal((2, 0, 0), EggsLaidUnderPoisonAndDoom(hp: 10, poison: 0, doom: 7));
+        Assert.Equal((2, 0, 0), EggsLaidUnderPoisonAndDoom(hp: 10, poison: 2, doom: 6));
+    }
+
+    /// <summary>
     /// A kill power shaped as Doom's (a KillEachStep over the side ending, decision #310) whose test is its own question, which its code wasn't read for: a
     /// test power with no ModelSpec.Tests, asked of each creature of the side as the enemies' turn ends.
     /// </summary>
@@ -1037,6 +1068,28 @@ public class MoveAddsTests
         hurt.MutableEnemy(id: 1)!.HpLossNotFollowed = 4;
         var certain = SimEngine.Certain(before, new List<SimState> { before.Clone(), hurt });
         Assert.Equal((30, 29), (certain.Enemy(id: 1)!.Hp, certain.Enemy(id: 1)!.HpLossNotFollowed));
+    }
+
+    [Fact]
+    public void LossesNotFollowedAddUpInABranchAndTheMostOneBranchLostSurvivesAMerge()
+    {
+        // Decision #851: on one creature, losses from separate sources the projection didn't follow add up (a tick of 12, then HP set 10 lower: 22 of
+        // its 30 is short of it, a third loss of 8 reaches it). Branches merged keep the most one of them lost (22 against 15), never their sum (37).
+        var kept = SlottedFight(SimSpawnSlot.Free, slots: 4);
+        kept.Forecasting = true;
+        var merged = kept.Clone();
+        kept.LosesUnfollowed(enemyId: 1, loss: 12);
+        kept.LosesUnfollowed(enemyId: 1, loss: 10);
+        Assert.Equal(22, kept.Enemy(id: 1)!.HpLossNotFollowed);
+        Assert.False(kept.Enemy(id: 1)!.MayHaveDiedUnfollowed);
+        merged.LosesUnfollowed(enemyId: 1, loss: 15);
+        var other = kept.Clone();
+        kept.MergeResults(merged);
+        Assert.Equal(22, kept.Enemy(id: 1)!.HpLossNotFollowed);
+        merged.MergeResults(other);
+        Assert.Equal(22, merged.Enemy(id: 1)!.HpLossNotFollowed);
+        kept.LosesUnfollowed(enemyId: 1, loss: 8);
+        Assert.True(kept.Enemy(id: 1)!.MayHaveDiedUnfollowed);
     }
 
     [Fact]

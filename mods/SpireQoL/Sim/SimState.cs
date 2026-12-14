@@ -2313,6 +2313,12 @@ public sealed class SimState
     }
 
     /// <summary>
+    /// While a projection's kill asks its test again (decision #851: ReadModel.HoldsAtEitherHp), a test of an enemy's HP reads it less the losses the
+    /// projection didn't follow (SimEnemy.HpLossNotFollowed), the least it may hold by then. Set and cleared around that one question; never kept.
+    /// </summary>
+    internal bool EnemyHpLessUnfollowed;
+
+    /// <summary>
     /// The side the game's CombatState.CurrentSide is on is the enemies': the side ending while a turn's end runs (SideEnding), the side starting
     /// while a turn's start runs (SideStarting), else the enemy turn under way (EnemyTurnNow).
     /// </summary>

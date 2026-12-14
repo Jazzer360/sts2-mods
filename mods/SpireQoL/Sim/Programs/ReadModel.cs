@@ -756,7 +756,15 @@ public sealed class ReadModel : SimModel
                 var makes = runner;
                 runner = args => SimEngine.FightOver(args.State) ? logged(args) : makes(args);
             }
-            compiled.Add(new CompiledStep(step.When == null ? null : Compile(step.When), runner) { RemovesItself = step is RemovePowerStep { Powers: null } && Spec.Kind == ModelKind.Power });
+            var when = step.When == null ? null : Compile(step.When);
+            // A projection's kill of an enemy is asked at the least HP it may hold too (decision #851), as its list is (MayBeKept).
+            if (when != null && step is KillStep or KillEachStep)
+            {
+                var asked = when;
+                var ofAnEnemy = step is KillEachStep;
+                when = (in HookArgs args) => (ofAnEnemy || !Who.IsPlayer(args.Owner)) && args.State.Forecasting ? HoldsAtEitherHp(asked, in args) ? 1m : 0m : asked(in args);
+            }
+            compiled.Add(new CompiledStep(when, runner) { RemovesItself = step is RemovePowerStep { Powers: null } && Spec.Kind == ModelKind.Power });
         }
         return compiled.ToArray();
     }
@@ -3744,10 +3752,43 @@ public sealed class ReadModel : SimModel
         {
             state.Unmodelled = null;
             var asked = Into(in args, over, item) with { Asked = null };
-            if (where(in asked) != 0m || state.Unmodelled != null) kept.Add(item);
+            if (HoldsAtEitherHp(where, in asked) || state.Unmodelled != null) kept.Add(item);
         }
         state.Unmodelled = unknownBefore;
         return kept;
+    }
+
+    /// <summary>
+    /// Whether a projection's kill test holds (decision #851): as the board holds it, or at the least HP each enemy may hold by then, its losses the
+    /// projection didn't follow taken off (SimState.EnemyHpLessUnfollowed). Doom 7 on an egg the projection has at 8 with a tick of 1 it didn't follow
+    /// may kill it: the losses and the kill add up where neither alone reaches its HP. A test that isn't known there, where it was as the board holds it,
+    /// is one that may hold; its reason isn't kept (the kill is one the projection doesn't follow: decision #849).
+    /// </summary>
+    private static bool HoldsAtEitherHp(Evaluate test, in HookArgs args)
+    {
+        if (test(in args) != 0m) return true;
+        var state = args.State;
+        if (!state.Forecasting || !AnyLossNotFollowed(state)) return false;
+        var unknownBefore = state.Unmodelled;
+        state.Unmodelled = null;
+        state.EnemyHpLessUnfollowed = true;
+        try
+        {
+            var lowest = args with { Asked = null };
+            return test(in lowest) != 0m || state.Unmodelled != null;
+        }
+        finally
+        {
+            state.EnemyHpLessUnfollowed = false;
+            state.Unmodelled = unknownBefore;
+        }
+    }
+
+    /// <summary>A living enemy has an HP loss the projection didn't follow (SimEnemy.HpLossNotFollowed).</summary>
+    private static bool AnyLossNotFollowed(SimState state)
+    {
+        foreach (var enemy in state.Enemies) if (enemy.Alive && enemy.HpLossNotFollowed > 0) return true;
+        return false;
     }
 
     /// <summary>
@@ -4683,8 +4724,10 @@ public sealed class ReadModel : SimModel
                 {
                     var id = CreatureOf(in args, creature);
                     if (Who.IsPet(id)) return Math.Max(0, SimEngine.PetHp(args.State, id));
-                    // An enemy's HP that's a roll (decision #593) isn't known.
-                    if (!Who.IsPlayer(id)) return args.State.Enemy(id) is { Alive: true } enemy ? SimEngine.HpRollRead(args.State, enemy, $"{Name} asks it") ? 0m : enemy.Hp : 0m;
+                    // An enemy's HP that's a roll (decision #593) isn't known; while a projection's kill asks again (decision #851), the least it may hold.
+                    if (!Who.IsPlayer(id))
+                        return args.State.Enemy(id) is { Alive: true } enemy ? SimEngine.HpRollRead(args.State, enemy, $"{Name} asks it") ? 0m
+                            : args.State.EnemyHpLessUnfollowed ? Math.Max(0L, (long)enemy.Hp - enemy.HpLossNotFollowed) : enemy.Hp : 0m;
                     var player = args.State.Player(id);
                     if (player == null || player.Died) return 0m;
                     if (player.Hp == int.MaxValue) args.State.Unmodelled ??= $"{Name} asks a player's HP, which isn't known";
