@@ -3586,14 +3586,15 @@ public sealed class ReadModel : SimModel
                 return args =>
                 {
                     var state = args.State;
-                    var killed = Filtered(in args, over, where);
-                    if (killed.Count == 0) return One(state);
-                    // A projection follows no one's death (decision #308): each kept as an HP loss it didn't follow (decision #848).
+                    // A projection follows no one's death (decision #308): each it may kill kept as an HP loss it didn't follow (decision #848), one
+                    // whose test isn't known among them, the projection kept known (decision #849).
                     if (state.Forecasting)
                     {
-                        SimEngine.KillEach(state, killed);
+                        SimEngine.KillEach(state, MayBeKept(in args, over, where));
                         return One(state);
                     }
+                    var killed = Filtered(in args, over, where);
+                    if (killed.Count == 0) return One(state);
                     if (fires) state.LogFired(Name, amount: 0, args.Owner);
                     SimEngine.KillEach(state, killed);
                     if (tellsDoom) SimEngine.TellDiedToDoom(state, killed);
@@ -3725,6 +3726,27 @@ public sealed class ReadModel : SimModel
             var asked = Into(in args, over, item) with { Asked = null };
             if (where(in asked) != 0m) kept.Add(item);
         }
+        return kept;
+    }
+
+    /// <summary>
+    /// The items of a list that pass its filter or whose test isn't known (Filtered, the simulation's unknown reason it had left as it was): a projection's
+    /// kill of each (decision #849), where an item it may kill is kept as a loss not followed and a test it can't answer costs nothing more.
+    /// </summary>
+    private static List<int> MayBeKept(in HookArgs args, HookItems over, Evaluate? where)
+    {
+        var items = ItemsOf(in args, over);
+        if (where == null) return items;
+        var state = args.State;
+        var unknownBefore = state.Unmodelled;
+        var kept = new List<int>(items.Count);
+        foreach (var item in items)
+        {
+            state.Unmodelled = null;
+            var asked = Into(in args, over, item) with { Asked = null };
+            if (where(in asked) != 0m || state.Unmodelled != null) kept.Add(item);
+        }
+        state.Unmodelled = unknownBefore;
         return kept;
     }
 

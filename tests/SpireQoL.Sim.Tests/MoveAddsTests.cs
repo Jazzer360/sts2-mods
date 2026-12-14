@@ -965,6 +965,53 @@ public class MoveAddsTests
         Assert.Equal((2, 0), EggsLaid(hp: 6, PowerId.Doom, amount: 3));
     }
 
+    /// <summary>
+    /// A kill power shaped as Doom's (a KillEachStep over the side ending, decision #310) whose test is its own question, which its code wasn't read for: a
+    /// test power with no ModelSpec.Tests, asked of each creature of the side as the enemies' turn ends.
+    /// </summary>
+    private static readonly PowerId UnreadKiller = PowerId.Of("TestUnreadKillerPower");
+
+    private static ReadModel UnreadKillerModel() => new(new ModelSpec(UnreadKiller.Name, ModelKind.Power, new[]
+    {
+        new HookProgram(HookName.BeforeSideTurnEnd, new HookStep[]
+        {
+            new KillEachStep(HookItems.SideEnding)
+            {
+                Where = new HookFactValue(HookFact.CreaturePowerTest) { Of = $"{UnreadKiller.Name}.IsOwnerFinished", Creature = new HookCreature(HookWho.Each) },
+            },
+        }),
+    }));
+
+    /// <summary>Its holder (E0, 20 HP) and an enemy without it (E1, 20 HP), the enemies' turn ending.</summary>
+    private static SimState UnreadKillerBoard(bool forecasting, string? unknownBefore = null)
+    {
+        var state = new SimState { Forecasting = forecasting, SideEnding = TurnSide.Enemies, Unmodelled = unknownBefore };
+        state.You.Hp = 50;
+        state.Enemies.Add(new SimEnemy { Id = 0, Name = "E0", Hp = 20, Powers = PowerSet.Empty.With(UnreadKiller, amount: 5) });
+        state.Enemies.Add(new SimEnemy { Id = 1, Name = "E1", Hp = 20 });
+        return state;
+    }
+
+    [Fact]
+    public void AKillPowerWhoseTestIsntReadMarksInAProjectionOnlyTheCreaturesItMayKill()
+    {
+        // Decision #849: in a projection, a creature a kill power's test isn't known for is one it may kill, kept as a loss not followed (decision #848),
+        // and the projection stays known, as it was before decision #848 asked the test there. A creature without the power answers no without the
+        // question and isn't marked.
+        var projected = Assert.Single(UnreadKillerModel().BeforeSideTurnEnd(UnreadKillerBoard(forecasting: true), owner: 0));
+        Assert.Null(projected.Unmodelled);
+        Assert.True(projected.Enemy(id: 0)!.MayHaveDiedUnfollowed);
+        Assert.Equal(0, projected.Enemy(id: 1)!.HpLossNotFollowed);
+        // A reason the projection already had stays the one it shows.
+        var unknownBefore = Assert.Single(UnreadKillerModel().BeforeSideTurnEnd(UnreadKillerBoard(forecasting: true, unknownBefore: "earlier"), owner: 0));
+        Assert.Equal("earlier", unknownBefore.Unmodelled);
+        Assert.True(unknownBefore.Enemy(id: 0)!.MayHaveDiedUnfollowed);
+        // Outside a projection the kill is followed, and a test that isn't read makes it unknown, as before.
+        var run = Assert.Single(UnreadKillerModel().BeforeSideTurnEnd(UnreadKillerBoard(forecasting: false), owner: 0));
+        Assert.Contains("IsOwnerFinished", run.Unmodelled, StringComparison.Ordinal);
+        Assert.True(run.Enemy(id: 0)!.Alive);
+    }
+
     [Fact]
     public void ADeathInTheFirstEnemyTurnThatFreesASlotLeavesTheEggsUnknown()
     {
