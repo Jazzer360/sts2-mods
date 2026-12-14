@@ -145,7 +145,7 @@ public class MoveAddsTests
         var eye = Eye(6) with { Source = PowerId.Infested, NextMoveId = boardNextMove };
         var fogmog = new SimEnemy { Id = 0, Name = "Fogmog", Monster = "Fogmog", Hp = 70, Spawns = new List<SimSpawn> { eye } };
         var state = Fight(fogmog);
-        state.PendingSpawns = state.PendingSpawns.Add(new PendingSpawn(Dead: 0, PowerId.Infested, Ordinal: 0));
+        state.Pending = state.Pending.Add(new PendingSpawn(Dead: 0, PowerId.Infested, Ordinal: 0));
         return state;
     }
 

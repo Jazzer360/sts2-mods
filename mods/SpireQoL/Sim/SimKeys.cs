@@ -287,34 +287,47 @@ public static class SimKeys
     public static string ReturnPass(HookName hook, SimCopyPile pile) => ReturnPassNames[(int)hook][(int)pile];
 }
 
+/// <summary>
+/// Something raised where hooks can't branch (inside a hit or a death), waiting for that to be over (SimState.Pending): told in the order raised,
+/// each with what it sets off before the next (SimEngine.DrainPending, decision #835), as the game tells each as it's raised.
+/// </summary>
+public abstract record PendingRaised;
+
 /// <summary>A card event raised inside a hit or a death, run once it's over (SimEngine.Raise, DrainPending).</summary>
 /// <param name="Source">The model that raised it, when its tab counts what it gives (a draw or energy tab: decision #132).</param>
-public sealed record PendingEvent(CardEvent Event, int Player, string? Source, int Count)
+public sealed record PendingEvent(CardEvent Event, int Player, string? Source, int Count) : PendingRaised
 {
     /// <summary>The amount each event carries for the game's log (a stars gain's stars: CardEventAction.Amount, decision #673); null: none, or not known.</summary>
     public int? Amount { get; init; }
 }
 
 /// <summary>A power that landed where hooks can't branch (inside a hit or a death), its AfterPowerApplied listeners told once that's over.</summary>
-public sealed record PendingPower(PowerId Power, int Amount, int Applier, int Target, bool Debuff);
+public sealed record PendingPower(PowerId Power, int Amount, int Applier, int Target, bool Debuff) : PendingRaised;
 
 /// <summary>
 /// A card made into a player's draw pile (CardPileCmd.AddGeneratedCardToCombat, CardPilePosition.Random): whose pile, the card's class, its creator
 /// (Who.None: none, a null in the game's code) and the card Hook.AfterCardGeneratedForCombat hears (null: no hook told, as before a read model made it).
 /// </summary>
-public sealed record PendingMade(int Player, string Card, int Creator, SimCard? Made);
+public sealed record PendingMade(int Player, string Card, int Creator, SimCard? Made) : PendingRaised;
 
 /// <summary>
 /// A creature an enemy's death adds, waiting for the hit to be over (SimEngine.Spawn): the enemy that died, the class whose AfterDeath adds it, and
 /// which of that class's creatures it is (SimEnemy.Spawns, in the order its code adds them): the <paramref name="Ordinal"/>th of those its add at
 /// <paramref name="At"/> adds (its code offset: decision #345), or of all its source's when null (a hand-written model's).
 /// </summary>
-public sealed record PendingSpawn(int Dead, PowerId Source, int Ordinal, int? At = null)
+public sealed record PendingSpawn(int Dead, PowerId Source, int Ordinal, int? At = null) : PendingRaised
 {
     /// <summary>The creature it is, of the dead enemy's spawns: its source's at its add (a spawn read with no add matches any), the Ordinal-th.</summary>
     public SimSpawn? Of(SimEnemy? dead) =>
         dead?.Spawns?.Where(spawn => spawn.Source == Source && (At == null || spawn.At == null || spawn.At == At)).ElementAtOrDefault(Ordinal);
 }
+
+/// <summary>
+/// The rest of a pass of enemies' deaths, after one that adds creatures (SimEngine.AllyDeaths): told once those have joined, as the game tells each
+/// death of a kill whole before the next (decision #835). <paramref name="MainDied"/>: a main enemy's death told before it stopped, whose Minions'
+/// deaths the pass still checks.
+/// </summary>
+public sealed record PendingDeaths(bool MainDied) : PendingRaised;
 
 /// <summary>How many of each card event the current play has caused for its player (Unceasing Top: nothing drawn or created). Immutable.</summary>
 public sealed class CardEventCounts

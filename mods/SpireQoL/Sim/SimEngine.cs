@@ -3069,26 +3069,31 @@ public static partial class SimEngine
 
     /// <summary>
     /// The enemies' deaths not yet told, each told its AfterDeath (Crab Rage, Ravenous, Stock...) in the fight's order, the players' first; one a damage still
-    /// running killed waits for that damage's end (SimState.DamagesRunning: CreatureCmd.Kill after its results loop), as a player's does.
+    /// running killed waits for that damage's end (SimState.DamagesRunning: CreatureCmd.Kill after its results loop), as a player's does. A death that adds
+    /// creatures (Infested's Wrigglers) is told whole before the next (CreatureCmd.Kill of its list, each death's AfterDeath in turn): where another is
+    /// still to be told, or its main enemy's Minions would be killed, the pass stops after it and goes on once its creatures have joined (PendingDeaths,
+    /// decision #835), so the next death's listeners find them in the fight, as the game's do.
     /// </summary>
-    private static void AllyDeaths(SimState state)
+    private static void AllyDeaths(SimState state) => AllyDeaths(state, mainDiedBefore: false);
+
+    /// <summary>The enemies' deaths not yet told, as <see cref="AllyDeaths(SimState)"/>, a main enemy's death told before the pass stopped carried on.</summary>
+    internal static void AllyDeaths(SimState state, bool mainDiedBefore)
     {
         PlayerDeaths(state);
         // AfterDeath, once for each enemy that has died (Crab Rage, Ravenous as models). A main enemy's death kills the enemies left
         // when every one of them is a Minion (CreatureCmd.Kill: isPrimaryEnemy, teammates all IsSecondaryEnemy), whose deaths are
         // handled the same way, in turn.
         bool handled;
+        var mainDied = mainDiedBefore;
         do
         {
             handled = false;
-            var mainDied = false;
             // By place, each taken again after the hooks it sets off, which may change it (decision #545); nothing joins the fight here.
             for (var i = 0; i < state.Enemies.Count; i++)
             {
                 var dead = state.Enemies[i];
-                if (dead.Alive || dead.DeathHandled || !dead.StartedAlive) continue;
                 // One a damage still running killed: that damage takes it as it ends (SimState.DamagesRunning).
-                if (dead.KilledInDamage > 0 && dead.KilledInDamage <= state.DamagesRunning) continue;
+                if (!DeathToTellNow(state, dead)) continue;
                 dead = state.MutableEnemyAt(i);
                 dead.DeathHandled = true;
                 dead.KilledInDamage = 0;
@@ -3124,10 +3129,17 @@ public static partial class SimEngine
                 }
                 // Kept as the fight ends (Reattach's last segment: every other one dead), it does nothing more.
                 else if (keeper != null && !FightEnding(state)) state.Unmodelled ??= $"{keeper} keeps a dead enemy in the fight: what it does there isn't followed";
+                // The creatures its death adds join before the next death is told (DrainPending): the rest of the pass waits for them.
+                if (AddsCreatures(state, dead.Id) && TellingGoesOn(state, mainDied))
+                {
+                    WaitForTheCreaturesItAdds(state, mainDied);
+                    return;
+                }
             }
             // The living ones are listed only once a main enemy died: this runs after every damage (and with no lambda over the state, whose
             // closure would be made on every call).
             if (!mainDied) continue;
+            mainDied = false;
             var left = new List<int>();
             var allMinions = true;
             foreach (var enemy in state.Enemies)
@@ -3146,6 +3158,61 @@ public static partial class SimEngine
                     TellHpChanged(state, id, -hp);
                 }
         } while (handled);
+    }
+
+    /// <summary>Whether <paramref name="dead"/>'s death raised a creature it adds, still to join (SimState.Pending).</summary>
+    private static bool AddsCreatures(SimState state, int dead)
+    {
+        foreach (var raised in state.Pending)
+            if (raised is PendingSpawn spawn && spawn.Dead == dead) return true;
+        return false;
+    }
+
+    /// <summary>A dead enemy whose death is to be told now: not yet told, and not one a damage still running killed (SimState.DamagesRunning).</summary>
+    private static bool DeathToTellNow(SimState state, SimEnemy enemy) =>
+        !enemy.Alive && !enemy.DeathHandled && enemy.StartedAlive && !(enemy.KilledInDamage > 0 && enemy.KilledInDamage <= state.DamagesRunning);
+
+    /// <summary>
+    /// Whether the pass of enemies' deaths does anything more (<see cref="AllyDeaths(SimState, bool)"/>): another dead enemy's death to tell now, or a
+    /// main enemy's death that kills the enemies left, every one a Minion.
+    /// </summary>
+    private static bool TellingGoesOn(SimState state, bool mainDied)
+    {
+        var anyAlive = false;
+        var allMinions = true;
+        foreach (var enemy in state.Enemies)
+        {
+            if (enemy.Alive)
+            {
+                anyAlive = true;
+                if (!PowersOf(state, enemy.Id).Has(PowerId.Minion)) allMinions = false;
+                continue;
+            }
+            if (DeathToTellNow(state, enemy)) return true;
+        }
+        return mainDied && anyAlive && allMinions;
+    }
+
+    /// <summary>
+    /// The rest of a pass of enemies' deaths waits for the creatures a death in it adds (decision #835): the deaths still to tell wait as a damage's
+    /// kills wait for its end (CreatureCmd.Kill works through its list: a kill set off inside one death, Speedster's on its draw, is told inside it,
+    /// the list's others after), one more of SimState.DamagesRunning, each one's SimEnemy.KilledInDamage at it; the pass goes on once the creatures
+    /// have joined (PendingDeaths, raised after them: DrainPending).
+    /// </summary>
+    private static void WaitForTheCreaturesItAdds(SimState state, bool mainDied)
+    {
+        var waiting = state.DamagesRunning + 1;
+        for (var i = 0; i < state.Enemies.Count; i++)
+            if (DeathToTellNow(state, state.Enemies[i])) state.MutableEnemyAt(i).KilledInDamage = waiting;
+        state.DamagesRunning = waiting;
+        state.Pending = state.Pending.Add(new PendingDeaths(mainDied));
+    }
+
+    /// <summary>The rest of a pass of enemies' deaths, once the creatures a death in it adds have joined (<see cref="WaitForTheCreaturesItAdds"/>).</summary>
+    internal static void DeathsAfterTheyJoined(SimState state, bool mainDied)
+    {
+        state.DamagesRunning--;
+        AllyDeaths(state, mainDied);
     }
 
     /// <summary>

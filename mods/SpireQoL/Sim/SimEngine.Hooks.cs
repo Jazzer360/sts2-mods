@@ -653,7 +653,7 @@ public static partial class SimEngine
         if (changed == 0 || told == DecrementTold.AfterTheHit)
         {
             RemoveIfSpent(state, id, power);
-            if (changed != 0) state.PendingPowers = state.PendingPowers.Add(new PendingPower(power, changed, Who.None, id, debuff));
+            if (changed != 0) state.Pending = state.Pending.Add(new PendingPower(power, changed, Who.None, id, debuff));
             return new[] { state };
         }
         var heard = Tell(state, power, changed, Who.None, id, debuff);

@@ -203,12 +203,12 @@ public static partial class SimEngine
     /// <param name="source">The model raising it, when its tab counts what it gives (a draw or energy tab: decision #132).</param>
     internal static void Raise(SimState state, CardEvent cardEvent, int player, int count = 1, string? source = null, int? amount = null)
     {
-        // The same event for the same player from the same source adds up (one entry, in the order first raised).
-        for (var i = 0; i < state.Pending.Length; i++)
+        // The same event for the same player from the same source raised just before adds up (one entry); anything raised between them keeps them
+        // apart, each told in its place (decision #835).
+        if (state.Pending.Length > 0 && state.Pending[^1] is PendingEvent last && last.Event == cardEvent && last.Player == player && last.Source == source
+            && last.Amount == amount)
         {
-            var pending = state.Pending[i];
-            if (pending.Event != cardEvent || pending.Player != player || pending.Source != source || pending.Amount != amount) continue;
-            state.Pending = state.Pending.SetItem(i, pending with { Count = pending.Count + count });
+            state.Pending = state.Pending.SetItem(state.Pending.Length - 1, last with { Count = last.Count + count });
             return;
         }
         state.Pending = state.Pending.Add(new PendingEvent(cardEvent, player, source, count) { Amount = amount });
@@ -424,62 +424,78 @@ public static partial class SimEngine
         return scaled;
     }
 
-    /// <summary>The events raised during a hit or an action, each through every listener.</summary>
+    /// <summary>
+    /// What was raised during a hit or an action, told in the order it was raised, each with what it sets off before the next (decision #835), as the
+    /// game tells each as it's raised: a power's listeners (Hook.AfterPowerAmountChanged), a card made into a draw pile, a card event through every
+    /// listener, a creature a death adds (CreatureCmd.Add inside its Hook.AfterDeath). A death whose creatures are still to join is still being told
+    /// (SimEnemy.DeathBeingTold: its powers stay on it in the fight until its AfterDeath is over), so what's told before they join (Gremlin Horn's draw
+    /// on a Phrog Parasite's death, its Speedster's hit, a death that sets off: Infested comes after the relic in the game's listener order) finds the
+    /// fight held open by its powers (Infested's ShouldStopCombatFromEnding) and the creatures not there yet.
+    /// </summary>
     internal static IEnumerable<SimState> DrainPending(SimState state)
     {
         if (!state.HasPending) return new[] { state };
-        var pending = state.Pending;
-        var intoDraw = state.PendingIntoDraw;
-        var spawns = state.PendingSpawns;
-        var powers = state.PendingPowers;
-        state.Pending = ImmutableArray<PendingEvent>.Empty;
-        state.PendingIntoDraw = ImmutableArray<PendingMade>.Empty;
-        state.PendingSpawns = ImmutableArray<PendingSpawn>.Empty;
-        state.PendingPowers = ImmutableArray<PendingPower>.Empty;
-        // Where the creatures a death adds come in, and whether anything raised with them waits to be told after them (ToldAfterTheyJoined).
-        var joinedFrom = state.Enemies.Count;
-        var toldAfterThem = !spawns.IsEmpty && (!pending.IsEmpty || !intoDraw.IsEmpty || !powers.IsEmpty);
-        var addedBy = spawns.IsEmpty ? null : state.Enemy(spawns[0].Dead)?.Name;
-        IEnumerable<SimState> states = new[] { state };
-        foreach (var spawn in spawns) states = Then(states.ToList(), branch => Spawn(branch, spawn));
-        // A hit that ended the fight: what it raised reaches no one (each is a combat hook's dispatch or a command that returns once the fight is
-        // ending, its guard at its start: AfterArrowDislodged, AfterPowerAmountChanged, a card made; decisions #301, #469). The creatures a death brings in come first: they can
-        // keep it going.
-        if (states.All(FightOver)) return states;
-        // The powers that landed: each one's listeners told in the order they landed (Hook.AfterPowerAmountChanged).
-        foreach (var (power, amount, applier, target, debuff) in powers) states = Then(states.ToList(), branch => Tell(branch, power, amount, applier, target, debuff));
-        foreach (var made in intoDraw) states = Then(states.ToList(), branch => MadeIntoDrawPile(branch, made));
-        foreach (var raised in pending)
+        var raised = state.Pending;
+        state.Pending = ImmutableArray<PendingRaised>.Empty;
+        foreach (var item in raised)
+            if (item is PendingSpawn spawn && state.Enemy(spawn.Dead) is { DeathBeingTold: false }) state.MutableEnemy(spawn.Dead)!.DeathBeingTold = true;
+        var states = new List<SimState> { state };
+        for (var i = 0; i < raised.Length; i++)
         {
-            var (cardEvent, player, source, count) = raised;
-            var tally = source != null && SimModels.Get(source) is { } model ? TallyFor(model.Name, model.Tab, cardEvent, player) : null;
-            // An arrow knocked loose is heard with the play in progress as its source (Epic Retrieval's energy, read from its code as a card listener:
-            // decision #529).
-            states = Then(states.ToList(), branch => ProcCardEvent(branch, cardEvent, count, player, indirect: false, tally, amount: raised.Amount));
-        }
-        var drained = Then(states.ToList(), DrainPending);
-        if (toldAfterThem) foreach (var branch in drained) ToldAfterTheyJoined(branch, joinedFrom, addedBy);
-        return drained;
-    }
-
-    /// <summary>
-    /// What a death's listeners set off can't branch inside it, so it waits for the hit to be over (DrainPending), and is told after the creatures that
-    /// death adds have joined. The game tells it as it's raised, inside Hook.AfterDeath: a listener before the one adding them (Gremlin Horn's draw
-    /// before Infested's Wrigglers, its draw setting off your Speedster) acts before they're there, and a death it sets off is told inside the first
-    /// (decision #833). Where a creature that joined there is hit by then (below its max HP), the order made a difference the simulator doesn't
-    /// follow: unknown, with why. Any other order there changes nothing a joined creature shows.
-    /// </summary>
-    private static void ToldAfterTheyJoined(SimState state, int joinedFrom, string? addedBy)
-    {
-        if (state.Unmodelled != null) return;
-        for (var i = joinedFrom; i < state.Enemies.Count; i++)
-            if (state.Enemies[i] is { AddedBy: not null } joined && joined.Hp < joined.MaxHp)
+            var item = raised[i];
+            if (item is PendingSpawn spawn)
             {
-                state.Unmodelled = JoinedBeforeItsDeathWasTold(addedBy ?? "an enemy", joined.Name);
-                return;
+                // The creatures a death brings in come whatever else ended: they can keep the fight going. Its death is told once its last has joined.
+                states = Then(states, branch => Spawn(branch, spawn));
+                if (!LaterSpawnOf(raised, i, spawn.Dead))
+                    foreach (var branch in states)
+                        if (branch.Enemy(spawn.Dead) is { DeathBeingTold: true }) branch.MutableEnemy(spawn.Dead)!.DeathBeingTold = false;
             }
+            else if (item is PendingDeaths deaths)
+            {
+                // The deaths after one that added creatures, told once they've joined, whatever else ended.
+                foreach (var branch in states) DeathsAfterTheyJoined(branch, deaths.MainDied);
+            }
+            else
+            {
+                // A hit that ended the fight: what it raised reaches no one (each is a combat hook's dispatch or a command that returns once the fight
+                // is ending, its guard at its start: AfterArrowDislodged, AfterPowerAmountChanged, a card made; decisions #301, #469).
+                if (states.TrueForAll(FightOver)) continue;
+                states = Then(states, TellRaised(item));
+            }
+            // What it set off, told before the next thing raised with it.
+            if (states.Exists(branch => branch.HasPending)) states = Then(states, DrainPending);
+        }
+        return states;
     }
 
-    internal static string JoinedBeforeItsDeathWasTold(string dead, string joined) =>
-        $"what {dead}'s death set off before its {joined} joined is followed after it joined, and hits it";
+    /// <summary>Whether a creature <paramref name="dead"/>'s death adds was raised after the <paramref name="at"/>th.</summary>
+    private static bool LaterSpawnOf(ImmutableArray<PendingRaised> raised, int at, int dead)
+    {
+        for (var i = at + 1; i < raised.Length; i++)
+            if (raised[i] is PendingSpawn later && later.Dead == dead) return true;
+        return false;
+    }
+
+    /// <summary>One thing raised told on a branch: a power's listeners, a card made into a draw pile, or a card event through every listener.</summary>
+    private static Func<SimState, IEnumerable<SimState>> TellRaised(PendingRaised item)
+    {
+        switch (item)
+        {
+            case PendingPower (var power, var amount, var applier, var target, var debuff):
+                return branch => Tell(branch, power, amount, applier, target, debuff);
+            case PendingMade made:
+                return branch => MadeIntoDrawPile(branch, made);
+            case PendingEvent raisedEvent:
+            {
+                var (cardEvent, player, source, count) = raisedEvent;
+                var tally = source != null && SimModels.Get(source) is { } model ? TallyFor(model.Name, model.Tab, cardEvent, player) : null;
+                // An arrow knocked loose is heard with the play in progress as its source (Epic Retrieval's energy, read from its code as a card listener:
+                // decision #529).
+                return branch => ProcCardEvent(branch, cardEvent, count, player, indirect: false, tally, amount: raisedEvent.Amount);
+            }
+            default:
+                throw new InvalidOperationException($"nothing tells a {item.GetType().Name} raised");
+        }
+    }
 }

@@ -3421,7 +3421,7 @@ public sealed class ReadModel : SimModel
                     // Inside a hit, where hooks can't branch: it joins the pile, and its hook hears it, once the hit is over (SimEngine.DrainPending).
                     if (InHit(args.Hook))
                     {
-                        args.State.PendingIntoDraw = args.State.PendingIntoDraw.Add(new PendingMade(player, make.Card, creator, card));
+                        args.State.Pending = args.State.Pending.Add(new PendingMade(player, make.Card, creator, card));
                         return One(args.State);
                     }
                     return SimEngine.MadeIntoDrawPile(args.State, new PendingMade(player, make.Card, creator, card));
@@ -3493,15 +3493,15 @@ public sealed class ReadModel : SimModel
                     // its add (a state written without them), the next of its source's, the adds taken in turn.
                     var byAdd = enemy.Spawns.Any(spawn => spawn.Source == source && spawn.At != null);
                     var ordinal = 0;
-                    foreach (var queued in args.State.PendingSpawns)
-                        if (queued.Dead == args.Owner && queued.Source == source && (!byAdd || queued.At == at)) ordinal++;
+                    foreach (var raised in args.State.Pending)
+                        if (raised is PendingSpawn queued && queued.Dead == args.Owner && queued.Source == source && (!byAdd || queued.At == at)) ordinal++;
                     var pending = new PendingSpawn(args.Owner, source, ordinal, at);
                     if (pending.Of(enemy) is not { Unread: null })
                     {
                         args.State.Unmodelled ??= $"{Name}: a creature {enemy.Name}'s death adds isn't read";
                         return One(args.State);
                     }
-                    args.State.PendingSpawns = args.State.PendingSpawns.Add(pending);
+                    args.State.Pending = args.State.Pending.Add(pending);
                     return One(args.State);
                 };
             }

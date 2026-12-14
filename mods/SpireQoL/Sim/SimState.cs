@@ -2299,16 +2299,14 @@ public sealed class SimState
     internal NamedCounts Bound = NamedCounts.Empty;
     /// <summary>The first hit of a card's attack on each enemy (enemy id → damage), for the damage-formula audit.</summary>
     internal ImmutableSortedDictionary<int, int> FirstHits = ImmutableSortedDictionary<int, int>.Empty;
-    /// <summary>Card events raised inside a hit or a death, run once it's over (SimEngine.Raise, DrainPending).</summary>
-    internal ImmutableArray<PendingEvent> Pending = ImmutableArray<PendingEvent>.Empty;
-    /// <summary>Cards made into a player's draw pile inside a hit (Personal Hive's Dazed), put in once it's over (DrainPending).</summary>
-    internal ImmutableArray<PendingMade> PendingIntoDraw = ImmutableArray<PendingMade>.Empty;
-    /// <summary>The creatures enemies' deaths add (SimEnemy.Spawns, each by its class and place: SpawnStep), added once the hit is over (DrainPending).</summary>
-    internal ImmutableArray<PendingSpawn> PendingSpawns = ImmutableArray<PendingSpawn>.Empty;
-    /// <summary>Powers landed inside a hit or a death, their listeners told once it's over (SimEngine.ApplyInHit, DrainPending).</summary>
-    internal ImmutableArray<PendingPower> PendingPowers = ImmutableArray<PendingPower>.Empty;
+    /// <summary>
+    /// What was raised inside a hit or a death, in the order raised (decision #835), told once it's over (DrainPending): card events (SimEngine.Raise),
+    /// cards made into a player's draw pile (Personal Hive's Dazed), the creatures enemies' deaths add (SimEnemy.Spawns, each by its class and place:
+    /// SpawnStep) and powers landed (SimEngine.ApplyInHit), their listeners told.
+    /// </summary>
+    internal ImmutableArray<PendingRaised> Pending = ImmutableArray<PendingRaised>.Empty;
     /// <summary>Something raised inside a hit or a death waits to run (DrainPending).</summary>
-    internal bool HasPending => !Pending.IsEmpty || !PendingIntoDraw.IsEmpty || !PendingSpawns.IsEmpty || !PendingPowers.IsEmpty;
+    internal bool HasPending => !Pending.IsEmpty;
     /// <summary>The damage the current attack's hits dealt, blocked, unblocked and overkill (Blossom Shot's Stretch); reset as each attack starts.</summary>
     internal int AttackDealt;
     /// <summary>The card play in progress': how many times it plays (SimEngine.DecideCardPlay); 0 outside one.</summary>

@@ -30,7 +30,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - A stun on a creature that just joined the fight (a Wriggler, the next Axebot, a summoned minion) is predicted, as on any other enemy, where it showed `?`.
 - In a fight of more than one player, the Ceremonial Beast's Stamp shows the Plow it gives itself as it lands (scaled for the players, as the game scales it), where intent details and the Intent Forecast showed the amount for one player.
 - Intent Forecast: an enemy's moves that depend on whether a teammate's next move is a certain one (the Queen's) are known after a stun: a stunned enemy's next move is its stunned one, where it was unknown.
-- A Speedster hit or another effect of a relic or power acting on an enemy's death no longer predicts an exact HP for the creatures that death brings in when it would land before they join in the game (Gremlin Horn's draw on the Phrog Parasite's death): those show `?`.
+- What a relic or power sets off on an enemy's death before the creatures that death brings in join (Gremlin Horn's draw on the Phrog Parasite's death, the Speedster hit it sets off, another enemy that hit kills) happens before they join in the prediction too, as in the game: the Wrigglers come in untouched, where the hit was predicted to land on them.
 
 ### Spire QoL 2.2.1
 Game v0.115.0 covered: its melodies, Dislike You and the cards and powers it changed are read from its code. More of what happens as your turn ends is followed (your hand going to your discard pile, Dark Embrace's draws, Simpleton and Stampede, Encore), and the game's hand card numbers no longer hide behind the tabs.

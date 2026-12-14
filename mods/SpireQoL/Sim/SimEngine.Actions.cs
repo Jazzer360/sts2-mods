@@ -2146,7 +2146,7 @@ public static partial class SimEngine
     /// </summary>
     internal static void ApplyInHit(SimState state, int applier, int target, PowerId power, int amount, bool debuff, PowerId? temporary = null)
     {
-        if (ApplyPower(state, applier, target, power, amount, debuff, out var landed, cardSource: 0, temporary)) state.PendingPowers = state.PendingPowers.Add(new PendingPower(power, landed, applier, target, debuff));
+        if (ApplyPower(state, applier, target, power, amount, debuff, out var landed, cardSource: 0, temporary)) state.Pending = state.Pending.Add(new PendingPower(power, landed, applier, target, debuff));
     }
 
     /// <summary>

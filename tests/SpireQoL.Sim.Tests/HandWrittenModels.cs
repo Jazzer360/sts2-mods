@@ -2081,7 +2081,7 @@ public sealed class PersonalHivePower : ProcModel
         var amount = Amount(state, owner);
         state.LogFired(Name, amount, owner);
         // Each Dazed goes into the attacker's draw pile at a random spot (CardPilePosition.Random), once the hit is over (no created-card hook told).
-        for (var i = 0; i < amount; i++) state.PendingIntoDraw = state.PendingIntoDraw.Add(new PendingMade(dealer, CardId.Dazed.Name, Who.None, Made: null));
+        for (var i = 0; i < amount; i++) state.Pending = state.Pending.Add(new PendingMade(dealer, CardId.Dazed.Name, Who.None, Made: null));
     }
 }
 
@@ -2933,7 +2933,7 @@ public sealed class SurprisePower : DeathSetsOff
         if (removalPrevented || dead != owner || state.Enemy(owner)?.Spawns is not { } spawns) return;
         var ordinal = 0;
         foreach (var spawn in spawns)
-            if (spawn.Source == ThisPower) state.PendingSpawns = state.PendingSpawns.Add(new PendingSpawn(owner, ThisPower, ordinal++));
+            if (spawn.Source == ThisPower) state.Pending = state.Pending.Add(new PendingSpawn(owner, ThisPower, ordinal++));
     }
 
     /// <summary>SurprisePower.ShouldStopCombatFromEnding: true (its gremlins come in).</summary>

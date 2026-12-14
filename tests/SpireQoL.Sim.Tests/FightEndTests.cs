@@ -227,57 +227,123 @@ public class FightEndTests
     /// Speedster, whose damage to every enemy kills the last other one (CreatureCmd.Damage inside Hook.AfterDeath: its own CreatureCmd.Kill runs there).
     /// The Parasite's death is still being told (its Infested still on it), so it holds the fight open through the nested death's AfterDeath: the horn's
     /// energy and draw come for that death too (its Speedster hit reaching no one), and only then does Infested bring its Wrigglers in, untouched. The
-    /// simulator can't branch inside a death, so the horn's draw waits for the hit to be over (DrainPending), after the Wrigglers joined: both deaths
-    /// are told (DeathBeingTold cleared after each), with the energy and draws the game gives, but both Speedster hits land on the Wrigglers, which the
-    /// game's don't. That order isn't followed: unknown, with why (decision #833), never the Wrigglers' HP as exact.
+    /// simulator tells what a death raised in the order it was raised, each with what it sets off before the next (DrainPending, decision #835), the
+    /// Parasite's death held open until its Wrigglers join: exact, both deaths told with the energy and draws the game gives, the Wrigglers at the HP
+    /// they joined with.
     /// </summary>
     [Fact]
     public void ADeathInsideAnotherDeathsAfterDeathIsToldBeforeTheCreaturesTheFirstAdds()
     {
-        static SimState Board()
-        {
-            var parasite = new SimEnemy
-            {
-                Id = 0, Name = "Phrog Parasite", Monster = "PhrogParasite", Hp = 8, MaxHp = 66, Hits = { 3 }, IntendsToAttack = true,
-                Powers = PowerSet.Empty.With(PowerId.Infested, amount: 4),
-                Spawns = Enumerable.Range(18, 4).Select(hp => new SimSpawn("Wriggler", new[] { hp }) { Source = PowerId.Infested, Monster = "Wriggler", UniqueFromEarlier = true }).ToList(),
-            };
-            var state = new SimState { TurnNumber = 4, Enemies = { parasite, Enemy(id: 1, hp: 1) } };
-            state.You.Hp = 32;
-            state.You.MaxHp = 70;
-            state.You.HandCount = 1;
-            state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("plain"), Count: 2) } };
-            state.You.Relics = state.You.Relics.With(RelicId.GremlinHorn, 0);
-            state.Vars[$"{Who.You}:{RelicId.GremlinHorn}:Energy"] = 1;
-            state.Vars[$"{Who.You}:{RelicId.GremlinHorn}:Cards"] = 1;
-            state.You.Powers = state.You.Powers.With(PowerId.Speedster, amount: 1);
-            return state;
-        }
-        var shiv = new SimCard(CardId.Shiv.Name, SimCardType.Attack) { ExhaustsSelf = true };
-        var play = new SimPlay
-        {
-            Name = CardId.Shiv.Name, IsAttack = true, HandCard = 7, HandDelta = -1, TargetId = 0,
-            Card = new SimCardPlay(shiv, Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
-            Body = { Attack(baseDamage: 8) with { TargetId = 0 } },
-            After = { new CardEventAction(CardEvent.Exhausted, Count: 1) { Card = shiv } },
-        };
-        var after = Assert.Single(SimEngine.Run(Board(), play).Branches);
-        Assert.Equal(SimEngine.JoinedBeforeItsDeathWasTold("Phrog Parasite", "Wriggler"), after.Unmodelled);
+        var play = ShivOnTheParasite(SimPlay.Target.Single);
+        var after = Assert.Single(SimEngine.Run(InfestedBoardWithAnotherEnemy(), play).Branches);
+        Assert.Null(after.Unmodelled);
         Assert.False(after.Enemy(id: 0)!.Alive);
         Assert.False(after.Enemy(id: 1)!.Alive);
         // The horn on each death, the second told while the first still holds the fight open: two energy, two cards drawn.
         Assert.Equal(2, after.You.Energy);
         Assert.Equal(2, after.You.Drawn);
-        Assert.Equal(2, after.Fired[PowerId.Speedster.Name]);
-        // Infested told last: its four Wrigglers join, and neither death is still being told.
+        // Speedster's hit on the first draw kills the other enemy; on the second it reaches no one: the Wrigglers aren't there yet.
+        Assert.Equal(1, after.Fired[PowerId.Speedster.Name]);
+        // Infested told last: its four Wrigglers join untouched, and neither death is still being told.
         Assert.Equal(4, after.Enemies.Count(enemy => enemy.Alive));
+        Assert.Equal(new[] { 18, 19, 20, 21 }, JoinedHps(after));
         Assert.All(after.Enemies, enemy => Assert.False(enemy.DeathBeingTold));
-        // Without Speedster nothing the horn sets off reaches them: they join untouched, and the outcome is exact.
-        var withoutSpeedster = Board();
+        AssertWithoutSpeedsterTheyJoinUntouched(play);
+    }
+
+    /// <summary>
+    /// Two deaths in one hit are told in turn (CreatureCmd.Kill of its list, each death's Hook.AfterDeath whole before the next), what each raised in
+    /// its place (decision #835): the Phrog Parasite's first, Gremlin Horn's draw setting off Speedster with no enemy left to hit, then Infested's
+    /// Wrigglers join; then the other enemy's, whose horn draw's Speedster hits each Wriggler once. The two draws aren't one: the Wrigglers raised
+    /// between them keep them apart.
+    /// </summary>
+    [Fact]
+    public void TwoDeathsInOneHitTellWhatEachRaisedInTurnAroundTheCreaturesTheFirstAdds()
+    {
+        var play = ShivOnTheParasite(SimPlay.Target.All);
+        var after = Assert.Single(SimEngine.Run(InfestedBoardWithAnotherEnemy(), play).Branches);
+        Assert.Null(after.Unmodelled);
+        Assert.False(after.Enemy(id: 0)!.Alive);
+        Assert.False(after.Enemy(id: 1)!.Alive);
+        Assert.Equal(2, after.You.Energy);
+        Assert.Equal(2, after.You.Drawn);
+        Assert.Equal(new[] { 17, 18, 19, 20 }, JoinedHps(after));
+        Assert.Equal(1, after.Fired[PowerId.Speedster.Name]);
+        Assert.All(after.Enemies, enemy => Assert.False(enemy.DeathBeingTold));
+        AssertWithoutSpeedsterTheyJoinUntouched(play);
+    }
+
+    /// <summary>
+    /// A main enemy's death kills the enemies left when every one is a Minion, asked once its AfterDeath is over (CreatureCmd.Kill: its teammates
+    /// listed after Hook.AfterDeath): the creatures its own death adds are among them by then, so the Phrog Parasite's Minion ally stays, beside its
+    /// Wrigglers (decision #835). With no creatures to add, the Minion dies with it.
+    /// </summary>
+    [Fact]
+    public void AMainEnemysDeathThatAddsCreaturesLeavesItsMinionsWithThem()
+    {
+        static SimState Board(bool infested)
+        {
+            var state = InfestedBoardWithAnotherEnemy();
+            state.You.Powers = PowerSet.Empty;
+            state.You.Relics = RelicSet.Empty;
+            var minion = Enemy(id: 1, hp: 30);
+            minion.Powers = minion.Powers.With(PowerId.Minion, amount: 1);
+            state.Enemies[1] = minion;
+            if (!infested) state.Enemies[0].Powers = PowerSet.Empty;
+            return state;
+        }
+        var stays = Assert.Single(SimEngine.Run(Board(infested: true), ShivOnTheParasite(SimPlay.Target.Single)).Branches);
+        Assert.Null(stays.Unmodelled);
+        Assert.True(stays.Enemy(id: 1)!.Alive);
+        Assert.Equal(new[] { 18, 19, 20, 21 }, JoinedHps(stays));
+        var dies = Assert.Single(SimEngine.Run(Board(infested: false), ShivOnTheParasite(SimPlay.Target.Single)).Branches);
+        Assert.False(dies.Enemy(id: 1)!.Alive);
+    }
+
+    /// <summary>The Phrog Parasite at 8 HP (its Infested's Wrigglers at 18 to 21) and another enemy at 1, you with Gremlin Horn and Speedster.</summary>
+    private static SimState InfestedBoardWithAnotherEnemy()
+    {
+        var parasite = new SimEnemy
+        {
+            Id = 0, Name = "Phrog Parasite", Monster = "PhrogParasite", Hp = 8, MaxHp = 66, Hits = { 3 }, IntendsToAttack = true,
+            Powers = PowerSet.Empty.With(PowerId.Infested, amount: 4),
+            Spawns = Enumerable.Range(18, 4).Select(hp => new SimSpawn("Wriggler", new[] { hp }) { Source = PowerId.Infested, Monster = "Wriggler", UniqueFromEarlier = true }).ToList(),
+        };
+        var state = new SimState { TurnNumber = 4, Enemies = { parasite, Enemy(id: 1, hp: 1) } };
+        state.You.Hp = 32;
+        state.You.MaxHp = 70;
+        state.You.HandCount = 1;
+        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("plain"), Count: 2) } };
+        state.You.Relics = state.You.Relics.With(RelicId.GremlinHorn, 0);
+        state.Vars[$"{Who.You}:{RelicId.GremlinHorn}:Energy"] = 1;
+        state.Vars[$"{Who.You}:{RelicId.GremlinHorn}:Cards"] = 1;
+        state.You.Powers = state.You.Powers.With(PowerId.Speedster, amount: 1);
+        return state;
+    }
+
+    /// <summary>A Shiv's 8 damage at the Parasite, or at every enemy, exhausting itself.</summary>
+    private static SimPlay ShivOnTheParasite(SimPlay.Target mode)
+    {
+        var shiv = new SimCard(CardId.Shiv.Name, SimCardType.Attack) { ExhaustsSelf = true };
+        return new SimPlay
+        {
+            Name = CardId.Shiv.Name, IsAttack = true, HandCard = 7, HandDelta = -1, TargetId = 0,
+            Card = new SimCardPlay(shiv, Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+            Body = { Attack(baseDamage: 8, mode: mode) with { TargetId = 0 } },
+            After = { new CardEventAction(CardEvent.Exhausted, Count: 1) { Card = shiv } },
+        };
+    }
+
+    private static int[] JoinedHps(SimState state) => state.Enemies.Where(enemy => enemy.AddedBy != null).Select(enemy => enemy.Hp).Order().ToArray();
+
+    /// <summary>Without Speedster nothing the horn sets off reaches the Wrigglers: they join untouched, and the outcome is exact.</summary>
+    private static void AssertWithoutSpeedsterTheyJoinUntouched(SimPlay play)
+    {
+        var withoutSpeedster = InfestedBoardWithAnotherEnemy();
         withoutSpeedster.You.Powers = withoutSpeedster.You.Powers.Without(PowerId.Speedster);
         var exact = Assert.Single(SimEngine.Run(withoutSpeedster, play).Branches);
         Assert.Null(exact.Unmodelled);
-        Assert.Equal(new[] { 18, 19, 20, 21 }, exact.Enemies.Where(enemy => enemy.AddedBy != null).Select(enemy => enemy.Hp).Order());
+        Assert.Equal(new[] { 18, 19, 20, 21 }, JoinedHps(exact));
     }
 
     /// <summary>
