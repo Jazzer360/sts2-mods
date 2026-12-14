@@ -1972,6 +1972,17 @@ function launchLevels() {
 }
 $("traceSelect").addEventListener("change", (e) => { TR.chosen = e.target.value; render(true); });
 
+// What a report's Copy gives: its simulator start state, and for a play check's report that carries the card's play too (sim_play, decision #853) a whole
+// replay case as ReplayTests reads it (tests/SpireQoL.Sim.Tests/Cases/*.json: name, source, state, play, and an expect block to fill with what happened).
+function replayCase(report) {
+  const extra = report?.extra || {};
+  if (!extra.sim_state) return "";
+  if (!extra.sim_play) return extra.sim_state;
+  let state, play;
+  try { state = JSON.parse(extra.sim_state); play = JSON.parse(extra.sim_play); } catch { return extra.sim_state; }
+  const version = report.tags?.mod_version;
+  return JSON.stringify({ name: report.title || "", source: `dev report ${report.id}${version ? ` (${version})` : ""}`, state, play, expect: {} });
+}
 const repOpen = new Set();
 async function renderReports() {
   const list = await loadReports();
@@ -1990,9 +2001,9 @@ async function renderReports() {
       <div class="dim"><span class="pill ${r.kind === "crash" ? "bad" : "warn"}">${esc(r.kind)}</span> ${new Date(r.atUtc).toLocaleString()} · ${esc(t.mod_version || "")}${t.encounter ? ` · ${esc(t.encounter)}` : ""}${t.card ? ` · ${esc(t.card)}` : ""} · <span class="mono">${esc(r.id)}</span></div>
       <div class="mono faint">${esc((r.fingerprint || []).join(" | "))}</div>
       ${pre("Details", x.details)}${pre("Exception", r.exception)}${pre("Plays this turn", x.turn_plays)}${pre("Audit window", x.audit_window)}
-      ${x.sim_state ? `<details data-k="sim"><summary>Simulator start state (replay case) <button data-copy="${esc(r.id)}" style="padding:0 8px;margin-left:6px">Copy</button></summary><pre>${esc(x.sim_state)}</pre></details>` : ""}
+      ${x.sim_state ? `<details data-k="sim"><summary>Simulator start state (${x.sim_play ? "a replay case with its play" : "a replay case"}) <button data-copy="${esc(r.id)}" style="padding:0 8px;margin-left:6px">Copy</button></summary><pre>${esc(x.sim_state)}</pre></details>` : ""}${pre("Simulator play", x.sim_play)}
       ${pre("Recent mod log", x.recent_log)}
-      ${pre("Everything else", Object.entries(x).filter(([k]) => !["details", "turn_plays", "audit_window", "sim_state", "recent_log"].includes(k)).map(([k, v]) => `--- ${k}\n${v}`).join("\n\n"))}
+      ${pre("Everything else", Object.entries(x).filter(([k]) => !["details", "turn_plays", "audit_window", "sim_state", "sim_play", "recent_log"].includes(k)).map(([k, v]) => `--- ${k}\n${v}`).join("\n\n"))}
       ${notes.map((n) => `<div class="note"><div class="meta">${new Date(n.at).toLocaleString()}</div><div class="body">${esc(n.text)}</div></div>`).join("")}
       <textarea data-id="${esc(r.id)}" placeholder="What was going on? (saved with the report's id in feedback.jsonl)" style="margin-top:8px">${esc(keep[r.id] || "")}</textarea>
       <div class="row" style="margin-top:6px"><button class="primary" data-save-note="${esc(r.id)}">Save note</button><button data-handled="${esc(r.id)}">${handled ? "Reopen" : "Mark handled"}</button></div>
@@ -2010,7 +2021,7 @@ $("repList").addEventListener("keydown", (e) => {
 $("repList").addEventListener("click", async (e) => {
   const t = e.target;
   try {
-    if (t.dataset.copy) { e.preventDefault(); await navigator.clipboard.writeText(REP.list.find((r) => r.id === t.dataset.copy)?.extra?.sim_state || ""); t.textContent = "Copied"; return; }
+    if (t.dataset.copy) { e.preventDefault(); await navigator.clipboard.writeText(replayCase(REP.list.find((r) => r.id === t.dataset.copy))); t.textContent = "Copied"; return; }
     if (t.dataset.saveNote) {
       const ta = $("repList").querySelector(`textarea[data-id="${CSS.escape(t.dataset.saveNote)}"]`), text = ta?.value.trim();
       if (!text) return;
@@ -2524,7 +2535,7 @@ function demoReport() {
   const fingerprint = crash ? ["crash", "frame:proc-indicators", "NullReferenceException", "at SpireQoL.Features.ProcIndicatorsFeature.Finish"] : ["mismatch", "proc", "no tab", "EmotionChipPower"];
   DEMO.files["reports/" + id + ".json"] = JSON.stringify({ id, atUtc: new Date().toISOString(), kind: crash ? "crash" : "mismatch", title, fingerprint,
     tags: { mod_version: "1.21.1", encounter: M.combats.at(-1)?.encounter || "", card: crash ? "" : "Zap", dev: "true" },
-    extra: { details: crash ? "" : "Played Zap (Zap).\nIssue: no tab: EmotionChipPower\nTabs before the play: none", audit_window: "#12 card play started: Zap\n#13 orb channeled: Lightning", sim_state: '{"p":{"hp":40},"enemies":[{"id":0,"hp":30}]}', recent_log: "17:02:11 INFO [audit] played Zap: tabs none → no tab" },
+    extra: { details: crash ? "" : "Played Zap (Zap).\nIssue: no tab: EmotionChipPower\nTabs before the play: none", audit_window: "#12 card play started: Zap\n#13 orb channeled: Lightning", sim_state: '{"p":{"hp":40},"enemies":[{"id":0,"hp":30}]}', sim_play: crash ? undefined : '{"Cost":1,"Target":0}', recent_log: "17:02:11 INFO [audit] played Zap: tabs none → no tab" },
     exception: crash ? "System.NullReferenceException: Object reference not set to an instance of an object.\n   at SpireQoL.Features.ProcIndicatorsFeature.Finish(...)" : null }, null, 2);
   demoEmit({ kind: "report-saved", id, what: crash ? "crash" : "mismatch", title, fingerprint });
 }
