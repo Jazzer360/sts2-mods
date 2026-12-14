@@ -71,16 +71,19 @@ internal static class MoveBranches
     /// don't match: the rule, or Maybe, then.
     /// <paramref name="later"/> (a later move, Intent Forecast: decision #841): nothing is asked of the monster now, which may change before it moves.
     /// A test is answered only where it holds the same whenever the move is made (AsTheMoveIsMade: the fight live, the monster alive before any step of
-    /// its move can hurt it); a condition with any other test left, a count of its own the move stores, a loop's bound that isn't a constant, or an
-    /// amount the IL reading didn't give (or that a move before it changes, nulled by the caller), and the move isn't settled here.
+    /// its move can hurt it); a power on the creature the move adds, on the add's own test (SimAdapter.LandsWithItsCreature: Ovicopter's Minion on each
+    /// egg), lands where the projection of the move's turn has it add one (<paramref name="creaturesAdded"/>, decision #846; null: not known). A condition
+    /// with any other test left, a count of its own the move stores, a loop's bound that isn't a constant, or an amount the IL reading didn't give (or that
+    /// a move before it changes, nulled by the caller), and the move isn't settled here.
     /// </summary>
-    internal static IReadOnlyList<MovePowers.Applied>? FromCode(MonsterModel monster, MethodInfo perform, IReadOnlyList<MovePowers.Applied> all, bool later = false)
+    internal static IReadOnlyList<MovePowers.Applied>? FromCode(MonsterModel monster, MethodInfo perform, IReadOnlyList<MovePowers.Applied> all, bool later = false,
+        int? creaturesAdded = null)
     {
         try
         {
             if (ReadableSteps(perform, all.Select(applied => applied.Power.Name).ToList()) is not { } read) return null;
             var (program, applies, stores, counted) = read;
-            if (later) return Later(program, applies, stores, counted, all);
+            if (later) return Later(program, applies, stores, counted, all, creaturesAdded);
             var board = Procs.Programs.ProgramBoard.Of(monster);
             // A count of its own the move stores before it tests it (Test Subject's Respawns++, then its switch): the test reads what the store
             // leaves, its value worked out from the monster now.
@@ -124,13 +127,17 @@ internal static class MoveBranches
 
     /// <summary>
     /// FromCode for a later move (decision #841): each application's condition answered as the move is made (AsTheMoveIsMade), with nothing asked of
-    /// the monster now. Null where a test is left that only the board then could answer (Ovicopter's free slot for each egg), where the move stores a
-    /// count of its own it tests, where a counter loop's bound isn't a constant, or where an amount isn't the IL reading's.
+    /// the monster now. A test left that only the board then can answer is answered for a power on the creature the move adds, on the add's own test
+    /// (Ovicopter's Minion on each egg it lays on a free slot): it lands where the projection has the move add a creature (<paramref name="creaturesAdded"/>,
+    /// decision #846). Null where any other test is left, where that number isn't known, where the move stores a count of its own it tests, where a
+    /// counter loop's bound isn't a constant, or where an amount isn't the IL reading's.
     /// </summary>
     private static IReadOnlyList<MovePowers.Applied>? Later(Procs.Programs.ModelProgram program, List<Procs.Programs.CommandStep> applies,
-        List<Procs.Programs.StoreStep> stores, IReadOnlyDictionary<Procs.Programs.CommandStep, Procs.Programs.CompareValue> counted, IReadOnlyList<MovePowers.Applied> all)
+        List<Procs.Programs.StoreStep> stores, IReadOnlyDictionary<Procs.Programs.CommandStep, Procs.Programs.CompareValue> counted, IReadOnlyList<MovePowers.Applied> all,
+        int? creaturesAdded)
     {
-        if (LandingLater(program, applies, stores, counted) is not { } landing || landing.Any(index => all[index].Amount == null)) return null;
+        bool? WithItsCreature(Procs.Programs.CommandStep apply) => creaturesAdded is { } added && SimAdapter.LandsWithItsCreature(apply, program) ? added > 0 : null;
+        if (LandingLater(program, applies, stores, counted, WithItsCreature) is not { } landing || landing.Any(index => all[index].Amount == null)) return null;
         return landing.Select(index => all[index] with { Maybe = false }).ToList();
     }
 
@@ -139,10 +146,16 @@ internal static class MoveBranches
     /// applies, in order, as MovePowers reads them), for a move's program read from either branch's code; null where that isn't settled (Later).
     /// </summary>
     internal static IReadOnlyList<int>? LandingLater(Procs.Programs.ModelProgram program, string? targets, IReadOnlyList<string> powers) =>
-        ReadableSteps(program, targets, powers) is var (read, applies, stores, counted) ? LandingLater(read, applies, stores, counted) : null;
+        ReadableSteps(program, targets, powers) is var (read, applies, stores, counted) ? LandingLater(read, applies, stores, counted, left: _ => null) : null;
 
+    /// <summary>
+    /// LandingLater on a move's read steps: each application's condition answered as the move is made (AsTheMoveIsMade); one with a test left after that
+    /// is asked of <paramref name="left"/> (decision #846: a power on the creature the move adds, answered by the projection), null where it can't answer,
+    /// and only where no step before it can hurt the monster (CantHurt: the projection follows no enemy's HP past the enemy turn ending yours).
+    /// </summary>
     private static IReadOnlyList<int>? LandingLater(Procs.Programs.ModelProgram program, List<Procs.Programs.CommandStep> applies,
-        List<Procs.Programs.StoreStep> stores, IReadOnlyDictionary<Procs.Programs.CommandStep, Procs.Programs.CompareValue> counted)
+        List<Procs.Programs.StoreStep> stores, IReadOnlyDictionary<Procs.Programs.CommandStep, Procs.Programs.CompareValue> counted,
+        Func<Procs.Programs.CommandStep, bool?> left)
     {
         if (stores.Count > 0) return null;
         var steps = program.All().ToList();
@@ -158,9 +171,14 @@ internal static class MoveBranches
             if (apply.Condition is { } asked)
             {
                 var unhurt = steps.TakeWhile(step => !ReferenceEquals(step, apply)).All(CantHurt);
-                var left = asked.Answered(test => AsTheMoveIsMade(test, unhurt));
-                if (left.IsNever) continue;
-                if (!left.IsAlways) return null;
+                var answered = asked.Answered(test => AsTheMoveIsMade(test, unhurt));
+                if (answered.IsNever) continue;
+                if (!answered.IsAlways)
+                {
+                    // Only where nothing before it can hurt the monster (Fabricating Strike's attack, which Thorns may answer with a kill, stays unsettled).
+                    if (!unhurt || left(apply) is not { } holds) return null;
+                    if (!holds) continue;
+                }
             }
             landing.Add(index);
         }

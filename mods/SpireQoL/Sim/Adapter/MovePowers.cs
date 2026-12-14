@@ -64,8 +64,10 @@ internal static class MovePowers
     /// (decision #841: MoveBranches.FromCode's later reading, Fabricator's live fight and its own life); otherwise, or with no rule, they're Maybe. <paramref name="before"/>: for a later move (Intent
     /// Forecast), the moves its monster makes before it (the one on screen first); an amount read from a number of the monster's own that one of them
     /// changes (Aeonglass's AdditionalStrength, one more after each Increasing Intensity) isn't the number read now: shown without one (decision #511).
+    /// <paramref name="creaturesAdded"/>: for a later move, the creatures the projection has it add in its turn (decision #846: ProjectedHits.CreaturesAdded,
+    /// which settles a power on the creature it adds, Ovicopter's Minion on its eggs); null where not known.
     /// </summary>
-    public static List<Applied> Of(MonsterModel monster, MoveState move, bool now = true, IReadOnlyList<MoveState>? before = null)
+    public static List<Applied> Of(MonsterModel monster, MoveState move, bool now = true, IReadOnlyList<MoveState>? before = null, int? creaturesAdded = null)
     {
         var result = new List<Applied>();
         try
@@ -87,7 +89,7 @@ internal static class MovePowers
             }
             if (result.Any(applied => applied.Maybe))
             {
-                var settled = now ? MoveBranches.Settle(monster, perform.Method, result) : MoveBranches.FromCode(monster, perform.Method, result, later: true);
+                var settled = now ? MoveBranches.Settle(monster, perform.Method, result) : MoveBranches.FromCode(monster, perform.Method, result, later: true, creaturesAdded);
                 result = settled?.ToList() ?? Maybes(result);
             }
         }

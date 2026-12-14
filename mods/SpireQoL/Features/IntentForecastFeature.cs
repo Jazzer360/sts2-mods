@@ -102,8 +102,11 @@ public sealed class IntentForecastFeature : IFeature, IFrameFeature
         /// </summary>
         public List<ForecastTurn> Shown { get; private set; } = new();
 
-        /// <summary>A forecast move's hits on you as they'll land, or null: not known, or the search isn't over.</summary>
-        public IReadOnlyList<int>? Projected(int turn, string move) => Job?.Projected?.Of(turn, EnemyId, move)?.Lands;
+        /// <summary>
+        /// A forecast move as the projection follows it, or null: the search isn't over. Its hits on you as they'll land (Lands, null: not known), and the
+        /// creatures it adds (CreaturesAdded: what settles a power it puts on them, decision #846).
+        /// </summary>
+        public ProjectedHits? Projected(int turn, string move) => Job?.Projected?.Of(turn, EnemyId, move);
 
         /// <summary>The key from the moves shown and what's projected now, and whether the search is still on its way.</summary>
         public void MakeKey()
@@ -115,7 +118,8 @@ public sealed class IntentForecastFeature : IFeature, IFrameFeature
             var rolled = projected?.Shown(EnemyId) ?? Array.Empty<ForecastTurn>();
             Shown = CertainOnly ? rolled.TakeWhile(forecastTurn => forecastTurn.Certain).ToList() : rolled.ToList();
             Key = MovesKey + "|" + string.Join("/", Shown.Select((forecastTurn, turn) => string.Join(",", forecastTurn.Moves.Select(move =>
-                move.Move + ":" + (Projected(turn, move.Move) is { } lands ? string.Join(".", lands) : "-")))));
+                move.Move + ":" + (Projected(turn, move.Move) is { Lands: { } lands } ? string.Join(".", lands) : "-")
+                + "+" + (Projected(turn, move.Move)?.CreaturesAdded?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-")))));
         }
 
         /// <summary>
@@ -269,7 +273,7 @@ public sealed class IntentForecastFeature : IFeature, IFrameFeature
         return label;
     }
 
-    private void Build(Creature enemy, List<ForecastTurn> turns, MoveStateMachineView view, Func<int, string, IReadOnlyList<int>?> projected)
+    private void Build(Creature enemy, List<ForecastTurn> turns, MoveStateMachineView view, Func<int, string, ProjectedHits?> projected)
     {
         UiKit.Clear(_rows!);
         _bobbing.Clear();
@@ -329,17 +333,19 @@ public sealed class IntentForecastFeature : IFeature, IFrameFeature
 
     /// <summary>
     /// A move's intents (the game's own nodes, bobbing in step with the intent on screen) and the powers it applies. Each attack intent with its hits
-    /// projected (<paramref name="projected"/>: each hit on you as it'll land, in order, decision #304) is drawn with that hit, when all of its hits
-    /// agree (ProjectedAttackIntent); else as the game reads it now. Its powers' amounts are read now, but where one of <paramref name="before"/> (the moves
+    /// projected (<paramref name="projected"/>'s Lands: each hit on you as it'll land, in order, decision #304) is drawn with that hit, when all of its hits
+    /// agree (ProjectedAttackIntent); else as the game reads it now. A power it puts on the creature it adds lands where the projection has it add one
+    /// (its CreaturesAdded, decision #846). Its powers' amounts are read now, but where one of <paramref name="before"/> (the moves
     /// the enemy makes before it) changes the number of its own an amount reads: shown without one then (MovePowers.Of, decision #511).
     /// </summary>
     private void AddMove(HBoxContainer line, Creature enemy, List<Creature> targets, float bob, MoveStateMachineView view, string moveId, List<Control> right,
-        IReadOnlyList<int>? projected, IReadOnlyList<MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine.MoveState> before)
+        ProjectedHits? projected, IReadOnlyList<MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine.MoveState> before)
     {
         if (view.Move(moveId) is not { } move) return;
+        var lands = projected?.Lands;
         // The powers the move applies (Frail 2), from its code, each in the corner of the buff or debuff intent it belongs to
         // (IntentCorner, as on the intent on screen: decision #99).
-        var corners = enemy.Monster is { } monster ? IntentCorner.Assign(move.Intents, MovePowers.Of(monster, move, now: false, before)) : new();
+        var corners = enemy.Monster is { } monster ? IntentCorner.Assign(move.Intents, MovePowers.Of(monster, move, now: false, before, projected?.CreaturesAdded)) : new();
         // The block it gains, on its defend intent as on the intent on screen (Intent Details): the move's own amounts, which an enemy's block
         // math leaves as they are (decision #399).
         var block = enemy.Monster is { } blocker && move.Intents.Any(abstractIntent => abstractIntent is DefendIntent) ? MovePowers.BlockOf(blocker, move, now: false, before) : null;
@@ -350,8 +356,8 @@ public sealed class IntentForecastFeature : IFeature, IFrameFeature
             if (intent is AttackIntent attack)
             {
                 var hits = Math.Max(1, attack.Repeats);
-                if (projected != null && firstHit + hits <= projected.Count && Enumerable.Range(firstHit, hits).All(hit => projected[hit] == projected[firstHit]))
-                    intent = new ProjectedAttackIntent(attack, projected[firstHit]);
+                if (lands != null && firstHit + hits <= lands.Count && Enumerable.Range(firstHit, hits).All(hit => lands[hit] == lands[firstHit]))
+                    intent = new ProjectedAttackIntent(attack, lands[firstHit]);
                 firstHit += hits;
             }
             var powers = corners.TryGetValue(intentIndex, out var mine) ? mine : null;

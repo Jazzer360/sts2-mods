@@ -58,6 +58,13 @@ public sealed record ProjectedHits(IReadOnlyList<int>? Lands, IReadOnlyList<int>
     /// (as its intent reads when your turn starts, on what every outcome shares); the forecast audit names it when the game's intent differs.
     /// </summary>
     public string? Uncertain { get; init; }
+
+    /// <summary>
+    /// The creatures the move adds to the fight as it's made (decision #846: Ovicopter's eggs, one for each round that finds a slot free), where every
+    /// outcome that makes it agrees and the monster lives through it (a creature its death adds isn't one its move added); null otherwise. What settles a
+    /// power the move puts on the creature it adds, on the add's own test (its Minion on each egg): it lands where one joins.
+    /// </summary>
+    public int? CreaturesAdded { get; init; }
 }
 
 /// <summary>
@@ -1344,6 +1351,8 @@ public static partial class SimEngine
                 int[]? agreed = null;
                 string? unknown = null, uncertain = null;
                 var made = false;
+                int? added = null;
+                var addedKnown = true;
                 foreach (var branch in states)
                 {
                     var enemy = branch.Enemy(choice.EnemyId);
@@ -1356,6 +1365,11 @@ public static partial class SimEngine
                     }
                     if (enemy.ProjectedMove != move.Id) continue;
                     made = true;
+                    // The creatures it added: those that joined during the turn (after the ones acting in it) with it as the one that added them, while it lives.
+                    var joined = branch.Unmodelled != null || !enemy.Alive ? (int?)null
+                        : branch.Enemies.Skip(branch.EnemiesActing).Count(other => other.AddedBy == choice.EnemyId);
+                    if (joined == null || added != null && added != joined) addedKnown = false;
+                    added = joined;
                     if (enemy.LandedUnknown) { unknown = "what comes before its hits isn't followed"; break; }
                     var landed = enemy.LandedOnYou ?? Array.Empty<int>();
                     if (agreed == null) agreed = landed;
@@ -1363,9 +1377,10 @@ public static partial class SimEngine
                 }
                 if (!made && count > 0) unknown ??= "it doesn't make its move";
                 if (agreed != null && agreed.Length != count) uncertain ??= "not every hit lands in every outcome: only what's certain counts";
+                var creaturesAdded = unknown == null && addedKnown ? added : null;
                 moves[move.Id] = unknown != null ? hits with { Unknown = unknown }
-                    : uncertain != null ? hits with { Lands = hits.AtYourTurnStart, Uncertain = hits.Uncertain ?? uncertain }
-                    : hits with { Lands = agreed ?? Array.Empty<int>() };
+                    : uncertain != null ? hits with { Lands = hits.AtYourTurnStart, Uncertain = hits.Uncertain ?? uncertain, CreaturesAdded = creaturesAdded }
+                    : hits with { Lands = agreed ?? Array.Empty<int>(), CreaturesAdded = creaturesAdded };
             }
         }
     }

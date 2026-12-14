@@ -879,6 +879,46 @@ public class MoveAddsTests
         Assert.All(branch.Enemies, enemy => Assert.True(enemy.InSlot));
     }
 
+    /// <summary>
+    /// An Ovicopter's rules: Lay Eggs every turn, an egg on each of three rounds that finds a slot free (its counter loop, decision #592), nothing on screen
+    /// this turn.
+    /// </summary>
+    private static Dictionary<int, ProjectedRules> LayingEveryTurn()
+    {
+        var add = new WhenAction(ASlotIsFree, new SimAction[] { new MoveSpawnAction(Eye(6) with { Slot = SimSpawnSlot.Free }) });
+        var graph = new MoveGraph(new Dictionary<string, MoveNode> { ["LAY"] = new MoveNodeMove("LAY", FollowUp: "LAY") }, InitialId: "LAY");
+        var moves = new Dictionary<string, ProjectedMove> { ["LAY"] = new("LAY") { Actions = new SimAction[] { add, add, add } } };
+        return new Dictionary<int, ProjectedRules> { [0] = new(graph, Current: "LAY", CurrentFollowUp: "LAY", Log: new[] { "LAY" }, moves) };
+    }
+
+    [Theory]
+    [InlineData(4, 2, 0)]
+    [InlineData(6, 3, 1)]
+    [InlineData(2, 0, 0)]
+    public void ALaterMoveCountsTheCreaturesItAddsOnTheBoardOfItsTurn(int slots, int first, int second)
+    {
+        // Decision #846: what settles a later Lay Eggs' Minion (on each egg it lays) is whether an egg joins then, on the slots free in that turn: two
+        // enemies in an encounter of four leave two for the next turn's eggs and none for the one after; of six, three then one; of two, none.
+        var state = SlottedFight(SimSpawnSlot.Free, slots);
+        state.Enemies[0].Move = Array.Empty<SimAction>();
+        var projection = SimEngine.Project(state, Array.Empty<IReadOnlyList<ProjectedChoice>>(), LayingEveryTurn());
+        Assert.Equal(first, projection.Of(turn: 0, enemyId: 0, move: "LAY")!.CreaturesAdded);
+        Assert.Equal(second, projection.Of(turn: 1, enemyId: 0, move: "LAY")!.CreaturesAdded);
+    }
+
+    [Fact]
+    public void ALaterMovesCreaturesAreUnknownWhereItsTestIsntFollowed()
+    {
+        // An add whose slot isn't read forgets the free slots (decision #416), so the next round's test of one can't be told: how many join isn't known.
+        var state = SlottedFight(SimSpawnSlot.Free, slots: 4);
+        state.Enemies[0].Move = Array.Empty<SimAction>();
+        var rules = LayingEveryTurn();
+        var unread = new MoveSpawnAction(Eye(6) with { Slot = SimSpawnSlot.Unread });
+        var laying = rules[0].Moves["LAY"];
+        rules[0] = rules[0] with { Moves = new Dictionary<string, ProjectedMove> { ["LAY"] = laying with { Actions = laying.Actions!.Prepend(unread).ToArray() } } };
+        Assert.Null(SimEngine.Project(state, Array.Empty<IReadOnlyList<ProjectedChoice>>(), rules).Of(turn: 0, enemyId: 0, move: "LAY")!.CreaturesAdded);
+    }
+
     [Fact]
     public void ACreatureWithAnHpAmongSeveralJoinsAfterAPlayOnItsFreeSlotTest()
     {

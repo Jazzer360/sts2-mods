@@ -106,6 +106,35 @@ public class MoveBranchReadTests
         Assert.DoesNotContain("Ovicopter.LayEggsMove", MoveBranches.Rules.Keys);
     }
 
+    [Fact]
+    public void ALaterLayEggsLaysEachEggOnTheFreeSlotTestTheProjectionAsks()
+    {
+        // Decision #846: a later Lay Eggs' Minion is settled by the eggs the projection has it lay (ProjectedHits.CreaturesAdded), so its steps must be
+        // followed there: each round's egg on its free-slot test, with Minion as it joins, nothing left out.
+        GameModels.EnsureLoaded();
+        var encounter = new GameFight();
+        typeof(CombatState).GetField("_encounter", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(encounter.Combat, ModelDb.Encounter<MegaCrit.Sts2.Core.Models.Encounters.OvicopterNormal>().ToMutable());
+        var creature = encounter.Combat.CreateCreature(ModelDb.Monster<Ovicopter>().ToMutable(), CombatSide.Enemy, slot: "ovicopter");
+        encounter.Combat.AddCreature(creature);
+        var monster = creature.Monster!;
+        monster.SetUpForCombat();
+        int? IdOf(Creature candidate) => candidate == creature ? 0 : candidate == encounter.Me.Creature ? Who.You : null;
+        var gaps = new List<string>();
+        var move = SimAdapter.MoveOf(monster, hitsPerAttack: Array.Empty<int>(), IdOf, encounter.Combat, gaps, given: (MoveState)monster.MoveStateMachine!.States["LAY_EGGS_MOVE"]);
+        Assert.NotNull(move);
+        Assert.Empty(gaps);
+        var aSlotIsFree = new NotCondition(new CountCondition(SimCounted.FreeSlots, SimCompare.Equal, Than: 0));
+        Assert.Equal(3, move!.Count);
+        Assert.All(move, action =>
+        {
+            var round = Assert.IsType<WhenAction>(action);
+            Assert.Equal(aSlotIsFree, round.Condition);
+            var egg = Assert.IsType<MoveSpawnAction>(Assert.Single(round.Then));
+            Assert.Equal(SimSpawnSlot.Free, egg.Spawn.Slot);
+            Assert.True(egg.AfterJoin.Has(PowerId.Minion));
+        });
+    }
+
     private static void SetRespawns(Creature subject, int count) =>
         typeof(TestSubject).GetProperty("Respawns", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.SetValue(subject.Monster, count);
 }

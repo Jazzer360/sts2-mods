@@ -461,6 +461,16 @@ public static partial class SimAdapter
     }
 
     /// <summary>
+    /// The power <paramref name="apply"/> lands on the creature its move adds, on the add's own test (decision #846: Ovicopter's Minion on each egg it lays
+    /// on a free slot): it's followed as that creature joins (AfterJoinGap), on the same condition, and the add is the move's only one. It lands just where
+    /// the move adds a creature, so a projection that follows the move (ProjectedHits.CreaturesAdded) answers it.
+    /// </summary>
+    internal static bool LandsWithItsCreature(CommandStep apply, ModelProgram program) =>
+        AddedBy(apply, program) is { } add && AfterJoinGap(apply, add) == null
+        && string.Equals(apply.Condition?.ToString(), add.Condition?.ToString(), StringComparison.Ordinal)
+        && program.All().OfType<CommandStep>().Count(step => step.Command.FullName == "CreatureCmd.Add") == 1;
+
+    /// <summary>
     /// Why a power on an added creature (AddedBy) can't be followed as it joins, or null: a power its type argument names, a constant amount, the
     /// summoner applying it, its condition fixed for the fight or the same as its <paramref name="add"/>'s (Ovicopter's Minion on the egg it lays on the
     /// same free-slot test, decision #592: it lands where the egg joined).

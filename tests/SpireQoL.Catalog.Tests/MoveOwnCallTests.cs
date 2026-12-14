@@ -73,18 +73,24 @@ public class MoveOwnCallTests
         Assert.Equal("MinionPower 1, MinionPower 1", Shown(MovePowers.Of(fabricator, Move(fabricator, "FABRICATE_MOVE"), now: false)));
         // Fabricating Strike asks after its attack, which Thorns may answer with a kill (decision #760): not settled for a later turn.
         Assert.Equal("MinionPower ?", Shown(MovePowers.Of(fabricator, Move(fabricator, "FABRICATING_STRIKE_MOVE"), now: false)));
+        // The projection's bot doesn't settle it either (decision #846): it follows no enemy's HP past the enemy turn ending yours.
+        Assert.Equal("MinionPower ?", Shown(MovePowers.Of(fabricator, Move(fabricator, "FABRICATING_STRIKE_MOVE"), now: false, creaturesAdded: 1)));
     }
 
     [Fact]
-    public void ALaterLayEggsLeavesItsMinionToTheFreeSlotThen()
+    public void ALaterLayEggsGivesMinionWhereTheProjectionLaysAnEgg()
     {
-        // Ovicopter's Lay Eggs gives each egg Minion only where a slot is free as it lays it: the board then, which the forecast doesn't read here.
+        // Ovicopter's Lay Eggs gives each egg Minion only where a slot is free as it lays it: the board then, which the projection of that turn follows
+        // (decision #846: the eggs it lays there). With none known (no projection), it's left open.
         var fight = new GameFight();
         var creature = fight.Combat.CreateCreature(ModelDb.Monster<Ovicopter>().ToMutable(), CombatSide.Enemy, slot: null);
         fight.Combat.AddCreature(creature);
         var ovicopter = creature.Monster!;
         ovicopter.SetUpForCombat();
-        Assert.Equal("MinionPower ?", Shown(MovePowers.Of(ovicopter, Move(ovicopter, "LAY_EGGS_MOVE"), now: false)));
+        var layEggs = Move(ovicopter, "LAY_EGGS_MOVE");
+        Assert.Equal("MinionPower ?", Shown(MovePowers.Of(ovicopter, layEggs, now: false)));
+        Assert.Equal("MinionPower 1", Shown(MovePowers.Of(ovicopter, layEggs, now: false, creaturesAdded: 2)));
+        Assert.Equal("", Shown(MovePowers.Of(ovicopter, layEggs, now: false, creaturesAdded: 0)));
     }
 
     /// <summary>What lands whenever a branch's monster's move is made (MoveBranches.LandingLater), as each power's place among its applications; null: not settled.</summary>
