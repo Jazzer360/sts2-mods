@@ -35,10 +35,10 @@ internal static class HpCommands
 
     /// <summary>
     /// What Of reads: the commands that change HP, and every method it read on the way ("Class.Method", a nested type's under its own name), for the tests
-    /// of how far it follows calls.
+    /// of how far it follows calls; <paramref name="mostClassesAway"/> in place of MostClassesAway for the test of the bound.
     /// </summary>
     internal static (IReadOnlySet<string> Changing, IReadOnlySet<string> Read) Reach(Type commands, Type creature, IEnumerable<string> hpProperties,
-        Func<MethodBase, List<CodeOp>> read)
+        Func<MethodBase, List<CodeOp>> read, int mostClassesAway = MostClassesAway)
     {
         var hpFields = new HashSet<(string Owner, string Name)>();
         foreach (var property in hpProperties)
@@ -77,7 +77,7 @@ internal static class HpCommands
                     if (!(instruction.IsCall && instruction.OpCode != OpCodes.Newobj || instruction.OpCode == OpCodes.Ldftn || instruction.OpCode == OpCodes.Ldvirtftn)) continue;
                     if (instruction.Member is not { Kind: CodeMemberKind.Method } member || Callee(types, member, method.DeclaringType) is not { } callee) continue;
                     var calleeAway = Home(callee.DeclaringType) ? away : away + 1;
-                    if (calleeAway > MostClassesAway) continue;
+                    if (calleeAway > mostClassesAway) continue;
                     calls.Add(KeyOf(callee));
                     while (queued.Count <= calleeAway) queued.Add(new Queue<MethodBase>());
                     queued[calleeAway].Enqueue(callee);

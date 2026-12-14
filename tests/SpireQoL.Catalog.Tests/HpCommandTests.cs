@@ -43,6 +43,21 @@ public class HpCommandTests
         Assert.Contains(methods, method => method.StartsWith("Hook.", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void TwoClassesFurtherFindNoOtherCommand(string branch)
+    {
+        // Decision #847: the read stops two classes away from CreatureCmd and Creature (HpCommands.MostClassesAway). Reading two further finds the same
+        // commands on both branches: a game update whose helper chain is longer fails here, for a review of the bound, rather than going unread.
+        var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
+        if (!File.Exists(path)) return; // no decompile of this branch here
+        var code = BranchCode.Of(path);
+        var commands = code.Assembly.GetType(typeof(CreatureCmd).FullName!)!;
+        var creature = code.Assembly.GetType(typeof(Creature).FullName!)!;
+        Assert.Equal(HpCommands.Reach(commands, creature, HpProperties, code.Read).Changing.Order(StringComparer.Ordinal),
+            HpCommands.Reach(commands, creature, HpProperties, code.Read, mostClassesAway: HpCommands.MostClassesAway + 2).Changing.Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void ACallThroughAnotherClassToAnHpStoreIsFollowed()
     {
