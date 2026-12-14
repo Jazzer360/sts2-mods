@@ -3132,7 +3132,7 @@ public static class ProgramReader
                     if (field.Name.Contains(">5__", StringComparison.Ordinal) && instruction.OpCode == OpCodes.Ldfld
                         && PassedOut(FieldAddress(field.Name), at, depth) is { } givenOut)
                         return (givenOut, receiver.Start);
-                    var named = new NamedValue(FieldName(field.Name));
+                    var named = new NamedValue(ParameterFieldName(field));
                     // A parameter the state machine keeps, set by the body before this read (Personal Hive's `dealer = dealer.PetOwner.Creature` for
                     // Osty's hit): its last store on each way, else what it was given.
                     if (field.DeclaringType.Contains(">d__", StringComparison.Ordinal) && !field.Name.StartsWith('<')
@@ -4378,6 +4378,19 @@ public static class ProgramReader
             }
             return found;
         }
+
+        /// <summary>
+        /// The name a state machine's field is read by: a parameter it keeps of the play (its CardPlay), by its type whatever the method names it (decision
+        /// #862: another mod's OnPlay(..., CardPlay play)), "cardPlay" as every game class names it, so what reads the play's target, player or card reads
+        /// it there too; any other field by its own name.
+        /// </summary>
+        private static string ParameterFieldName(CodeMember field) =>
+            field.DeclaringType.Contains(">d__", StringComparison.Ordinal) && !field.Name.StartsWith('<') && field.ValueType == nameof(MegaCrit.Sts2.Core.Entities.Cards.CardPlay)
+                ? PlayParameter
+                : FieldName(field.Name);
+
+        /// <summary>The game's name for a method's CardPlay parameter (decision #862: ParameterFieldName).</summary>
+        private const string PlayParameter = "cardPlay";
 
         /// <summary>"&lt;&gt;4__this" is the card; "&lt;target&gt;5__2" is the local "target"; a parameter keeps its name.</summary>
         private static string FieldName(string field)

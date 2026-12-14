@@ -41,6 +41,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Intent Forecast: a later turn whose move, roll or effect tests an enemy's HP, whether an enemy lives, or how many enemies are left (a Lightning orb's hit, Magic Bomb's blast while its caster lives) shows `?` where poison, Doom or another loss the forecast doesn't follow could change the answer by then, where it showed the answer as the board stands now; the same for a later attack or orb at the enemy with the least HP. A move's test of whether its own enemy lives (the Fabricator's after its own attack) reads it alive, as the forecast shows what an enemy does while it lives.
 - The play check no longer reports a shot's Impaled as unexplained when Explosive Arrows kills the target it impaled (Impaled comes off the dead target in the same play).
 - With Proc Tags off, the play check no longer counts each play as not fully checked because no tabs were drawn in your hand: there are none to compare, and the play itself is still checked.
+- Cards from another mod whose code names a card play differently from the game's cards (a power applied to the card's target) get their tabs and Play Preview, where they showed `?`.
 
 #### Changed
 - Every play check report carries the simulator's start state and the card's play at the enemy it was played at, so a report about a missing or wrong tab can be replayed offline, as forecast reports can.
