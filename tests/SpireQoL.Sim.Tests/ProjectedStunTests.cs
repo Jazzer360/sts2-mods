@@ -116,8 +116,11 @@ public class ProjectedStunTests
         ["DIZZY_MOVE"] = new MoveNodeMove("DIZZY_MOVE", FollowUp: "SLAM_MOVE"),
     }, InitialId: "SLAM_MOVE");
 
-    /// <summary>The Slammer's projection; <paramref name="withAJabber"/>: a Jabber after it, whose Jab follows itself, so the projection goes on past a turn the Slammer has no roll for.</summary>
-    private static Projection SlamProjection(string? stunnedAs, bool withAJabber = false)
+    /// <summary>
+    /// The Slammer's projection; <paramref name="withAJabber"/>: a Jabber after it, whose Jab follows itself, so the projection goes on past a turn the
+    /// Slammer has no roll for; <paramref name="withAPicker"/>: a Picker after it whose rules ask the Slammer's next move (PickerOnDizzy).
+    /// </summary>
+    private static Projection SlamProjection(string? stunnedAs, bool withAJabber = false, bool withAPicker = false)
     {
         var slam = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 1), new MoveStunAction(stunnedAs) };
         var bug = new SimEnemy
@@ -143,12 +146,45 @@ public class ProjectedStunTests
                 ["JAB_MOVE"] = new("JAB_MOVE") { Intent = new List<IntentHit> { new(Base: 4) }, Actions = jab },
             });
         }
+        if (withAPicker)
+        {
+            state.Enemies.Add(new SimEnemy { Id = Picker, Name = "Picker", Monster = "Picker", Hp = 20, MaxHp = 20, NextMoveId = "A", CanTransitionAway = true });
+            rolling[Picker] = PickerOnDizzy();
+        }
         rolling[Bug] = new ProjectedRules(SlamGraph, "SLAM_MOVE", "SLAM_MOVE", new[] { "SLAM_MOVE" }, new Dictionary<string, ProjectedMove>
         {
             ["SLAM_MOVE"] = new("SLAM_MOVE") { Intent = new List<IntentHit> { new(Base: 6) }, Actions = slam },
             ["DIZZY_MOVE"] = new("DIZZY_MOVE") { Actions = Array.Empty<SimAction>() },
         });
         return SimEngine.Project(state, Array.Empty<IReadOnlyList<ProjectedChoice>>(), rolling);
+    }
+
+    /// <summary>A Picker's rules: after A, B while no teammate's next move is DIZZY_MOVE, else A; B goes on to A. Its next roll is the pick.</summary>
+    private static ProjectedRules PickerOnDizzy()
+    {
+        var onDizzy = new CountCondition(SimCounted.SideNextMove, SimCompare.Greater, Than: 0) { Move = "DIZZY_MOVE", ExcludingItself = true };
+        var graph = new MoveGraph(new Dictionary<string, MoveNode>
+        {
+            ["A"] = new MoveNodeMove("A", FollowUp: "PICK"),
+            ["PICK"] = new MoveNodeConditional("PICK", new List<(string, bool?)> { ("B", null), ("A", null) }) { Conditions = new SimCondition?[] { new NotCondition(onDizzy), new KnownCondition(Holds: true) } },
+            ["B"] = new MoveNodeMove("B", FollowUp: "A"),
+        }, InitialId: "A");
+        var moves = new[] { "A", "B" }.ToDictionary(move => move, move => new ProjectedMove(move) { Actions = Array.Empty<SimAction>() });
+        return new ProjectedRules(graph, "A", "PICK", new[] { "A" }, moves);
+    }
+
+    [Fact]
+    public void AStunnedEnemysNextMoveAsTheTurnRollsIsTheStunnedOne()
+    {
+        // Decision #832: a stun not yet made is the enemy's next move as its turn rolls (the STUNNED move can't transition away before it's made), and
+        // its id is Creature.StunInternal's, whatever code it runs. Read as its own Dizzy (decision #647), the Slammer's turns are Dizzy, Slam, Dizzy, but
+        // its next move as the Picker rolls after it is STUNNED each time it's stunned, never DIZZY_MOVE: the Picker takes B, A, then B again, where it
+        // took A after Dizzy (its rules answered on the move of its own the forecast draws).
+        string[] Picks(Projection projection) => projection.ForecastOf(Picker)!.Select(turn => Assert.Single(turn.Moves).Move).ToArray();
+        Assert.Equal(new[] { "B", "A", "B" }, Picks(SlamProjection(stunnedAs: "DIZZY_MOVE", withAPicker: true)));
+        // A stun none of its own moves is: its rolls end before the stunned turn, which is its next move all the same (B, where it wasn't known); past
+        // it, its next move isn't known, and the Picker's pick after that isn't either.
+        Assert.Equal(new[] { "B", "A" }, Picks(SlamProjection(stunnedAs: null, withAPicker: true)));
     }
 
     [Fact]
@@ -300,8 +336,9 @@ public class ProjectedStunTests
     public void AStunnedGivenEnemysNextMoveIsntItsGivenOne()
     {
         // A rolled enemy after it takes B only while no teammate's next move is Roar, else A (neither answered as its rules were read). The roarer, given
-        // Roar, is stunned by its own move on screen: its next move as the turn rolls is the STUNNED one, whose id isn't read (SimEngine.Stun), never the
-        // Roar the forecast gave it, so the picker's roll can't be told: its forecast ends before it.
+        // Roar, is stunned by its own move on screen: its next move as the turn rolls is the STUNNED one (decision #832: Creature.StunInternal's id,
+        // SimEngine.StunnedMoveId), never the Roar the forecast gave it, so the picker takes B, then A (B's follow-up); the roll after that asks the
+        // roarer's next move past its stunned turn, off the moves the forecast gave it (decision #827): not known, so its forecast ends there.
         var onRoar = new CountCondition(SimCounted.SideNextMove, SimCompare.Greater, Than: 0) { Move = "ROAR_MOVE", ExcludingItself = true };
         var graph = new MoveGraph(new Dictionary<string, MoveNode>
         {
@@ -312,7 +349,8 @@ public class ProjectedStunTests
         var moves = new[] { "A", "B" }.ToDictionary(move => move, move => new ProjectedMove(move) { Actions = Array.Empty<SimAction>() });
         var rules = new Dictionary<int, ProjectedRules> { [Picker] = new(graph, "A", "PICK", new[] { "A" }, moves) };
         SimEnemy NewPicker() => new() { Id = Picker, Name = "Picker", Monster = "Picker", Hp = 20, NextMoveId = "A" };
-        Assert.Empty(GivenProjection(RoarerWith(new SimAction[] { new MoveStunAction() }), rules, NewPicker()).ForecastOf(Picker)!);
+        var stunned = GivenProjection(RoarerWith(new SimAction[] { new MoveStunAction() }), rules, NewPicker()).ForecastOf(Picker)!;
+        Assert.Equal(new[] { "B", "A" }, stunned.Select(turn => Assert.Single(turn.Moves).Move));
         // Stunned by Shriek at its poison tick before its move on screen, its stunned move made by the turn's roll: its next move is the stun's
         // follow-up, not the Roar the forecast gave it either.
         var shrieking = RoarerWith(Array.Empty<SimAction>());

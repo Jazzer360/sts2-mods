@@ -232,10 +232,12 @@ public static partial class SimAdapter
                                 var spawn = Spawn(type, monster, combat, taken);
                                 if (made != null && madePowers.TryGetValue(made, out var applied))
                                     foreach (var (power, amount) in applied) spawn = spawn with { Powers = spawn.Powers.Add(power, delta: amount) };
+                                var (rolled, unrolled) = JoiningCanTransitionAway(type, properties, combat);
                                 (spawns ??= new List<SimSpawn>()).Add(spawn with
                                 {
                                     Source = source, Monster = name, UniqueFromEarlier = madeAsAdded, At = add.Offset,
                                     Spawns = JoinedSpawnsOf(type, properties, spawn.Powers, combat, depth),
+                                    RolledCanTransitionAway = rolled, UnrolledCanTransitionAway = unrolled,
                                 });
                                 break;
                             }
@@ -515,6 +517,62 @@ public static partial class SimAdapter
             property.SetValue(monster, given);
         }
         return monster;
+    }
+
+    /// <summary>What a monster joining holds as its next move's MoveState.CanTransitionAway (JoiningCanTransitionAway), per fight, by class and what's set.</summary>
+    private static readonly ConditionalWeakTable<ICombatState, System.Collections.Concurrent.ConcurrentDictionary<string, (bool? Rolled, bool? Unrolled)>> JoiningTransitions = new();
+
+    /// <summary>
+    /// Whether the next move a monster joining holds can transition away (decision #830: what a stun on it asks, SimEngine.StunTakes), as CreatureCmd.Add
+    /// leaves it on both branches. <c>Unrolled</c>, joining on the enemies' turn: the move a new monster holds before its first roll (MonsterModel.NextMove's
+    /// first value). <c>Rolled</c>, joining on the players' turn, where CombatManager.AfterCreatureAdded rolls its first move: the first move its rules give
+    /// (MonsterMoveStateMachine.FindNextMoveState keeps an initial state that's a move, else walks its branches to one), never made yet, so false only for
+    /// one it must make once first (MoveState.MustPerformOnceBeforeTransitioning); where the branches reach moves that differ there, null. Read on a copy
+    /// set up as <paramref name="properties"/> sets it (MadeMonster), on a creature of its own off the board, its machine made as AddCreature makes it
+    /// (MonsterModel.SetUpForCombat). Null where it can't be read.
+    /// </summary>
+    internal static (bool? Rolled, bool? Unrolled) JoiningCanTransitionAway(Type type, IReadOnlyList<(string Property, object? Value)> properties, ICombatState combat)
+    {
+        var key = type.Name + ":" + string.Join(";", properties.Select(property => property.Property + "=" + property.Value));
+        return JoiningTransitions.GetOrCreateValue(combat).GetOrAdd(key, _ => ReadJoiningCanTransitionAway(type, properties, combat));
+    }
+
+    private static (bool? Rolled, bool? Unrolled) ReadJoiningCanTransitionAway(Type type, IReadOnlyList<(string Property, object? Value)> properties, ICombatState combat)
+    {
+        try
+        {
+            if (MadeMonster(type, properties) is not { } monster) return (null, null);
+            _ = new Creature(monster, MegaCrit.Sts2.Core.Combat.CombatSide.Enemy, slotName: null) { CombatState = combat };
+            monster.SetUpForCombat();
+            var unrolled = CanTransitionAway(monster.NextMove);
+            if (monster.MoveStateMachine is not { } machine || IntentReader.Graph(machine, monster) is not { } graph) return (null, unrolled);
+            // Its initial state, which its list of states may not hold (Myte's INIT_MOVE): IntentReader.InitialNode.
+            var initial = graph.Nodes.ContainsKey(graph.InitialId) ? null : IntentReader.InitialNode(machine, monster);
+            var firstMoves = new HashSet<string>(StringComparer.Ordinal);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var waiting = new Stack<string>();
+            waiting.Push(graph.InitialId);
+            while (waiting.Count > 0)
+            {
+                var id = waiting.Pop();
+                if (!seen.Add(id)) continue;
+                switch (graph.Nodes.GetValueOrDefault(id) ?? (id == graph.InitialId ? initial : null))
+                {
+                    case MoveNodeMove: firstMoves.Add(id); break;
+                    case MoveNodeRandom random: foreach (var branch in random.Branches) waiting.Push(branch.To); break;
+                    case MoveNodeConditional conditional: foreach (var branch in conditional.Branches) waiting.Push(branch.To); break;
+                    // A state the graph doesn't hold (an empty next state goes back to the initial one): not read.
+                    default: return (null, unrolled);
+                }
+            }
+            var each = firstMoves.Select(id => machine.States.GetValueOrDefault(id) is MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine.MoveState move ? CanTransitionAway(move) : null).Distinct().ToList();
+            return (each is [{ } rolled] ? rolled : null, unrolled);
+        }
+        catch (Exception exception)
+        {
+            ModEntry.Log.Detail($"[sim] the first move of a {type.Name} joining couldn't be read: {exception.GetType().Name}: {exception.Message}");
+            return (null, null);
+        }
     }
 
     /// <summary>A monster added as its class makes it, nothing set on it first.</summary>

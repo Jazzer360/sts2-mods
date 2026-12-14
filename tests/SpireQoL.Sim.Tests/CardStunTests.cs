@@ -82,4 +82,23 @@ public class CardStunTests
         SimEngine.Stun(stunned.Enemies[0]);
         Assert.False(stunned.Enemies[0].CanTransitionAway);
     }
+
+    [Fact]
+    public void AStunnedEnemysNextMoveIsTheStunnedOne()
+    {
+        // Creature.StunInternal's move is "STUNNED" on both branches (StunnedMoveTests), whatever its code: a teammate's rules that ask its side's next
+        // moves (Queen's: SimCounted.SideNextMove) are answered, where the id was left unread (decision #832). Its own move named before is no longer.
+        var callIt = new CountCondition(SimCounted.SideNextMove, SimCompare.Greater, Than: 0) { Move = "CALL", ExcludingItself = true };
+        var fight = Fight();
+        fight.Enemies[0].NextMoveId = "CALL";
+        fight.Enemies[1].NextMoveId = "STRIKE";
+        Assert.True(SimEngine.Holds(fight, callIt, monster: 1));
+        var branch = Assert.Single(SimEngine.Run(fight, Whistle(damage: 3)).Branches);
+        Assert.Equal(SimEngine.StunnedMoveId, branch.Enemy(id: 0)!.NextMoveId);
+        Assert.False(SimEngine.Holds(branch, callIt, monster: 1));
+        // A stun that doesn't take (its next move must be made first) leaves its next move as it was.
+        var held = Fight(canTransitionAway: false);
+        held.Enemies[0].NextMoveId = "CALL";
+        Assert.Equal("CALL", Assert.Single(SimEngine.Run(held, Whistle(damage: 3)).Branches).Enemy(id: 0)!.NextMoveId);
+    }
 }

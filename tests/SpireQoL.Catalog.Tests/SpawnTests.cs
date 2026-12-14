@@ -121,7 +121,28 @@ public class SpawnTests
             Assert.Equal(range, spawn.Hp);
             Assert.True(spawn.UniqueFromEarlier);
             Assert.Equal(0, spawn.Powers.Count);
+            // Decision #830: its first move (StartStunned: Spawned, an ordinary move) can transition away, so a stun as it joins takes; so can the
+            // move it holds before its first roll.
+            Assert.True(spawn.RolledCanTransitionAway);
+            Assert.True(spawn.UnrolledCanTransitionAway);
         });
+    }
+
+    [Fact]
+    public void EveryMonstersNextMoveAsItJoinsIsRead()
+    {
+        // Decision #830: what a stun on a creature that joins asks (MoveState.CanTransitionAway), read for every monster as CreatureCmd.Add leaves it:
+        // the move it holds before its first roll (the enemies' turn), and its first move (the players' turn). A first move it must make once
+        // first (MustPerformOnceBeforeTransitioning) would be false: none is, today; one whose first moves differ there would be unread.
+        var fight = new GameFight();
+        var unread = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var type in typeof(MonsterModel).Assembly.GetTypes().Where(type => typeof(MonsterModel).IsAssignableFrom(type) && !type.IsAbstract))
+        {
+            var (rolled, unrolled) = SimAdapter.JoiningCanTransitionAway(type, properties: Array.Empty<(string, object?)>(), fight.Combat);
+            if (rolled != true) unread.Add($"{type.Name}: first move {rolled?.ToString() ?? "unread"}");
+            if (unrolled != true) unread.Add($"{type.Name}: before its first roll {unrolled?.ToString() ?? "unread"}");
+        }
+        Assert.Empty(unread);
     }
 
     [Fact]

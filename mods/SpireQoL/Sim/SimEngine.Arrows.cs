@@ -249,6 +249,14 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// Whether a creature joining now holds a next move that can transition away (decision #830: what a stun on it asks, SimEngine.StunTakes), as
+    /// CreatureCmd.Add leaves it on both branches: on the enemies' turn the move a new monster holds before its first roll; on the players' turn its
+    /// first move, which CombatManager.AfterCreatureAdded rolls as it joins (CombatState.CurrentSide == Player). Null where its spawn didn't read it.
+    /// </summary>
+    internal static bool? JoinsCanTransitionAway(SimState state, SimSpawn spawn) =>
+        state.EnemiesSideNow ? spawn.UnrolledCanTransitionAway : spawn.RolledCanTransitionAway;
+
+    /// <summary>
     /// A creature an enemy's death adds (SimEnemy.Spawns, the next of its source's: Infested's Wrigglers, Stock's next Axebot, Surprise's gremlins),
     /// with the next id (the adapter numbers enemies in the game's order, so a creature added last is next), a branch per HP it can start with, each
     /// its share (Creature.SetUniqueMonsterHpValue: one made as it's added has none the creatures its death added before it joined with, unless
@@ -290,6 +298,7 @@ public static partial class SimEngine
             {
                 Id = copy.NextEnemyId(), Name = spawn.Name, Monster = spawn.Monster ?? "", Hp = hps[index], Powers = SpawnPowers(copy, spawn.Powers),
                 AddedBy = pending.Dead, InSlot = inSlot, Fields = spawn.Fields, NextMoveId = spawn.NextMoveId, MaxHp = hps[index], Spawns = spawn.Spawns,
+                CanTransitionAway = JoinsCanTransitionAway(copy, spawn),
             });
             return copy;
         }).ToList();
@@ -427,6 +436,10 @@ public static partial class SimEngine
         state.PendingIntoDraw = ImmutableArray<PendingMade>.Empty;
         state.PendingSpawns = ImmutableArray<PendingSpawn>.Empty;
         state.PendingPowers = ImmutableArray<PendingPower>.Empty;
+        // Where the creatures a death adds come in, and whether anything raised with them waits to be told after them (ToldAfterTheyJoined).
+        var joinedFrom = state.Enemies.Count;
+        var toldAfterThem = !spawns.IsEmpty && (!pending.IsEmpty || !intoDraw.IsEmpty || !powers.IsEmpty);
+        var addedBy = spawns.IsEmpty ? null : state.Enemy(spawns[0].Dead)?.Name;
         IEnumerable<SimState> states = new[] { state };
         foreach (var spawn in spawns) states = Then(states.ToList(), branch => Spawn(branch, spawn));
         // A hit that ended the fight: what it raised reaches no one (each is a combat hook's dispatch or a command that returns once the fight is
@@ -444,6 +457,29 @@ public static partial class SimEngine
             // decision #529).
             states = Then(states.ToList(), branch => ProcCardEvent(branch, cardEvent, count, player, indirect: false, tally, amount: raised.Amount));
         }
-        return Then(states.ToList(), DrainPending);
+        var drained = Then(states.ToList(), DrainPending);
+        if (toldAfterThem) foreach (var branch in drained) ToldAfterTheyJoined(branch, joinedFrom, addedBy);
+        return drained;
     }
+
+    /// <summary>
+    /// What a death's listeners set off can't branch inside it, so it waits for the hit to be over (DrainPending), and is told after the creatures that
+    /// death adds have joined. The game tells it as it's raised, inside Hook.AfterDeath: a listener before the one adding them (Gremlin Horn's draw
+    /// before Infested's Wrigglers, its draw setting off your Speedster) acts before they're there, and a death it sets off is told inside the first
+    /// (decision #833). Where a creature that joined there is hit by then (below its max HP), the order made a difference the simulator doesn't
+    /// follow: unknown, with why. Any other order there changes nothing a joined creature shows.
+    /// </summary>
+    private static void ToldAfterTheyJoined(SimState state, int joinedFrom, string? addedBy)
+    {
+        if (state.Unmodelled != null) return;
+        for (var i = joinedFrom; i < state.Enemies.Count; i++)
+            if (state.Enemies[i] is { AddedBy: not null } joined && joined.Hp < joined.MaxHp)
+            {
+                state.Unmodelled = JoinedBeforeItsDeathWasTold(addedBy ?? "an enemy", joined.Name);
+                return;
+            }
+    }
+
+    internal static string JoinedBeforeItsDeathWasTold(string dead, string joined) =>
+        $"what {dead}'s death set off before its {joined} joined is followed after it joined, and hits it";
 }

@@ -13,7 +13,7 @@ namespace SpireQoL.Sim.Tests;
 ///    comparison is wrong, not the simulator.
 /// Expectation fields (all optional): takenMin/takenMax (HP you lose), deadBeforeActing and
 /// aliveBeforeActing (enemy ids, every branch), hpAtTurnEnd ({ id: [min, max] }), throughBlock
-/// ({ id: [min, max] }).
+/// ({ id: [min, max] }), teammateTaken (HP each teammate loses: { teammate index: [min, max] }), youDie (in every branch, or in none).
 /// </summary>
 public class ReplayTests
 {
@@ -64,6 +64,17 @@ public class ReplayTests
                 Assert.Equal(jsonProperty.Value[1].GetInt32(), outcome.HpAtTurnEndMax(id));
             }
         }
+        if (expect.TryGetProperty("teammateTaken", out var teammates))
+        {
+            foreach (var jsonProperty in teammates.EnumerateObject())
+            {
+                var teammateIndex = int.Parse(jsonProperty.Name);
+                Assert.Equal(jsonProperty.Value[0].GetInt32(), outcome.TeammateTakenMin(teammateIndex));
+                Assert.Equal(jsonProperty.Value[1].GetInt32(), outcome.TeammateTakenMax(teammateIndex));
+            }
+        }
+        if (expect.TryGetProperty("youDie", out var youDie))
+            Assert.All(outcome.Branches, branch => Assert.Equal(youDie.GetBoolean(), branch.You.Died));
         if (expect.TryGetProperty("throughBlock", out var through))
         {
             foreach (var jsonProperty in through.EnumerateObject())

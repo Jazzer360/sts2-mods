@@ -223,6 +223,64 @@ public class FightEndTests
     }
 
     /// <summary>
+    /// A death inside another's AfterDeath (decision #828, nested), as the game has it: Gremlin Horn's draw on the Phrog Parasite's death sets off your
+    /// Speedster, whose damage to every enemy kills the last other one (CreatureCmd.Damage inside Hook.AfterDeath: its own CreatureCmd.Kill runs there).
+    /// The Parasite's death is still being told (its Infested still on it), so it holds the fight open through the nested death's AfterDeath: the horn's
+    /// energy and draw come for that death too (its Speedster hit reaching no one), and only then does Infested bring its Wrigglers in, untouched. The
+    /// simulator can't branch inside a death, so the horn's draw waits for the hit to be over (DrainPending), after the Wrigglers joined: both deaths
+    /// are told (DeathBeingTold cleared after each), with the energy and draws the game gives, but both Speedster hits land on the Wrigglers, which the
+    /// game's don't. That order isn't followed: unknown, with why (decision #833), never the Wrigglers' HP as exact.
+    /// </summary>
+    [Fact]
+    public void ADeathInsideAnotherDeathsAfterDeathIsToldBeforeTheCreaturesTheFirstAdds()
+    {
+        static SimState Board()
+        {
+            var parasite = new SimEnemy
+            {
+                Id = 0, Name = "Phrog Parasite", Monster = "PhrogParasite", Hp = 8, MaxHp = 66, Hits = { 3 }, IntendsToAttack = true,
+                Powers = PowerSet.Empty.With(PowerId.Infested, amount: 4),
+                Spawns = Enumerable.Range(18, 4).Select(hp => new SimSpawn("Wriggler", new[] { hp }) { Source = PowerId.Infested, Monster = "Wriggler", UniqueFromEarlier = true }).ToList(),
+            };
+            var state = new SimState { TurnNumber = 4, Enemies = { parasite, Enemy(id: 1, hp: 1) } };
+            state.You.Hp = 32;
+            state.You.MaxHp = 70;
+            state.You.HandCount = 1;
+            state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("plain"), Count: 2) } };
+            state.You.Relics = state.You.Relics.With(RelicId.GremlinHorn, 0);
+            state.Vars[$"{Who.You}:{RelicId.GremlinHorn}:Energy"] = 1;
+            state.Vars[$"{Who.You}:{RelicId.GremlinHorn}:Cards"] = 1;
+            state.You.Powers = state.You.Powers.With(PowerId.Speedster, amount: 1);
+            return state;
+        }
+        var shiv = new SimCard(CardId.Shiv.Name, SimCardType.Attack) { ExhaustsSelf = true };
+        var play = new SimPlay
+        {
+            Name = CardId.Shiv.Name, IsAttack = true, HandCard = 7, HandDelta = -1, TargetId = 0,
+            Card = new SimCardPlay(shiv, Who.You, Target: 0, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+            Body = { Attack(baseDamage: 8) with { TargetId = 0 } },
+            After = { new CardEventAction(CardEvent.Exhausted, Count: 1) { Card = shiv } },
+        };
+        var after = Assert.Single(SimEngine.Run(Board(), play).Branches);
+        Assert.Equal(SimEngine.JoinedBeforeItsDeathWasTold("Phrog Parasite", "Wriggler"), after.Unmodelled);
+        Assert.False(after.Enemy(id: 0)!.Alive);
+        Assert.False(after.Enemy(id: 1)!.Alive);
+        // The horn on each death, the second told while the first still holds the fight open: two energy, two cards drawn.
+        Assert.Equal(2, after.You.Energy);
+        Assert.Equal(2, after.You.Drawn);
+        Assert.Equal(2, after.Fired[PowerId.Speedster.Name]);
+        // Infested told last: its four Wrigglers join, and neither death is still being told.
+        Assert.Equal(4, after.Enemies.Count(enemy => enemy.Alive));
+        Assert.All(after.Enemies, enemy => Assert.False(enemy.DeathBeingTold));
+        // Without Speedster nothing the horn sets off reaches them: they join untouched, and the outcome is exact.
+        var withoutSpeedster = Board();
+        withoutSpeedster.You.Powers = withoutSpeedster.You.Powers.Without(PowerId.Speedster);
+        var exact = Assert.Single(SimEngine.Run(withoutSpeedster, play).Branches);
+        Assert.Null(exact.Unmodelled);
+        Assert.Equal(new[] { 18, 19, 20, 21 }, exact.Enemies.Where(enemy => enemy.AddedBy != null).Select(enemy => enemy.Hp).Order());
+    }
+
+    /// <summary>
     /// OstyCmd.Summon has no guard of its own: once the fight is ending, Hook.ModifySummonAmount reaches no one, and with Osty alive
     /// CreatureCmd.GainMaxHp raises his max HP while its Heal returns (CreatureCmd.Heal: IsEnding and not a player); the fight's log still has the
     /// summon (CombatHistory.Summoned), and Hook.AfterSummon reaches no one. A dead Osty is set to the amount's max HP and stays at 0 (the heal

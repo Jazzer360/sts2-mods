@@ -1314,10 +1314,12 @@ public static partial class SimAdapter
         var joinsWith = spawn.Powers;
         foreach (var entry in afterJoin.Items) joinsWith = joinsWith.Add(entry.Name, delta: entry.Amount);
         var joining = JoinReadingOf(context.Combat);
+        var (rolled, unrolled) = JoiningCanTransitionAway(type, NoSetUp, context.Combat);
         return spawn with
         {
             Monster = type.Name, UniqueFromEarlier = true, JoinUnread = joining.Unread, JoinPowers = joining.Powers, Fields = MoveConditions.CounterFields(monster, NamedCounts.Empty),
             NextMoveId = NewMonstersMove, Slot = SlotOf(add, context.Combat), Spawns = JoinedSpawnsOf(type, NoSetUp, joinsWith, context.Combat, depth: 0),
+            RolledCanTransitionAway = rolled, UnrolledCanTransitionAway = unrolled,
         };
     }
 

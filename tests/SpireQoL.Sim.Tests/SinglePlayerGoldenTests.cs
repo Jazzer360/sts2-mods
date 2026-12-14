@@ -20,7 +20,13 @@ public class SinglePlayerGoldenTests
     [Fact]
     public void SinglePlayerOutcomesAreUnchanged()
     {
-        var actual = Enumerable.Range(0, Scenarios).Select(scenario => $"{scenario} {Fingerprint(Scenario(scenario))}").ToList();
+        var outcomes = Enumerable.Range(0, Scenarios).Select(Scenario).Select(scenario => SimEngine.Run(scenario.State, scenario.Play)).ToList();
+        var actual = outcomes.Select((outcome, scenario) => $"{scenario} {Fingerprint(outcome)}").ToList();
+        // Every generated enemy's next move is an ordinary one (decision #831): its Imbalanced stun is followed exactly, never unknown for want of the flag.
+        var stunsUnknown = outcomes.Select((outcome, scenario) => (outcome, scenario))
+            .Where(pair => pair.outcome.Branches.Any(branch => branch.Unmodelled?.EndsWith("is stunned only if its next move can transition away, which isn't known", StringComparison.Ordinal) == true))
+            .Select(pair => pair.scenario).ToList();
+        Assert.True(stunsUnknown.Count == 0, $"a stun unknown in scenarios {string.Join(", ", stunsUnknown.Take(10))}");
         if (Environment.GetEnvironmentVariable("SPIREQOL_UPDATE_GOLDEN") == "1")
         {
             File.WriteAllLines(SourceGoldenPath, actual);
@@ -52,6 +58,8 @@ public class SinglePlayerGoldenTests
             {
                 Id = i, Name = $"E{i}", Hp = random.Next(1, 60), Block = random.Next(0, 3) == 0 ? random.Next(1, 15) : 0,
                 Hits = Enumerable.Range(0, random.Next(0, 4)).Select(_ => random.Next(1, 14)).ToList(),
+                // An ordinary move, as the adapter reads a living enemy's (decision #831): an Imbalanced stun is followed exactly, not unknown.
+                CanTransitionAway = true,
             };
             if (random.Next(6) == 0) enemy.Thorns = random.Next(1, 4);
             if (random.Next(6) == 0) enemy.Barricade = true;
@@ -110,9 +118,8 @@ public class SinglePlayerGoldenTests
     }
 
     /// <summary>What a single-player outcome says: every branch's numbers that predictions read, sorted.</summary>
-    private static string Fingerprint((SimState State, SimPlay? Play) statePlay)
+    private static string Fingerprint(SimOutcome outcome)
     {
-        var outcome = SimEngine.Run(statePlay.State, statePlay.Play);
         var text = new StringBuilder();
         text.Append($"T{outcome.Truncated} K[{string.Join(",", outcome.KilledByPlayInAll.OrderBy(enemyId => enemyId))}|{string.Join(",", outcome.KilledByPlayInAny.OrderBy(enemyId => enemyId))}] ");
         text.Append($"B{outcome.PlayBlockGainsMax} {outcome.PlayKillsInAll} {outcome.PlayBreaksBlockInAll} ");

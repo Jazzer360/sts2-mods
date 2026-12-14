@@ -25,9 +25,11 @@ internal static class MovePowers
 
     /// <summary>
     /// Per perform method: each Apply call's power, how its amount is read (a constant or a getter), or nothing; and whether it runs
-    /// on every way through the move (<paramref name="Certain"/>) or only on some branches (decision #109).
+    /// on every way through the move (<paramref name="Certain"/>) or only on some branches (decision #109). <paramref name="OnItsOwnCreature"/>: its
+    /// target is the move's own monster (base.Creature, pushed just before the amount: the Ceremonial Beast's Stamp gives itself Plow, a debuff).
     /// </summary>
-    internal sealed record Call(Type Power, decimal? Constant, MethodInfo? Getter, bool Certain = true, bool Negated = false, Arithmetic? Combined = null);
+    internal sealed record Call(Type Power, decimal? Constant, MethodInfo? Getter, bool Certain = true, bool Negated = false, Arithmetic? Combined = null,
+        bool OnItsOwnCreature = false);
 
     /// <summary>
     /// The amount is its first number combined with another the monster keeps (Axebot's Boot Up: BootUpStrGain * RespawnCount): the
@@ -80,7 +82,7 @@ internal static class MovePowers
                 var amount = Evaluate(monster, call.Constant, call.Getter, call.Combined);
                 if (changed is { Count: > 0 } && (Reads(call.Getter, changed) || Reads(call.Combined?.Right, changed))) amount = null;
                 if (call.Negated && amount is { } positive) amount = -positive; // -SpikenAmount: Toadpole's Spike Spit takes its Thorns away
-                if (amount is { } given) amount = ScaledForPlayers(monster, call.Power, given);
+                if (amount is { } given) amount = ScaledForPlayers(monster, call.Power, given, call.OnItsOwnCreature);
                 result.Add(new Applied(call.Power, amount, Maybe: !call.Certain));
             }
             if (result.Any(applied => applied.Maybe))
@@ -97,18 +99,20 @@ internal static class MovePowers
     }
 
     /// <summary>
-    /// A buff a move gives the enemy side as PowerCmd.Apply lands it in a fight of more than one player: the power's own GetScaledAmountForMultiplayer
-    /// when its ShouldScaleInMultiplayer is true (the game's code, called on its canonical model), else as the move gives it. A dev review: Thieving
-    /// Hopper's Flutter showed 5 in a two-player fight and landed 12. A debuff lands on a player, which PowerCmd.Apply never scales.
+    /// A power a move gives the enemy side as PowerCmd.Apply lands it in a fight of more than one player: the power's own GetScaledAmountForMultiplayer
+    /// when its ShouldScaleInMultiplayer is true (the game's code, called on its canonical model), else as the move gives it. PowerCmd.Apply scales one
+    /// landing on an enemy whatever its type: a buff (it lands on the enemy side, as its intent says), and a debuff the move gives its own monster
+    /// (<paramref name="onItsOwnCreature"/>, decision #834: the Ceremonial Beast's Plow showed 150 in a two-player fight and landed 330). A dev review: Thieving
+    /// Hopper's Flutter showed 5 in a two-player fight and landed 12. Any other debuff lands on a player, which PowerCmd.Apply never scales.
     /// </summary>
-    private static decimal ScaledForPlayers(MonsterModel monster, Type power, decimal amount)
+    private static decimal ScaledForPlayers(MonsterModel monster, Type power, decimal amount, bool onItsOwnCreature)
     {
         try
         {
             // A canonical monster (the moves read outside a fight) has no creature: as the move gives it.
             if (monster.IsCanonical || monster.Creature is not { CombatState: { } combat } creature || combat.Players.Count <= 1) return amount;
             var canonical = ModelDb.GetById<PowerModel>(ModelDb.GetId(power));
-            if (!canonical.ShouldScaleInMultiplayer || canonical.Type != MegaCrit.Sts2.Core.Entities.Powers.PowerType.Buff) return amount;
+            if (!canonical.ShouldScaleInMultiplayer || canonical.Type != MegaCrit.Sts2.Core.Entities.Powers.PowerType.Buff && !onItsOwnCreature) return amount;
             return canonical.GetScaledAmountForMultiplayer(combat, creature, amount, creature, cardSource: null);
         }
         catch
@@ -317,6 +321,20 @@ internal static class MovePowers
         return calls;
     }
 
+    /// <summary>
+    /// PowerCmd.Apply's target, pushed just before its amount (at <paramref name="amountAt"/>), is the move's own monster (base.Creature): a
+    /// MonsterModel.get_Creature call right before the amount, or right before the load of the monster an amount read from a getter of its own
+    /// (<paramref name="fromGetter"/>) starts with. A target pushed any other way (the move's targets, a creature looked up) isn't.
+    /// </summary>
+    private static bool TargetIsItsOwnCreature(List<CodeInstruction> code, int amountAt, bool fromGetter)
+    {
+        var at = amountAt - 1;
+        // The monster the getter is called on: a local or an argument, or the state machine's field holding it (ldarg.0, ldfld <>4__this).
+        if (fromGetter)
+            while (at >= 0 && amountAt - at <= 2 && (code[at].IsLdloc() || code[at].IsLdarg() || code[at].opcode == OpCodes.Ldfld)) at--;
+        return at >= 0 && code[at].operand is MethodInfo { Name: "get_Creature" } method && typeof(MonsterModel).IsAssignableFrom(method.DeclaringType);
+    }
+
     /// <summary>A MonsterModel.get_Creature call within <paramref name="span"/> instructions back from <paramref name="from"/>.</summary>
     private static bool OnOwnCreature(List<CodeInstruction> code, int from, int span)
     {
@@ -365,7 +383,8 @@ internal static class MovePowers
             if (power == null) continue;
             // A getter followed by a neg: the amount is minus that number (Toadpole's Spike Spit applies -SpikenAmount Thorns).
             calls.Add(AmountBefore(code, i) is var (constant, getter, from, combined)
-                ? new Call(power, constant, getter, Negated: getter != null && combined == null && from + 1 < code.Count && code[from + 1].opcode == OpCodes.Neg, Combined: combined)
+                ? new Call(power, constant, getter, Negated: getter != null && combined == null && from + 1 < code.Count && code[from + 1].opcode == OpCodes.Neg, Combined: combined,
+                    OnItsOwnCreature: TargetIsItsOwnCreature(code, from, getter != null))
                 : new Call(power, Constant: null, Getter: null));
             at.Add(i);
         }

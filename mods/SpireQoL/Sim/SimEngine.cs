@@ -1466,12 +1466,18 @@ public static partial class SimEngine
 
     internal static string StunNotKnown(string name) => $"{name} is stunned only if its next move can transition away, which isn't known";
 
+    /// <summary>
+    /// The id of the move every stun sets (Creature.StunInternal: new MoveState("STUNNED", ...), on both branches: StunnedMoveTests), whatever code it
+    /// runs: a stunned enemy's next move until the roll after it's made (decision #832: SimEnemy.NextMoveId).
+    /// </summary>
+    internal const string StunnedMoveId = "STUNNED";
+
     internal static void Stun(SimEnemy enemy)
     {
         enemy.Stunned = true;
         enemy.StunnedThisTurn = true;
         enemy.StunMade = false; // a new stun waits for its STUNNED move (decision #651)
-        enemy.NextMoveId = null; // its next move is the stun's now (Creature.StunInternal), whose id isn't read (decision #411)
+        enemy.NextMoveId = StunnedMoveId; // its next move is the stun's now (Creature.StunInternal), what a teammate's rules ask of it (decision #832)
         // The STUNNED move is made once before it transitions away (Creature.StunInternal's MustPerformOnceBeforeTransitioning): until it's made, another
         // stun or an unforced switch changes nothing (decision #829).
         enemy.CanTransitionAway = false;
@@ -3713,6 +3719,7 @@ public static partial class SimEngine
         {
             Id = id, Name = spawn.Name, Monster = spawn.Monster ?? "", Hp = hp, Powers = SpawnPowers(state, spawn.Powers), AddedBy = summoner.Id,
             InSlot = inSlot, Fields = spawn.Fields, NextMoveId = spawn.NextMoveId, MaxHp = hp, Spawns = spawn.Spawns, HpRolled = free.Count > 1 || rolled != null,
+            CanTransitionAway = JoinsCanTransitionAway(state, spawn),
         });
         foreach (var branch in AddedToCombat(state, id, spawn.JoinUnread, spawn.JoinPowers))
             if (!ReferenceEquals(branch, state)) state.Unmodelled ??= $"a creature joining the fight in the enemy turn ({spawn.Name}) branches, which the enemy turn doesn't follow";

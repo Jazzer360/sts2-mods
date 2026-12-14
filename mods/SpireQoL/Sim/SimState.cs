@@ -851,6 +851,22 @@ public sealed record SimSpawn(string Name, IReadOnlyList<int> Hp)
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? NextMoveId { get; init; }
 
+    /// <summary>
+    /// Whether the next move it joins with on the players' turn can transition away (MoveState.CanTransitionAway, decision #830): its first move, which
+    /// CombatManager.AfterCreatureAdded rolls as it joins then (its move rules' first state, or every move a first roll can reach where they agree),
+    /// never made yet, so false only for one it must make once first (MustPerformOnceBeforeTransitioning). What a stun on it then asks (SimEngine.StunTakes).
+    /// Null: not read.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? RolledCanTransitionAway { get; init; }
+
+    /// <summary>
+    /// Whether the next move it joins with on the enemies' turn can transition away (decision #830): the move a new monster holds before its first roll
+    /// (MonsterModel.NextMove's first value), which no roll replaces until the players' turn starts. Null: not read.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? UnrolledCanTransitionAway { get; init; }
+
     /// <summary>The slot it joins in (CreatureCmd.Add's slot), read from its code: what the encounter's free slots count (SimCounted.FreeSlots).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public SimSpawnSlot Slot { get; init; }

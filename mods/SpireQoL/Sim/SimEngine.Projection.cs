@@ -436,18 +436,24 @@ public static partial class SimEngine
             if (!rolling.TryGetValue(enemyId, out var roll))
             {
                 // One whose rules aren't read takes its forecast move: certain, it's its next move; else not known. Stunned, its next move is the
-                // stun's, whose id isn't read (SimEngine.Stun); off the moves the forecast gave it, not known (decision #827).
+                // stun's STUNNED one (decision #832: a stun it hasn't made, the roll keeps); off the moves the forecast gave it, not known (decision #827).
                 if (given.FirstOrDefault(choice => choice.EnemyId == enemyId) is { } choice && known)
                     foreach (var state in states!)
                     {
                         var enemy = state.Enemy(enemyId);
                         if (enemy == null) continue;
-                        var nextMove = choice.Options.Count == 1 && !enemy.Stunned && !enemy.OffItsForecast ? choice.Options[0].Move.Id : null;
+                        var nextMove = enemy.Stunned ? SimEngine.StunnedMoveId : choice.Options.Count == 1 && !enemy.OffItsForecast ? choice.Options[0].Move.Id : null;
                         if (enemy.NextMoveId != nextMove) state.MutableEnemy(enemyId)!.NextMoveId = nextMove;
                     }
                 continue;
             }
-            if (roll.Over) continue;
+            if (roll.Over)
+            {
+                // Its next move past its last roll the projection follows: a stun it then gained or a move set since (SimEngine.Stun, SetMove) is no longer
+                // its next once this roll is made, which isn't followed.
+                if (known) NotRolled(states!, enemyId);
+                continue;
+            }
             var asks = IntentForecast.AsksTheState(roll.Rules.Graph);
             IReadOnlyList<(string Move, double Chance)>? next = null;
             List<IReadOnlyList<(string Move, double Chance)>>? inEach = null;
@@ -475,7 +481,7 @@ public static partial class SimEngine
             {
                 roll.Over = true;
                 if (asks || askedApart) projection.UnknownRolls.Add(enemyId);
-                if (known) NextMoveIs(states!, enemyId, move: null);
+                if (known) NotRolled(states!, enemyId);
                 continue;
             }
             projection.Moves[enemyId].Add(new ForecastTurn(next));
@@ -493,9 +499,16 @@ public static partial class SimEngine
                 roll.Last = next[0].Move;
                 roll.Log.Add(next[0].Move);
                 if (states != null) foreach (var state in states) if (state.Enemy(enemyId) is { NextAfterStun: not null }) state.MutableEnemy(enemyId)!.NextAfterStun = null; // its stun's named move is rolled
-                // A stunned move of its own rolled (decision #647): it's the move given, its stun made there.
-                if (states != null) foreach (var state in states) if (state.Enemy(enemyId) is { Stunned: true, StunnedMove.OwnMove: { } own } && own == next[0].Move) StunSpent(state, enemyId);
+                // A stunned move of its own rolled (decision #647): it's the move given, its stun made there; its next move as this roll leaves it is the
+                // stun's STUNNED one all the same (decision #832: Creature.StunInternal's id, whatever code it runs).
                 if (known) NextMoveIs(states!, enemyId, next[0].Move);
+                if (states != null)
+                    foreach (var state in states)
+                        if (state.Enemy(enemyId) is { Stunned: true, StunnedMove.OwnMove: { } own } && own == next[0].Move)
+                        {
+                            StunSpent(state, enemyId);
+                            if (known) state.MutableEnemy(enemyId)!.NextMoveId = SimEngine.StunnedMoveId;
+                        }
             }
             choices.Add(new ProjectedChoice(enemyId, next.Select(option =>
                 (roll.Rules.Moves.GetValueOrDefault(option.Move) ?? new ProjectedMove(option.Move), option.Chance)).ToList()));
@@ -567,6 +580,17 @@ public static partial class SimEngine
             foreach (var (move, share) in inEach[Math.Min(i, inEach.Count - 1)])
                 more.Add((outcomes[i].Chance * share, new List<(int, string)>(outcomes[i].Moves) { (enemyId, move) }));
         return more;
+    }
+
+    /// <summary>
+    /// An enemy's next move in every branch where its roll stops being followed (decision #832): a stun it hasn't made yet is its STUNNED move, which
+    /// the roll keeps (MonsterMoveStateMachine.FindNextMoveState: it can't transition away before it's made); else not known.
+    /// </summary>
+    private static void NotRolled(List<SimState> states, int enemyId)
+    {
+        foreach (var state in states)
+            if (state.Enemy(enemyId) is { } enemy && (enemy.Stunned ? SimEngine.StunnedMoveId : null) is var move && enemy.NextMoveId != move)
+                state.MutableEnemy(enemyId)!.NextMoveId = move;
     }
 
     /// <summary>An enemy's next move in every branch (SimEnemy.NextMoveId: decision #411); null: not known.</summary>

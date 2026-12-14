@@ -42,17 +42,7 @@ internal static class IntentReader
             var nodes = new Dictionary<string, MoveNode>();
             foreach (var (id, state) in machine.States)
             {
-                MoveNode? node = state switch
-                {
-                    MoveState moveState => Node(moveState),
-                    RandomBranchState randomBranchState => new MoveNodeRandom(id, randomBranchState.States.Select(stateWeight => Branch(stateWeight, monster)).ToList()),
-                    ConditionalBranchState conditionalBranchState => new MoveNodeConditional(id, Conditions(conditionalBranchState))
-                    {
-                        Conditions = monster == null ? null : MoveConditions.BranchesOf(conditionalBranchState).Select(branch => MoveConditions.Of(monster, branch.Lambda)).ToList(),
-                    },
-                    _ => null,
-                };
-                if (node == null) return null; // a kind of state the forecast doesn't know
+                if (NodeOf(state, monster) is not { } node) return null; // a kind of state the forecast doesn't know
                 nodes[id] = node;
             }
             var initial = Sts2State.Private(machine, ReflectedMembers.InitialState, fallback: null);
@@ -62,6 +52,28 @@ internal static class IntentReader
         {
             return null;
         }
+    }
+
+    /// <summary>A move state as the pure model (MoveGraph's nodes), or null for a kind of state the forecast doesn't know.</summary>
+    private static MoveNode? NodeOf(MonsterState state, MonsterModel? monster) => state switch
+    {
+        MoveState moveState => Node(moveState),
+        RandomBranchState randomBranchState => new MoveNodeRandom(randomBranchState.Id, randomBranchState.States.Select(stateWeight => Branch(stateWeight, monster)).ToList()),
+        ConditionalBranchState conditionalBranchState => new MoveNodeConditional(conditionalBranchState.Id, Conditions(conditionalBranchState))
+        {
+            Conditions = monster == null ? null : MoveConditions.BranchesOf(conditionalBranchState).Select(branch => MoveConditions.Of(monster, branch.Lambda)).ToList(),
+        },
+        _ => null,
+    };
+
+    /// <summary>
+    /// A machine's initial state as the pure model, where its list of states doesn't hold it (Myte's and Phantasmal Gardener's INIT_MOVE, a branch on
+    /// the slot they're in: MonsterMoveStateMachine keeps it apart, and its first roll starts there); null where it can't be read.
+    /// </summary>
+    internal static MoveNode? InitialNode(MonsterMoveStateMachine machine, MonsterModel? monster = null)
+    {
+        try { return Sts2State.Private(machine, ReflectedMembers.InitialState, fallback: null) is { } initial ? NodeOf(initial, monster) : null; }
+        catch { return null; }
     }
 
     /// <summary>
