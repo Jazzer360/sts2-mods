@@ -495,6 +495,33 @@ public class FightEndTests
     }
 
     [Fact]
+    public void AnArrowLetGoAfterExplosiveArrowsWonTheFightGivesNoYah()
+    {
+        // Issue #535's board: Twin Shot+ kills its target (10 HP, Hard to Kill 9: 9 then 1); ArrowCmd.ShootArrowAtTarget then adds the arrow
+        // and tells AfterArrowImpaled, whose Explosive Arrows 11 kills the last enemy (3 HP), so the fight is ending as the arrow is let go from the dead
+        // target (DislodgeArrow): Hook.AfterArrowDislodged reaches no one (IterateCombatHookListeners), and Yah gives no energy.
+        var state = new SimState { Enemies = { Enemy(id: 0, hp: 3), Enemy(id: 1, hp: 10) } };
+        foreach (var enemy in state.Enemies) enemy.Powers = enemy.Powers.With(PowerId.HardToKill, amount: 9);
+        state.You.Hp = 8;
+        state.You.Energy = 2;
+        state.You.Arrows = 1;
+        state.You.Powers = state.You.Powers.With(PowerId.Yah, amount: 2).With(PowerId.ExplosiveArrows, amount: 11);
+        var shot = Play(Card("TwinShot"), target: 1, plays: 1, new ShootAction(), Attack(baseDamage: 9, hits: 2, props: SimProps.Move | SimProps.FromArrow), new ImpaleAction());
+        var won = Assert.Single(After(state, shot));
+        Assert.True(state.Enemies.All(enemy => !won.Enemy(enemy.Id)!.Alive));
+        Assert.Equal(2, won.You.Energy);
+        Assert.False(won.Fired.Has(PowerId.Yah.Name));
+        // With the 3-HP enemy at 30, the fight goes on: the arrow let go from the dead target gives Yah's 2.
+        var goesOn = new SimState { Enemies = { Enemy(id: 0, hp: 30), Enemy(id: 1, hp: 10) } };
+        foreach (var enemy in goesOn.Enemies) enemy.Powers = enemy.Powers.With(PowerId.HardToKill, amount: 9);
+        goesOn.You.Hp = 8;
+        goesOn.You.Energy = 2;
+        goesOn.You.Arrows = 1;
+        goesOn.You.Powers = goesOn.You.Powers.With(PowerId.Yah, amount: 2).With(PowerId.ExplosiveArrows, amount: 11);
+        Assert.Equal(4, Assert.Single(After(goesOn, shot)).You.Energy);
+    }
+
+    [Fact]
     public void ABoardWithNoEnemyIsNoFightThatEnded()
     {
         // The simulator's tests of a player alone: no enemy at all is a fight that never began, not one that's over.

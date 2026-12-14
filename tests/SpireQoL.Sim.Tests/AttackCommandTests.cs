@@ -37,6 +37,20 @@ public class AttackCommandTests
     }
 
     [Fact]
+    public void AnAttackThatWinsTheFightLeavesVigorUnspent()
+    {
+        // Celestial Might+'s four hits of 6 with Vigor 2 on the last enemy, 13 HP (the Obscura's report, issue #547): the second hit kills it and the fight
+        // is ending, so AttackCommand.Execute's later hits find no target, and VigorPower.AfterAttack's PowerCmd.ModifyAmount returns at its start
+        // (CombatManager.IsEnding): Vigor stays 2.
+        var state = new SimState { Enemies = { Enemy(id: 0, hp: 13) } };
+        state.You.Hp = 50;
+        state.You.Powers = state.You.Powers.With(PowerId.Vigor, amount: 2);
+        var after = After(state, target: 0, Attack(baseDamage: 6, hits: 4));
+        Assert.False(after.Enemies[0].Alive);
+        Assert.Equal(2, after.You.Powers[PowerId.Vigor]);
+    }
+
+    [Fact]
     public void AnAttackContextSpendsVigorOnceButIsNotLogged()
     {
         // AttackContext.CreateAsync tells BeforeAttack of the context's command (FromCard: its attacker the card's owner, ValueProp.Move): Vigor keeps it,

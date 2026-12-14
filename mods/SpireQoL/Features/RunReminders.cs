@@ -94,9 +94,50 @@ public sealed partial class RunReminders
         public Task? Task;
         public int Frames;
         public int DoneFrames;
+        /// <summary>
+        /// Potions of yours you discarded or drank yourself while it ran (decision #850: a DiscardPotionGameAction or UsePotionAction of yours in the
+        /// game's action queue, the reward screen it offers included): gone by your hand, not the option's.
+        /// </summary>
+        public int OwnPotionsGone;
+        /// <summary>A potion of yours drunk while it ran: what it did (a heal, max HP) isn't the option's, as a relic's reaction isn't (AnyFlashed).</summary>
+        public bool OwnPotionDrunk;
+        /// <summary>The action executor watched for your own potion actions while it runs.</summary>
+        public MegaCrit.Sts2.Core.GameActions.ActionExecutor? Executor;
     }
 
     private static Window? _window;
+
+    /// <summary>A potion of yours discarded or drunk by your own action while an option runs (decision #850): counted on its window.</summary>
+    private static void OnBeforeAction(MegaCrit.Sts2.Core.GameActions.GameAction action)
+    {
+        try
+        {
+            if (_window is not { } window || action.OwnerId != window.Me.NetId) return;
+            if (action is MegaCrit.Sts2.Core.GameActions.DiscardPotionGameAction) window.OwnPotionsGone++;
+            else if (action is MegaCrit.Sts2.Core.GameActions.UsePotionAction)
+            {
+                window.OwnPotionsGone++;
+                window.OwnPotionDrunk = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Exception(ex, "reminders-potion-action");
+        }
+    }
+
+    /// <summary>
+    /// The potions an option gave or took (decision #850): the count after it with the ones you discarded or drank yourself as it ran put back, against
+    /// the count before. A potion you took from its reward screen and one you threw away there leave the count where it was: the gain is still seen
+    /// where your own count says one came.
+    /// </summary>
+    internal static ChoiceEffect PotionEffects(int before, int after, int ownGone)
+    {
+        var effects = ChoiceEffect.None;
+        if (after + ownGone > before) effects |= ChoiceEffect.Potion;
+        if (after + ownGone < before) effects |= ChoiceEffect.PotionLoss;
+        return effects;
+    }
 
     private static void BeforeChosen(EventOption __instance)
     {
@@ -114,6 +155,11 @@ public sealed partial class RunReminders
                 if (ChoiceReminders.For(relic.GetType().Name) is not { On: not ChoiceEffect.None }) continue;
                 relic.Flashed += OnFlashed;
                 window.Subscribed.Add(relic);
+            }
+            if (MegaCrit.Sts2.Core.Runs.RunManager.Instance?.ActionExecutor is { } executor)
+            {
+                window.Executor = executor;
+                executor.BeforeActionExecuted += OnBeforeAction;
             }
             _window = window;
         }
@@ -167,8 +213,7 @@ public sealed partial class RunReminders
         if (me.Creature.CurrentHp - before.Hp > Math.Max(0, me.Creature.MaxHp - before.MaxHp)) choiceEffect |= ChoiceEffect.Heal;
         if (me.Creature.MaxHp > before.MaxHp) choiceEffect |= ChoiceEffect.MaxHpGain;
         if (me.Creature.MaxHp < before.MaxHp) choiceEffect |= ChoiceEffect.MaxHpLoss;
-        if (me.Potions.Count() > before.Potions) choiceEffect |= ChoiceEffect.Potion;
-        if (me.Potions.Count() < before.Potions) choiceEffect |= ChoiceEffect.PotionLoss;
+        choiceEffect |= PotionEffects(before.Potions, me.Potions.Count(), window.OwnPotionsGone);
         if (removed.Count > 0) choiceEffect |= ChoiceEffect.CardRemoval;
         var kept = me.Deck.Cards.Where(card => before.Cards.ContainsKey(card)).ToList();
         if (kept.Any(card => card.CurrentUpgradeLevel > before.Cards[card].Upgrades)) choiceEffect |= ChoiceEffect.UpgradeCard;
@@ -177,7 +222,7 @@ public sealed partial class RunReminders
         if (me.Relics.Any(relic => !before.Relics.Contains(relic))) choiceEffect |= ChoiceEffect.RelicGain;
         if (before.Relics.Any(relic => !relics.Contains(relic))) choiceEffect |= ChoiceEffect.RelicLoss;
         if (Sts2State.InCombat) choiceEffect |= ChoiceEffect.Fight;
-        details = $"deck +[{string.Join(", ", added.Select(card => card.GetType().Name))}] -[{string.Join(", ", removed.Select(card => card.GetType().Name))}], gold {before.Gold}→{me.Gold}, HP {before.Hp}/{before.MaxHp}→{me.Creature.CurrentHp}/{me.Creature.MaxHp}, potions {before.Potions}→{me.Potions.Count()}, relics {before.Relics.Count}→{relics.Count}";
+        details = $"deck +[{string.Join(", ", added.Select(card => card.GetType().Name))}] -[{string.Join(", ", removed.Select(card => card.GetType().Name))}], gold {before.Gold}→{me.Gold}, HP {before.Hp}/{before.MaxHp}→{me.Creature.CurrentHp}/{me.Creature.MaxHp}, potions {before.Potions}→{me.Potions.Count()}{(window.OwnPotionsGone > 0 ? $" ({window.OwnPotionsGone} discarded or drunk by you)" : "")}, relics {before.Relics.Count}→{relics.Count}";
         return choiceEffect;
     }
 
@@ -202,6 +247,7 @@ public sealed partial class RunReminders
         _window = null;
         foreach (var relic in window.Subscribed) relic.Flashed -= OnFlashed;
         foreach (var relic in window.Watched) relic.Flashed -= OnAnyFlashed;
+        if (window.Executor != null) window.Executor.BeforeActionExecuted -= OnBeforeAction;
         var observed = Observed(window, out var state);
         // The run ended (a win's last Proceed, or dying): the game sets your HP to 0 as it closes the run (RunState.IsGameOver is
         // every player dead), which isn't the option's doing. Logged, not checked.
@@ -232,7 +278,7 @@ public sealed partial class RunReminders
         var unread = observed & ~window.Effects & ~fromObtained;
         // A card added by an option read as adding a curse (or the other way) is still a card the icons covered.
         if ((window.Effects & (ChoiceEffect.CardToDeck | ChoiceEffect.CurseToDeck)) != 0) unread &= ~ChoiceEffect.CardToDeck;
-        if (window.AnyFlashed) unread &= CheckedAlways;
+        if (window.AnyFlashed || window.OwnPotionDrunk) unread &= CheckedAlways;
         var unseen = window.Effects & ~observed & ~ChoiceEffect.RestHeal;
         if (!window.Reading.Whole) ModEntry.Log.Detail($"[audit] [reminders] {window.Option.TextKey}: the reading has gaps: {string.Join("; ", window.Reading.Gaps)}");
         var what = $"{window.Option.TextKey}: read {window.Effects}, happened {observed}; " +

@@ -23,6 +23,20 @@ public class ObtainEffectsTests
     }
 
     [Fact]
+    public void APotionYouThrowAwayOrDrinkYourselfIsntTheOptions()
+    {
+        // Decision #850 (issue #511): Potion Courier's Grab Potions offers Foul Potions on a reward screen (RewardsCmd.OfferCustom), where you may
+        // discard a potion of yours (DiscardPotionGameAction) or drink one (UsePotionAction) as the option runs: 1 potion before, 0 after, one thrown
+        // away by you is no potion the option took. One it took with none of yours gone still is; a potion taken from its reward with one of yours
+        // thrown away is still one gained.
+        Assert.Equal(ChoiceEffect.None, RunReminders.PotionEffects(before: 1, after: 0, ownGone: 1));
+        Assert.Equal(ChoiceEffect.PotionLoss, RunReminders.PotionEffects(before: 1, after: 0, ownGone: 0));
+        Assert.Equal(ChoiceEffect.Potion, RunReminders.PotionEffects(before: 3, after: 3, ownGone: 1));
+        Assert.Equal(ChoiceEffect.Potion, RunReminders.PotionEffects(before: 1, after: 2, ownGone: 0));
+        Assert.Equal(ChoiceEffect.None, RunReminders.PotionEffects(before: 2, after: 2, ownGone: 0));
+    }
+
+    [Fact]
     public void HeftyTabletsInjuryReadsAsACurse()
     {
         // Report 20261125-010503-1b7d90: HeftyTablet.AfterObtained adds the rare card you pick and RunState.CreateCard<Injury>(owner), a Curse,

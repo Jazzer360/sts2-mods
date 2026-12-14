@@ -268,4 +268,26 @@ public class DevReviewAdapterTests
         Assert.All(branches, branch => Assert.Equal(1, branch.You.Draw!.Count));
         Assert.All(branches, branch => Assert.Null(branch.Unmodelled));
     }
+
+    [Fact]
+    public void MotifsDrawAfterAChoCardShufflesAnEmptyDrawPile()
+    {
+        // Issue #205, from 2.0.1 on v0.115.0: Cho Firm+ the turn's first Cho with Motif 1, an empty draw pile and cards in your discard pile. Motif's
+        // AfterCardPlayed draws one for the Cho it's the first of (MelodyCmd.IsFirstPlayOfMelody, read since decision #759), and that draw shuffles
+        // your discard pile in: the play predicts the draw and the shuffle in every outcome, where 2.0.1 predicted none.
+        var fight = new GameFight();
+        var choFirm = fight.Add<ChoFirm>(upgraded: true);
+        fight.Add<StrikeIronclad>(PileType.Discard);
+        fight.Add<DefendIronclad>(PileType.Discard);
+        ModelDb.Power<MotifPower>().ToMutable().ApplyInternal(fight.Me.Creature, amount: 1);
+        var enemy = fight.Combat.CreateCreature(ModelDb.Monster<Seapunk>().ToMutable(), CombatSide.Enemy, slot: null);
+        fight.Combat.AddCreature(enemy);
+        var start = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        var play = SimAdapter.Play(choFirm, fight.Me, fight.Combat, ids, targetId: Who.None);
+        SimEngine.ApplyPlayTo(start, play, out var branches, out _);
+        Assert.NotEmpty(branches);
+        Assert.All(branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(branches, branch => Assert.Equal(1, branch.PlayEvents[CardEvent.Shuffled]));
+        Assert.All(branches, branch => Assert.Equal(1, branch.PlayEvents[CardEvent.Drawn]));
+    }
 }
