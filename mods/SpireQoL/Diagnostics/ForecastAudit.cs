@@ -64,7 +64,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         try
         {
             if (_history == null || !Sts2State.InCombat
-                || !TurnEndBoard.ReadAsActionFinishes(Sts2State.IsPlayerTurn, CombatManager.Instance.AllPlayersReadyToEndTurn())) return;
+                || !TurnEndBoard.ReadAsActionFinishes(Sts2State.IsPlayerTurn, CombatManager.Instance.AllPlayersReadyToEndTurn()) || FightRestore.WentBack) return;
             if (TurnEndModel.Live() is not { } live) return;
             _last = live;
             _lastHistoryCount = _history.Entries.Count();
@@ -975,6 +975,15 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         }
 
         var playerTurn = Sts2State.IsPlayerTurn;
+        // The fight's state went back (decision #852): what's held from before it isn't the restored fight's, and no turn of it is checked from here on,
+        // each counted where the audit would have frozen it.
+        if (FightRestore.WentBack)
+        {
+            StopForARestore();
+            if (_wasPlayerTurn && !playerTurn) Skip(SkipReason.FightWentBack, Sts2State.TurnNumber);
+            _wasPlayerTurn = playerTurn;
+            return;
+        }
         // The frozen turn, once its enemy turn is over (the players' next turn), or at your death with no teammate alive (ForecastCheckTiming, decision
         // #565): with a teammate alive the enemies' later hits land on them, and you're held to your death as the next turn starts.
         // (The players are looked up only after your death: the game's list of them is made anew on every call.)
@@ -1048,6 +1057,22 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         // The enemies' side's turn seen (on a frame, should nothing join in it): a creature joining on the players' side after it is your next turn's.
         if (HasFrozen && !playerTurn && Sts2State.Combat?.CurrentSide == CombatSide.Enemy) _joinedEnemySide = true;
         _wasPlayerTurn = playerTurn;
+    }
+
+    /// <summary>
+    /// The fight's state went back (decision #852): the turn frozen before it, the projection and the moves held to what they deal, and the bonuses due are
+    /// dropped, each counted as not checked. Nothing is held after the first call, so it counts each once.
+    /// </summary>
+    private void StopForARestore()
+    {
+        if (HasFrozen) Skip(SkipReason.FightWentBack);
+        if (_projectionDue || _projectedJob != null) Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.FightWentBack);
+        foreach (var landing in (_landingsHeld ?? new List<Landing>()).Concat(_landingsDue ?? new List<Landing>()))
+            Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.FightWentBack, landing.Name);
+        Unfreeze(cancel: true);
+        (_landingsHeld, _landingsDue) = (null, null);
+        StopWatchingBonuses();
+        _last = null;
     }
 
     private void Summarize()

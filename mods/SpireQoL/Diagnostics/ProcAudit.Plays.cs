@@ -685,6 +685,12 @@ public sealed partial class ProcAudit
     private void Check(PlayRecord rec, Player me, List<CombatHistoryEntry>? entries = null)
     {
         if (entries == null && _history == null) return;
+        // The fight's state went back (decision #852): the play's window and what it held from its start aren't the restored fight's.
+        if (FightRestore.WentBack)
+        {
+            NotCheckedAfterARestore(rec.Card is { } played ? SafeTitle(played) : null);
+            return;
+        }
         var hist = entries ?? _history!.Entries.ToList();
         var indices = rec.Indices.Where(index => index < hist.Count).ToList();
         var start = indices.FirstOrDefault(index => hist[index] is CardPlayStartedEntry { CardPlay: var play } && play.Card.Owner == me && play.IsFirstInSeries && !play.IsAutoPlay, -1);

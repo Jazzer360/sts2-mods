@@ -238,6 +238,14 @@ public sealed partial class ProcAudit
         return actual > high ? "more" : actual < low ? "less" : "";
     }
 
+    /// <summary>A play not checked because the fight's state went back (decision #852): counted for the combat summary and the session.</summary>
+    private void NotCheckedAfterARestore(string? card)
+    {
+        var reason = SkipReason.FightWentBack.Text;
+        _skipCounts[reason] = (_skipCounts.TryGetValue(reason, out var count) ? count : 0) + 1;
+        Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Play, Sts2State.TurnNumber, SkipReason.FightWentBack, card));
+    }
+
     private void Summarize()
     {
         // How the simulations did against the frame's wait and their caps (decision #104).
@@ -245,9 +253,10 @@ public sealed partial class ProcAudit
         if (_ctx.Predictions.TakeHeldFrames() is > 0 and var held) ModEntry.Log.Detail($"[perf] combat summary: card frames shown with tabs held from an earlier board while simulations ran: {held}.");
         if (Combat.TurnEndModel.TakeHeldFrames() is > 0 and var heldForecast) ModEntry.Log.Detail($"[perf] combat summary: frames showing the forecast held from an earlier board: {heldForecast}.");
         if (SimJob.CapSummary() is { } caps) ModEntry.Log.Detail($"[perf] combat summary: searches stopped by {caps}.");
-        if (_checked == 0) return;
+        // Plays not checked at all are counted too (decision #852: every play after the fight's state went back).
+        if (_checked == 0 && _skipCounts.Count == 0) return;
         var issues = _issueCounts.Count == 0 ? "" : $" ({string.Join(", ", _issueCounts.OrderByDescending(entry => entry.Value).Select(entry => $"{entry.Key} ×{entry.Value}"))})";
-        ModEntry.Log.Detail($"[audit] combat summary: {_checked} card plays checked ({_fromHand} against the tabs in hand, {_interleaved} with another action during a choice), {_matched} matched{issues}.");
+        if (_checked > 0) ModEntry.Log.Detail($"[audit] combat summary: {_checked} card plays checked ({_fromHand} against the tabs in hand, {_interleaved} with another action during a choice), {_matched} matched{issues}.");
         static string List(Dictionary<string, int> counts) => string.Join(", ", counts.OrderByDescending(entry => entry.Value).Select(entry => $"{entry.Key} ×{entry.Value}"));
         if (_skipCounts.Count > 0) ModEntry.Log.Detail($"[audit] combat summary: card play checks skipped: {List(_skipCounts)}.");
         if (_gapCounts.Count > 0) ModEntry.Log.Detail($"[audit] combat summary: not modelled in played cards' simulations: {List(_gapCounts)}.");

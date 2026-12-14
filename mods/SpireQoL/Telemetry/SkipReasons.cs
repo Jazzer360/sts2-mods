@@ -26,6 +26,7 @@ public sealed partial class SkipReason
     private const string CaptureItem = "Capture failures (";
     private const string NoItemOfItsOwn = "Skip reasons without an item of their own";
     private const string NotModelledItem = "Not modelled, or stopped at a cap";
+    private const string WentBackItem = "A fight whose state went back (";
 
     // ---------------------------------------------------------------- why an expected skip has nothing to check
 
@@ -178,6 +179,10 @@ public sealed partial class SkipReason
     public static readonly SkipReason PotionUseUnread = Gap("couldn't read the potion's use", CaptureItem);
     public static readonly SkipReason ModelsNotRead = Gap("the models weren't read yet", CaptureItem);
     public static readonly SkipReason CardRuleUnread = Gap("card rule: couldn't read the card or the rule", CaptureItem);
+
+    // The fight's state went back (decision #852: a restore of an earlier point, FightTimeline): what an audit held from before it isn't the restored
+    // fight's, so its checks stop for the rest of the fight.
+    public static readonly SkipReason FightWentBack = Gap("the fight's state went back (a restore of an earlier point)", WentBackItem);
 
     // Without an item of their own until decision #577.
     public static readonly SkipReason TurnEndAutoPlayNoBranch = Gap("an end-of-turn auto-play no branch made (another source)", NoItemOfItsOwn);

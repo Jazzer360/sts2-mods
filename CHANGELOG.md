@@ -37,6 +37,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - With a character or cards from another mod whose cards carry a tag the game doesn't name, cards no longer fail their prediction (their tabs, Play Preview and the play check): that tag is left out, as a tag the simulator doesn't know is, where it stopped every simulation of the card with an error.
 - Intent Forecast: the Fabricator's Fabricate in a later turn shows the Minion each bot gets, and the Spectral Knight's Hex its amount, where they showed `?`: what decides them holds whenever the move is made. On the game's main branch, Fabricating Strike's Minion and the Ceremonial Beast's Plow Strength show too.
 - The event check no longer reports a potion you threw away or drank on the reward screen an event offers (Potion Courier's Foul Potions) as one the option took.
+- The checks no longer report mismatches in a fight whose state went back to an earlier point (its round lower than before, its history shorter, or the fight made anew without leaving it, as another mod's rewind or restart does): the forecast, intent, play and potion checks stop for the rest of that fight and count what they didn't check.
 
 #### Changed
 - The forecast check holds the powers an enemy's move gives a creature it makes (the Fabricator's bots' Minion) to what Intent Details showed, as it holds the move's other powers, and Intent Details reads the block a move gives in the enemy's own methods it calls, as it reads its powers.

@@ -26,6 +26,8 @@
     <Compile Include="..\..\mods\SpireQoL\Diagnostics\HandCheck.cs" LinkBase="Diagnostics" />
     <!-- What another action did during your choice, taken back out of the state your play left (decision #741): pure C#, so its rule can be tested outside the game. -->
     <Compile Include="..\..\mods\SpireQoL\Diagnostics\OtherActionTakenBack.cs" LinkBase="Diagnostics" />
+    <!-- Whether the fight's state went back (decision #852): pure C#, so a fight's frames can be played through it. -->
+    <Compile Include="..\..\mods\SpireQoL\Diagnostics\FightTimeline.cs" LinkBase="Diagnostics" />
     <InternalsVisibleTo Include="SpireQoL.Sim.Tests" />
     <!-- The profiling tool (tools/SimProfile) runs the simulator as the tests do. -->
     <InternalsVisibleTo Include="SimProfile" />

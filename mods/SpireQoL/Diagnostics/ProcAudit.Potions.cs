@@ -144,6 +144,8 @@ public sealed partial class ProcAudit
     {
         var issues = new List<string>();
         var skipped = record.Skipped;
+        // The fight's state went back (decision #852): the board the use started from isn't the restored fight's.
+        if (skipped == null && FightRestore.WentBack) skipped = SkipReason.FightWentBack;
         if (skipped == null && (record.Start == null || record.Play == null || record.Ids == null || record.After == null || record.AfterIds == null)) skipped = SkipReason.NotCaptured;
         List<SimState>? branches = null;
         if (skipped == null)

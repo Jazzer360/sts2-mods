@@ -193,6 +193,8 @@ public static class ModEntry
         host.AddHotkey(ParseKey(settings.SettingsKey, Key.F10), menu.Toggle);
         host.AddLateFrame("settings-menu", menu.OnFrame);
         host.AddLateFrame("preload-watch", Cards.GamePreload.Watch);
+        // Whether the fight's state went back (decision #852), started over out of a fight whichever audits are on.
+        host.AddLateFrame("fight-timeline", Diagnostics.FightRestore.AfterFrame);
         Menu.SettingsCatalog.Check(Log);
 
         Combat.TurnEndModel.PartTime = host.AddPartTime;

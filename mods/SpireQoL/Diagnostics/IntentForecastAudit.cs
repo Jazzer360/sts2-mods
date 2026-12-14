@@ -34,6 +34,12 @@ internal static class IntentForecastAudit
             if (__instance.MoveStateMachine is not { } machine) return;
             // FindNextMoveState stays put before the first move and on a move that must be performed first.
             if (!Sts2State.Private(machine, ReflectedMembers.PerformedFirstMove, fallback: false) || !__instance.NextMove.CanTransitionAway) return;
+            // The fight's state went back (decision #852): its move log may not be the restored fight's.
+            if (Diagnostics.FightRestore.WentBack)
+            {
+                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.FightWentBack, __instance.GetType().Name);
+                return;
+            }
             if (IntentReader.Graph(machine) is not { } graph)
             {
                 // Intent Forecast can't read this enemy's move rules, so it showed nothing to check: a gap, counted.
