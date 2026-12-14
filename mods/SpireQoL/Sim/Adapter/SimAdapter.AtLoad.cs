@@ -88,6 +88,8 @@ public static partial class SimAdapter
         // The intents: each move's powers and block (Intent Details, the intents' corners), each conditional branch's test (Intent Forecast).
         programs += MovePowers.ReadAtLoad(monsters);
         programs += MoveConditions.ReadAtLoad(monsters);
+        // The game's commands that change a creature's HP (decision #845: a later move's test of its own life, MoveBranches.CantHurt).
+        programs += MoveBranches.HpChanging.Count > 0 ? 1 : 0;
         return programs;
     }
 }

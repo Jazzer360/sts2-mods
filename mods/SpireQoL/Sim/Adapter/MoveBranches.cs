@@ -182,11 +182,25 @@ internal static class MoveBranches
     }
 
     /// <summary>
-    /// The commands of a move that change a creature's HP (an attack, which a power may answer with damage, Thorns'; damage, a kill, HP set or lost): the
-    /// game's DamageCmd and CreatureCmd's own (decision #841).
+    /// The game's commands that change a creature's HP (damage, a kill, a heal, HP or max HP set, gained or lost), read from CreatureCmd's code in the running
+    /// game, once a launch (HpCommands, decision #845): a move's step that may hurt its monster, besides an attack (DamageCmd's, which a power may answer with
+    /// damage: Thorns'). Read at load (SimAdapter.ReadFightCode); empty where it can't be read, so nothing is taken for one that can't hurt.
     /// </summary>
-    private static readonly HashSet<string> HurtingCommands = new(StringComparer.Ordinal)
-        { "CreatureCmd.Damage", "CreatureCmd.Kill", "CreatureCmd.SetCurrentHp", "CreatureCmd.SetMaxAndCurrentHp", "CreatureCmd.SetMaxHp", "CreatureCmd.LoseMaxHp" };
+    internal static IReadOnlySet<string> HpChanging => HpChangingRead.Value;
+
+    private static readonly Lazy<IReadOnlySet<string>> HpChangingRead = new(() =>
+    {
+        try
+        {
+            return HpCommands.Of(typeof(MegaCrit.Sts2.Core.Commands.CreatureCmd), typeof(MegaCrit.Sts2.Core.Entities.Creatures.Creature),
+                new[] { nameof(MegaCrit.Sts2.Core.Entities.Creatures.Creature.CurrentHp), nameof(MegaCrit.Sts2.Core.Entities.Creatures.Creature.MaxHp) }, Procs.Programs.RuntimeCode.Read);
+        }
+        catch (Exception exception)
+        {
+            ModEntry.Log.Warn($"[sim] the game's HP commands couldn't be read: {exception.GetType().Name}: {exception.Message}");
+            return new HashSet<string>(StringComparer.Ordinal);
+        }
+    });
 
     /// <summary>
     /// A step of a move that can't hurt its monster: a store, a loop (its body's steps are asked each), a card made, a flash, or a game command that isn't
@@ -194,7 +208,7 @@ internal static class MoveBranches
     /// </summary>
     private static bool CantHurt(Procs.Programs.ProgramStep step) => step switch
     {
-        Procs.Programs.CommandStep command => !command.Command.FullName.StartsWith("DamageCmd.", StringComparison.Ordinal) && !HurtingCommands.Contains(command.Command.FullName),
+        Procs.Programs.CommandStep command => !command.Command.FullName.StartsWith("DamageCmd.", StringComparison.Ordinal) && HpChanging.Count > 0 && !HpChanging.Contains(command.Command.FullName),
         Procs.Programs.StoreStep or Procs.Programs.LoopStep or Procs.Programs.DataStep or Procs.Programs.ParameterListStep or Procs.Programs.CreateStep or Procs.Programs.FlashCall => true,
         _ => false,
     };
