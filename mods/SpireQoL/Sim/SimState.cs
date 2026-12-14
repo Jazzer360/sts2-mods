@@ -1942,6 +1942,12 @@ public sealed class SimState
     /// tabs read Fired, so a model that acts without flashing keeps its tab. Not in the branch key.
     /// </summary>
     public PlayLog Flashed = PlayLog.Empty, FlashedAny = PlayLog.Empty;
+    /// <summary>
+    /// The powers that landed on any creature in this run so far (decision #859: PowerCmd.Apply's History.PowerReceived, SimEngine.ApplyPower), by class
+    /// name: what a play changed though the board after it doesn't show it, as a power that landed and went in the play (Impaled on a target Explosive
+    /// Arrows then kills: its AfterDeath takes it off). Read for SimOutcome.PlayPowersChanged. Not in the branch key: merged as the union (in some branch).
+    /// </summary>
+    [JsonIgnore] public IReadOnlyList<string> PowersLanded = Array.Empty<string>();
     /// <summary>What kept you alive this turn: Fairy in a Bottle potions used, and the listener whose ShouldDieLate held your death back (Lizard Tail).</summary>
     [JsonIgnore] public int FairiesUsed { get => You.FairiesUsed; set => You.FairiesUsed = value; }
     [JsonIgnore] public string? RevivedBy { get => You.RevivedBy; set => You.RevivedBy = value; }
@@ -2723,6 +2729,7 @@ public sealed class SimState
     {
         var first = start.Clone(shareEnemies: false);
         first.Work = work;
+        first.PowersLanded = Array.Empty<string>(); // this run's own (a start taken from an earlier run's branch has that run's)
         if (first.Teammates.Count > 0) first.MutableTeammate(0);
         return first;
     }
@@ -2798,12 +2805,23 @@ public sealed class SimState
         FiredAny = MergeLog(FiredAny, state.FiredAny, every: false);
         Flashed = MergeLog(Flashed, state.Flashed, every: true);
         FlashedAny = MergeLog(FlashedAny, state.FlashedAny, every: false);
+        foreach (var landed in state.PowersLanded) LogPowerLanded(landed);
         BoardCountUsed ??= state.BoardCountUsed; // diagnostics only (decision #675): either branch's
         // A projection's losses it didn't follow (decision #848): the most either lost, as what may have died is any branch's.
         if (Forecasting)
             foreach (var other in state.Enemies)
                 if (other.HpLossNotFollowed > 0 && Enemy(other.Id) is { } enemy && enemy.HpLossNotFollowed < other.HpLossNotFollowed)
                     MutableEnemy(other.Id)!.HpLossNotFollowed = other.HpLossNotFollowed;
+    }
+
+    /// <summary>A power that landed (PowersLanded): its name added once, a new list only where it's new.</summary>
+    internal void LogPowerLanded(string power)
+    {
+        foreach (var name in PowersLanded) if (name == power) return;
+        var landed = new string[PowersLanded.Count + 1];
+        for (var i = 0; i < PowersLanded.Count; i++) landed[i] = PowersLanded[i];
+        landed[^1] = power;
+        PowersLanded = landed;
     }
 
     /// <summary>Two play logs as one: every (the smaller of each, gone when either lacks it) or any (the larger).</summary>

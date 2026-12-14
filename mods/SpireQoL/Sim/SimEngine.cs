@@ -440,6 +440,9 @@ public static partial class SimEngine
         List<string>? changed = null;
         foreach (var branch in states)
         {
+            // One that landed and went in the play (decision #859: Impaled on a target Explosive Arrows kills) is no difference on the board after it.
+            foreach (var landed in branch.PowersLanded)
+                if (changed?.Contains(landed) != true) (changed ??= new List<string>()).Add(landed);
             PowersChangedOn(start.You.Powers, branch.You.Powers, start.You.Fields, branch.You.Fields, ref changed);
             PowersChangedOn(start.You.OstyPowers, branch.You.OstyPowers, NamedCounts.Empty, NamedCounts.Empty, ref changed);
             PowersChangedOn(start.You.WuppyPowers, branch.You.WuppyPowers, NamedCounts.Empty, NamedCounts.Empty, ref changed);

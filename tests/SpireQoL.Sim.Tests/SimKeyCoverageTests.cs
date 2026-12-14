@@ -55,7 +55,7 @@ public class SimKeyCoverageTests
         ["SimPlayer.MadeCards"] = Constant, ["SimPlayer.MadeAfflicted"] = Constant, ["SimEnemy.Spawns"] = Constant, ["SimPlayer.Cards"] = Constant,
         // Per-play results, merged.
         ["SimState.PlayHpReached"] = Merged, ["SimState.PlayHpLosses"] = Merged, ["SimState.PlayHpLost"] = Merged,
-        ["SimState.Fired"] = Merged, ["SimState.FiredAny"] = Merged, ["SimState.Flashed"] = Merged, ["SimState.FlashedAny"] = Merged,
+        ["SimState.Fired"] = Merged, ["SimState.FiredAny"] = Merged, ["SimState.Flashed"] = Merged, ["SimState.FlashedAny"] = Merged, ["SimState.PowersLanded"] = Merged,
         ["SimState.BoardCountUsed"] = "diagnostics only (decision #675): a logged count the branch took at the board's number, for the audits to count; nothing shown reads it, and a merge keeps either branch's",
         // Inside one step only.
         ["SimState.IndirectNow"] = Scratch, ["SimState.EtherealNow"] = Scratch, ["SimState.PowerCardSource"] = Scratch, ["PlayInProgress.Play"] = Scratch, ["SimState.AttackSerial"] = Scratch,

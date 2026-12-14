@@ -2024,8 +2024,9 @@ public static partial class SimEngine
             if (amount == 0) return false;
         }
         landed = amount;
-        // The game's log has it now (PowerReceivedEntry: the power, who applied it), before its hooks (decision #191).
+        // The game's log has it now (PowerReceivedEntry: the power, who applied it), before its hooks (decision #191), and the run's too (decision #859).
         if (state.History.Count > 0) Record(state, new HistoryEvent(HistoryKind.PowerReceived, applier) { Power = power });
+        state.LogPowerLanded(power.Name);
         var had = powers.Has(power);
         var powerModel = SimModels.Get(power.Name);
         var after = powers.Add(power, amount);

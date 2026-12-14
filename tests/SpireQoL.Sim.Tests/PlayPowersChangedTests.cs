@@ -62,4 +62,24 @@ public class PlayPowersChangedTests
 
     [Fact]
     public void NoPlayChangesNothing() => Assert.Empty(SimEngine.Run(WithArrow()).PlayPowersChanged);
+
+    [Fact]
+    public void AnImpaledThatCameAndWentInThePlayIsChanged()
+    {
+        // Issue #144's board: Hobbling Shot+ (14) at a 17-HP enemy; ArrowCmd.ImpaleTarget applies Impaled after the hit, and Explosive Arrows' 8 on
+        // AfterArrowImpaled kills it, so Impaled's AfterDeath lets the arrow go and removes the copy (PowerCmd.Remove). The game logged the Impaled
+        // applied (History.PowerReceived): a power that came and went in the play is one it changed, though the board after it has none.
+        var state = Board();
+        state.Enemies[0].Hp = 17;
+        state.You.Arrows = 1;
+        state.You.Powers = state.You.Powers.With(PowerId.ExplosiveArrows, amount: 8);
+        var shot = Yours("HobblingShot", SimCardType.Attack, new ShootAction(),
+            new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 14, SimProps.Move | SimProps.FromArrow)) { NeedsArrow = true }, new ImpaleAction());
+        var outcome = SimEngine.Run(state, shot);
+        Assert.All(outcome.Branches, after => Assert.False(after.Enemy(id: 0)!.Powers.Has(PowerId.Impaled)));
+        Assert.Contains(PowerId.Impaled.Name, outcome.PlayPowersChanged);
+        // The enemy at 30 lives: its Impaled stays, changed as before.
+        state.Enemies[0].Hp = 30;
+        Assert.Contains(PowerId.Impaled.Name, Changed(state, shot));
+    }
 }
