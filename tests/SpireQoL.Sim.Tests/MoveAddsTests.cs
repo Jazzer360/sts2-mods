@@ -517,6 +517,60 @@ public class MoveAddsTests
         Assert.Equal(new[] { 14 }, projection.Of(turn: 1, enemyId: 2, move: "ZAP")!.Lands);
     }
 
+    [Fact]
+    public void ACreatureThereByAChanceTakesItsGivenMoveInTheBranchesWithIt()
+    {
+        // The Guardbot (id 2) is there half the time, its moves given by the forecast (no rules read: decision #827's GiveMoves). Each turn's moves are
+        // worked out with it and without it (WhetherPresent), and its given move is its next one only where it's there (Rolled passes over a branch
+        // without it); the Biter's Jabs stay exact.
+        var guard = new ProjectedMove("GUARD") { Actions = Array.Empty<SimAction>() };
+        var turns = Enumerable.Range(0, 2).Select(_ => (IReadOnlyList<ProjectedChoice>)new[]
+        {
+            new ProjectedChoice(EnemyId: 1, new[] { (Jab(damage: 5), 1.0) }), new ProjectedChoice(EnemyId: 2, new[] { (guard, 1.0) }),
+        }).ToArray();
+        var guardbot = MaybeGuardbot(id: 2, chance: 0.5);
+        guardbot.AddedBy = null;
+        var projection = SimEngine.Project(Fight(Summoner(), Biter(), guardbot), turns, rules: null, joining: null);
+        for (var turn = 0; turn < 2; turn++)
+        {
+            var jab = projection.Of(turn, enemyId: 1, move: "JAB")!;
+            Assert.Equal((null, null), (jab.Unknown, jab.Uncertain));
+            Assert.Equal(new[] { 5 }, jab.Lands);
+            Assert.Null(projection.Of(turn, enemyId: 2, move: "GUARD")!.Unknown);
+        }
+    }
+
+    [Fact]
+    public void EveryBranchWithACreatureThereByAChanceHasItsGivenMoveAsItsNext()
+    {
+        // Two Guardbots there half the time each (ids 2 and 3), each given Guard: the branches are both, the first alone, the second alone, none. A
+        // rolled picker after them takes B while no teammate's next move is Roar, else A: Guard for each one there, so it takes B in every branch. Had
+        // the branch without the second (the first alone) stopped the ones after it getting their given moves, the second alone would have a next move
+        // no one could tell, and the picker's roll there would be unknown.
+        var onRoar = new CountCondition(SimCounted.SideNextMove, SimCompare.Greater, Than: 0) { Move = "ROAR_MOVE", ExcludingItself = true };
+        var graph = new MoveGraph(new Dictionary<string, MoveNode>
+        {
+            ["A"] = new MoveNodeMove("A", FollowUp: "PICK"),
+            ["PICK"] = new MoveNodeConditional("PICK", new List<(string, bool?)> { ("B", null), ("A", null) }) { Conditions = new SimCondition?[] { new NotCondition(onRoar), new KnownCondition(Holds: true) } },
+            ["B"] = new MoveNodeMove("B", FollowUp: "A"),
+        }, InitialId: "A");
+        var moves = new[] { "A", "B" }.ToDictionary(move => move, move => new ProjectedMove(move) { Actions = Array.Empty<SimAction>() });
+        const int picker = 4;
+        var rules = new Dictionary<int, ProjectedRules> { [picker] = new(graph, "A", "PICK", new[] { "A" }, moves) };
+        var (first, second) = (MaybeGuardbot(id: 2, chance: 0.5), MaybeGuardbot(id: 3, chance: 0.5));
+        (first.AddedBy, second.AddedBy) = (null, null);
+        var pickerEnemy = new SimEnemy { Id = picker, Name = "Picker", Monster = "Picker", Hp = 20, NextMoveId = "A" };
+        var guard = new ProjectedMove("GUARD") { Actions = Array.Empty<SimAction>() };
+        var turns = new IReadOnlyList<ProjectedChoice>[]
+        {
+            new[] { new ProjectedChoice(EnemyId: 2, new[] { (guard, 1.0) }), new ProjectedChoice(EnemyId: 3, new[] { (guard, 1.0) }) },
+        };
+        var projection = SimEngine.Project(Fight(first, second, pickerEnemy), turns, rules, joining: null);
+        var forecast = projection.ForecastOf(picker)!;
+        Assert.NotEmpty(forecast); // its roll known
+        Assert.Equal("B", Assert.Single(forecast[0].Moves).Move);
+    }
+
     [Theory]
     [InlineData(3, false)]
     [InlineData(4, true)]

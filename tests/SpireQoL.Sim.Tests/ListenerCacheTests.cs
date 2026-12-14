@@ -118,5 +118,23 @@ public class ListenerCacheTests
             Assert.Contains("kept listeners", failure.Message);
         }
     }
+
+    [Fact]
+    public void ACreatureThereByAChanceListensOnlyInTheBranchWithIt()
+    {
+        // A projection's phase from one state makes a creature there by a chance (decision #601) a branch with it and one without (SimEngine.WhetherPresent).
+        // The one without is a copy that keeps the listeners last found current at the thread's last stamp: taking the creature out gives a stamp, or that
+        // copy would hear the creature's powers. Held to a fresh build at every use under the test switch.
+        var state = new SimState { TurnNumber = 1, Enemies = { Enemy(id: 1, hp: 30), Enemy(id: 2, hp: 30) } };
+        state.You.Hp = 50;
+        state.You.MaxHp = 70;
+        state.Enemies[1].PresentChance = 0.5;
+        state.Enemies[1].Powers = state.Enemies[1].Powers.With(PowerId.Strength, amount: 2);
+        var jab = new ProjectedMove("JAB") { Intent = new List<IntentHit> { new(Base: 5) }, Actions = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 1) }, OnlyAttacks = true };
+        using var guard = SimState.Guarding();
+        SimEngine.Listeners(state); // found current at the thread's last stamp, as the projection starts from it
+        var projection = SimEngine.Project(state, new IReadOnlyList<ProjectedChoice>[] { new[] { new ProjectedChoice(EnemyId: 1, new[] { (jab, 1.0) }) } });
+        Assert.Equal(new[] { 5 }, projection.Of(turn: 0, enemyId: 1, move: "JAB")!.Lands);
+    }
 #endif
 }
