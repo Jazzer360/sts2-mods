@@ -150,7 +150,8 @@ public static class IntentForecast
     /// <summary>
     /// The moves an enemy can make from the state <paramref name="stateId"/> in a projected turn (decision #309), each with its chance: a conditional
     /// branch asked of the projected <paramref name="state"/> where its condition is read (a power the projection follows: Asleep's or Slumber's
-    /// stack gone; HP, which a projection doesn't change, reads as it stands now), and as the game's lambda answers it now where it isn't, or
+    /// stack gone; HP as the projection holds it, not known where a loss it didn't follow may change the answer: decision #855), and as the game's lambda
+    /// answers it now where it isn't, or
     /// with no state (past what the projection follows). Null when the rules can't say, or a condition or a weight before the one that decides asks what
     /// <paramref name="doubted"/> names (decision #643: what a roll left apart, never answered as it was nor as read now; with no state, decision #644:
     /// what a turn the projection couldn't follow may have changed, and a condition not read).
@@ -202,7 +203,8 @@ public static class IntentForecast
         var condition = conditions[branch];
         if (condition == null) return readNowWhereNot ? AsReadNow(node, branch) : null;
         if (doubted?.Invoke(condition) == true) return null; // decision #643: what a roll left apart is known neither way
-        return SimEngine.Holds(state, condition, enemyId) ?? (readNowWhereNot ? AsReadNow(node, branch) : null);
+        // One that asks an enemy's HP or life where a loss the projection didn't follow leaves it a range (decision #855) isn't answered as read now either.
+        return SimEngine.Holds(state, condition, enemyId) ?? (readNowWhereNot && !SimEngine.AsksAnHpRange(state, condition) ? AsReadNow(node, branch) : null);
     };
 
     /// <summary>Spreads <paramref name="chance"/> over the moves reached from a state; false when the rules can't say.</summary>

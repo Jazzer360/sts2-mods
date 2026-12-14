@@ -187,6 +187,16 @@ public static partial class SimEngine
                     HpRollRead(state, enemy, "an orb's pick of the enemy with the least HP reads it"); // decision #593
                     if (weakest == null || enemy.Hp < weakest.Hp) weakest = enemy;
                 }
+                // In a projection, enemies' HP may be a range by then (decision #855): a pick the range could change isn't known.
+                if (weakest != null && state.Forecasting && state.AnyEnemyLossNotFollowed())
+                {
+                    var pastThePick = false;
+                    for (var i = 0; i < count; i++)
+                    {
+                        if (targetable[i] == weakest.Id) pastThePick = true;
+                        else if (state.Enemy(targetable[i]) is { } other && LeastHpPickSplits(state, weakest, other, pickedFirst: pastThePick)) break;
+                    }
+                }
                 if (listed && weakest != null) state.EndOfTurnDamage.Add((label, amount));
                 if (weakest != null) Damage(state, weakest, amount, player, props);
                 OrbDealt(state, inPlay, dealtBefore);

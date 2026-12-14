@@ -58,9 +58,48 @@ public static partial class SimEngine
     {
         if (condition.At is { } at && state.PlayTests.Has(at)) return state.PlayTests[at] switch { 1 => true, 2 => false, _ => null };
         var holds = HoldsNow(state, condition, monster);
+        // In a projection, an enemy's HP is a range where it lost HP the projection didn't follow (decision #855): asked again at the least it may hold
+        // (a creature those losses may have killed not alive there), and where the two answers differ, not known.
+        if (holds != null && state.Forecasting && !state.EnemyHpLessUnfollowed && AsksTheHpRange(condition) && state.AnyEnemyLossNotFollowed()
+            && HoldsAtTheLeastHp(state, condition, monster) != holds)
+        {
+            state.Unmodelled ??= HpRangeSplitsATest;
+            holds = null;
+        }
         if (condition.At is { } asked) state.PlayTests = state.PlayTests.With(asked, holds switch { true => 1, false => 2, _ => 3 });
         return holds;
     }
+
+    /// <summary>The condition asked at the least HP each enemy may hold by now (decision #855: SimState.EnemyHpLessUnfollowed), set for that question only.</summary>
+    private static bool? HoldsAtTheLeastHp(SimState state, SimCondition condition, int monster)
+    {
+        state.EnemyHpLessUnfollowed = true;
+        try { return HoldsNow(state, condition, monster); }
+        finally { state.EnemyHpLessUnfollowed = false; }
+    }
+
+    /// <summary>Why a projection's test of an enemy's HP isn't known (decision #855): its answer differs across the HP its losses not followed leave.</summary>
+    internal const string HpRangeSplitsATest = "a test of an enemy's HP or life, which an HP loss the forecast doesn't follow may have lowered by then";
+
+    /// <summary>
+    /// The condition asks an enemy's HP or whether one is alive (decision #855): the play's target's HP, the asking monster's HP or life, its side's living
+    /// creatures, the encounter's free slots; what a loss the projection didn't follow can change.
+    /// </summary>
+    internal static bool AsksTheHpRange(SimCondition condition) => condition switch
+    {
+        CountCondition counted => counted.Counted is SimCounted.TargetHp or SimCounted.MonsterHp or SimCounted.MonsterAlive or SimCounted.MonsterSideAlive or SimCounted.FreeSlots,
+        NotCondition not => AsksTheHpRange(not.Inner),
+        AllCondition all => all.Parts.Any(AsksTheHpRange),
+        AnyCondition any => any.Parts.Any(AsksTheHpRange),
+        _ => false,
+    };
+
+    /// <summary>
+    /// A condition asked of a projection's state that asks an enemy's HP or life where some living enemy lost HP the projection didn't follow (decision
+    /// #855): its answer may differ across that range, so where it can't be told (Holds' null) it's not answered as the game's lambda answers now either.
+    /// </summary>
+    internal static bool AsksAnHpRange(SimState state, SimCondition condition) =>
+        state.Forecasting && AsksTheHpRange(condition) && state.AnyEnemyLossNotFollowed();
 
     private static bool? HoldsNow(SimState state, SimCondition condition, int monster)
     {
@@ -179,13 +218,13 @@ public static partial class SimEngine
             {
                 var hpOf = state.CurrentPlay?.Target ?? Who.None;
                 // An HP that's a roll (decision #593) can't be told.
-                if (state.Enemy(hpOf) is { } enemy) return HpRollRead(state, enemy, "a test reads it") ? null : enemy.Alive ? Math.Max(0, enemy.Hp) : 0;
+                if (state.Enemy(hpOf) is { } enemy) return HpRollRead(state, enemy, "a test reads it") ? null : enemy.Alive ? Math.Max(0, state.HpAsAsked(enemy)) : 0;
                 return state.Player(hpOf) is { } aimedPlayer ? Math.Max(0, aimedPlayer.Hp) : 0;
             }
             case SimCounted.MonsterHp:
-                return state.Enemy(monster) is not { Alive: true } asking ? 0 : HpRollRead(state, asking, "its move tests it") ? null : asking.Hp;
+                return state.Enemy(monster) is not { Alive: true } asking ? 0 : HpRollRead(state, asking, "its move tests it") ? null : state.HpAsAsked(asking);
             case SimCounted.MonsterAlive:
-                return state.Enemy(monster) is { Alive: true } ? 1 : 0;
+                return state.Enemy(monster) is { } itself && state.AliveAsAsked(itself) ? 1 : 0;
             // A dead one kept in the fight holds the powers that stay on it (decision #607: Adaptable on the Test Subject, its Respawn's GetPower<T>()).
             case SimCounted.MonsterPower:
                 return counted.Power is { } its && state.Enemy(monster) is { } holder && (holder.Alive || holder.KeptDead) ? holder.Powers[its] : 0;
@@ -193,7 +232,7 @@ public static partial class SimEngine
                 return counted.Field is { } field && state.Enemy(monster) is { Alive: true } stateful && stateful.Fields.Has(field) ? stateful.Fields[field] : 0;
             case SimCounted.MonsterSideAlive:
                 // Only those holding a power, where it names one (decision #431: Reattach's other segments).
-                return state.Enemies.Count(enemy => enemy.Alive && !(counted.ExcludingItself && enemy.Id == monster) && (counted.Power is not { } held || enemy.Powers.Has(held)));
+                return state.Enemies.Count(enemy => state.AliveAsAsked(enemy) && !(counted.ExcludingItself && enemy.Id == monster) && (counted.Power is not { } held || enemy.Powers.Has(held)));
             case SimCounted.MonsterCounter:
                 return counted.Field is { } counter && state.Enemy(monster) is { } counting && counting.Fields.Has(counter) ? counting.Fields[counter] : null;
             case SimCounted.FreeSlots:
@@ -201,7 +240,7 @@ public static partial class SimEngine
                 var slots = state.EncounterSlots;
                 if (slots == null) return null;
                 var standing = 0;
-                foreach (var enemy in state.Enemies) if (enemy.Alive && enemy.InSlot) standing++;
+                foreach (var enemy in state.Enemies) if (state.AliveAsAsked(enemy) && enemy.InSlot) standing++;
                 return Math.Max(0, slots.Value - standing);
             }
             case SimCounted.SideNextMove:

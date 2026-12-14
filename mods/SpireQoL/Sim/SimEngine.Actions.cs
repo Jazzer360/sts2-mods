@@ -1717,6 +1717,16 @@ public static partial class SimEngine
             HpRollRead(state, enemy, "a pick of the enemy with the least HP reads it");
             if (least == null || enemy.Hp < least.Hp) least = enemy;
         }
+        // In a projection, enemies' HP may be a range by then (decision #855): a pick the range could change isn't known.
+        if (least != null && state.Forecasting && state.AnyEnemyLossNotFollowed())
+        {
+            var pastThePick = false;
+            foreach (var enemy in state.Enemies)
+            {
+                if (enemy.Id == least.Id) pastThePick = true;
+                else if (enemy.Hittable && enemy.Alive && LeastHpPickSplits(state, least, enemy, pickedFirst: pastThePick)) break;
+            }
+        }
         return least?.Id;
     }
 

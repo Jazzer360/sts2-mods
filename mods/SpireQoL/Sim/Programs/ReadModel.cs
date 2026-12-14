@@ -3766,9 +3766,13 @@ public sealed class ReadModel : SimModel
     /// </summary>
     private static bool HoldsAtEitherHp(Evaluate test, in HookArgs args)
     {
-        if (test(in args) != 0m) return true;
         var state = args.State;
-        if (!state.Forecasting || !AnyLossNotFollowed(state)) return false;
+        // Its comparisons don't take a split answer as unknown (AtEitherHp): here either end holding is a kill that may happen.
+        var asking = state.KillAsksTheHpRange;
+        state.KillAsksTheHpRange = true;
+        try { if (test(in args) != 0m) return true; }
+        finally { state.KillAsksTheHpRange = asking; }
+        if (!state.Forecasting || !state.AnyEnemyLossNotFollowed()) return false;
         var unknownBefore = state.Unmodelled;
         state.Unmodelled = null;
         state.EnemyHpLessUnfollowed = true;
@@ -3784,11 +3788,32 @@ public sealed class ReadModel : SimModel
         }
     }
 
-    /// <summary>A living enemy has an HP loss the projection didn't follow (SimEnemy.HpLossNotFollowed).</summary>
-    private static bool AnyLossNotFollowed(SimState state)
+    /// <summary>
+    /// A comparison that reads a creature's HP, asked of a projection (decision #855): as the board holds it, and again at the least HP each enemy may
+    /// hold by then, its losses the projection didn't follow taken off (SimState.EnemyHpLessUnfollowed). Where the two answers differ, the step it decides
+    /// isn't known (SimState.Unmodelled, with why), never taken as exact: Shriek's test on an enemy the projection has at 12, with 5 it didn't follow
+    /// and an amount of 9. The answer as the board holds it is given. Not while a kill asks the range itself (HoldsAtEitherHp: either end is a kill).
+    /// </summary>
+    private static decimal AtEitherHp(Evaluate compared, in HookArgs args)
     {
-        foreach (var enemy in state.Enemies) if (enemy.Alive && enemy.HpLossNotFollowed > 0) return true;
-        return false;
+        var answer = compared(in args);
+        var state = args.State;
+        if (!state.Forecasting || state.EnemyHpLessUnfollowed || state.KillAsksTheHpRange || !state.AnyEnemyLossNotFollowed()) return answer;
+        if ((AtTheLeastHp(compared, in args) != 0m) != (answer != 0m)) state.Unmodelled ??= SimEngine.HpRangeSplitsATest;
+        return answer;
+    }
+
+    /// <summary>A value asked at the least HP each enemy may hold by now (decision #855: SimState.EnemyHpLessUnfollowed), its tests asked afresh.</summary>
+    private static decimal AtTheLeastHp(Evaluate value, in HookArgs args)
+    {
+        var state = args.State;
+        state.EnemyHpLessUnfollowed = true;
+        try
+        {
+            var lowest = args with { Asked = null };
+            return value(in lowest);
+        }
+        finally { state.EnemyHpLessUnfollowed = false; }
     }
 
     /// <summary>
@@ -3999,6 +4024,14 @@ public sealed class ReadModel : SimModel
                     }
                     return ((int)CardTypeOf(in args) == tested) == equal ? 1m : 0m;
                 };
+            }
+            // A comparison that reads a creature's HP (Shriek's target.CurrentHp <= base.Amount, Undying Sigil's dealer's HP against its Doom): in a
+            // projection, asked at both ends of the range its losses not followed leave (decision #855: AtEitherHp).
+            case HookMath { Operation: HookOperation.Equal or HookOperation.NotEqual or HookOperation.Less or HookOperation.LessOrEqual or HookOperation.Greater
+                or HookOperation.GreaterOrEqual } comparison when ModelSpec.ValuesIn(comparison).Any(inside => inside is HookFactValue { Fact: HookFact.CreatureHp }):
+            {
+                var compared = CompileMath(comparison.Operation, Compile(comparison.Left), Compile(comparison.Right));
+                return (in HookArgs args) => AtEitherHp(compared, in args);
             }
             case HookMath math:
                 return CompileMath(math.Operation, Compile(math.Left), Compile(math.Right));
@@ -4724,10 +4757,10 @@ public sealed class ReadModel : SimModel
                 {
                     var id = CreatureOf(in args, creature);
                     if (Who.IsPet(id)) return Math.Max(0, SimEngine.PetHp(args.State, id));
-                    // An enemy's HP that's a roll (decision #593) isn't known; while a projection's kill asks again (decision #851), the least it may hold.
+                    // An enemy's HP that's a roll (decision #593) isn't known; while a projection asks again (decisions #851, #855), the least it may hold.
                     if (!Who.IsPlayer(id))
                         return args.State.Enemy(id) is { Alive: true } enemy ? SimEngine.HpRollRead(args.State, enemy, $"{Name} asks it") ? 0m
-                            : args.State.EnemyHpLessUnfollowed ? Math.Max(0L, (long)enemy.Hp - enemy.HpLossNotFollowed) : enemy.Hp : 0m;
+                            : args.State.HpAsAsked(enemy) : 0m;
                     var player = args.State.Player(id);
                     if (player == null || player.Died) return 0m;
                     if (player.Hp == int.MaxValue) args.State.Unmodelled ??= $"{Name} asks a player's HP, which isn't known";

@@ -557,6 +557,22 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// A pick of the enemy with the least HP asked of a projection where an HP loss it didn't follow leaves enemies' HP a range (decision #855): the pick
+    /// <paramref name="picked"/> stands over <paramref name="other"/> only where it holds less than the least the other may hold (as little, with the pick
+    /// first in the order), and no loss not followed may have killed it; else which enemy it is isn't known, with why. True when it wasn't. Each other
+    /// candidate is asked: the range of every enemy's HP, not only its two ends, decides a pick.
+    /// </summary>
+    internal static bool LeastHpPickSplits(SimState state, SimEnemy picked, SimEnemy other, bool pickedFirst)
+    {
+        if (!picked.MayHaveDiedUnfollowed && (picked.Hp < other.HpAtTheLeast || picked.Hp == other.HpAtTheLeast && pickedFirst)) return false;
+        state.Unmodelled ??= HpRangeSplitsAPick;
+        return true;
+    }
+
+    /// <summary>Why a projection's pick of the enemy with the least HP isn't known (decision #855: LeastHpPickSplits).</summary>
+    internal const string HpRangeSplitsAPick = "a pick of the enemy with the least HP, which an HP loss the forecast doesn't follow may have changed by then";
+
+    /// <summary>
     /// CreatureCmd.Heal: a player heals up to their max HP (no hook changes a heal; one who died, or whose HP isn't known, doesn't), then
     /// Hook.AfterCurrentHpChanged is told the amount asked, however much it healed (decision #342: Red Skull takes its Strength back above its
     /// threshold). An enemy heals up to its max HP the same (decision #417: SimEnemy.MaxHp, read on the board); one whose max HP isn't read makes the

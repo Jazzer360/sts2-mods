@@ -382,6 +382,8 @@ public sealed class SimEnemy
     private int _hpLossNotFollowed;
     /// <summary>Alive in the projection, but an HP loss it didn't follow (HpLossNotFollowed) may have killed it by now (decision #848).</summary>
     internal bool MayHaveDiedUnfollowed => Alive && HpLossNotFollowed >= Hp;
+    /// <summary>The least HP it may hold by now (decision #855): its HP less the losses a projection didn't follow, 0 where they reach it.</summary>
+    internal int HpAtTheLeast => (int)Math.Max(0L, (long)Hp - HpLossNotFollowed);
 
     /// <summary>An HP loss of its a projection doesn't follow, kept (HpLossNotFollowed, decision #848); on a copy of the state's own (SimState.MutableEnemy).</summary>
     internal void LosesUnfollowed(int loss)
@@ -2313,10 +2315,31 @@ public sealed class SimState
     }
 
     /// <summary>
-    /// While a projection's kill asks its test again (decision #851: ReadModel.HoldsAtEitherHp), a test of an enemy's HP reads it less the losses the
-    /// projection didn't follow (SimEnemy.HpLossNotFollowed), the least it may hold by then. Set and cleared around that one question; never kept.
+    /// While a projection asks a test again at the other end of the HP range its losses not followed leave (decision #851: a kill's, ReadModel.HoldsAtEitherHp;
+    /// decision #855: any other test of an enemy's HP, a read model's (ReadModel.AtEitherHp) and a condition's (SimEngine.Holds)), a test of an enemy's HP
+    /// reads it less those losses (SimEnemy.HpAtTheLeast), the least it may hold by then, and one they may have killed isn't alive. Set and cleared around
+    /// that one question; never kept.
     /// </summary>
     internal bool EnemyHpLessUnfollowed;
+
+    /// <summary>
+    /// A projection's kill is asking its test at both ends of the HP range itself (decision #851: ReadModel.HoldsAtEitherHp), where either end holding is a
+    /// kill that may happen: the comparisons inside it don't take a split answer as unknown (decision #855). Set and cleared around that one question.
+    /// </summary>
+    internal bool KillAsksTheHpRange;
+
+    /// <summary>An enemy's HP as a test asks it (decision #855): the least it may hold while EnemyHpLessUnfollowed, else the HP the state holds.</summary>
+    internal int HpAsAsked(SimEnemy enemy) => EnemyHpLessUnfollowed ? enemy.HpAtTheLeast : enemy.Hp;
+
+    /// <summary>An enemy alive as a test asks it (decision #855): one a loss not followed may have killed isn't while EnemyHpLessUnfollowed.</summary>
+    internal bool AliveAsAsked(SimEnemy enemy) => enemy.Alive && !(EnemyHpLessUnfollowed && enemy.MayHaveDiedUnfollowed);
+
+    /// <summary>A living enemy has an HP loss the projection didn't follow (SimEnemy.HpLossNotFollowed): its HP is a range, not the one the state holds.</summary>
+    internal bool AnyEnemyLossNotFollowed()
+    {
+        foreach (var enemy in Enemies) if (enemy.Alive && enemy.HpLossNotFollowed > 0) return true;
+        return false;
+    }
 
     /// <summary>
     /// The side the game's CombatState.CurrentSide is on is the enemies': the side ending while a turn's end runs (SideEnding), the side starting
