@@ -17,7 +17,7 @@ namespace SpireQoL.Sim;
 internal static class Branches
 {
     /// <summary>For each of <paramref name="at"/> (instruction indexes): whether every normal way through the method passes it.</summary>
-    public static bool[] OnEveryPath(List<CodeInstruction> code, IReadOnlyList<int> at)
+    public static bool[] OnEveryPath(IReadOnlyList<CodeInstruction> code, IReadOnlyList<int> at)
     {
         var succ = Successors(code);
         var exits = Enumerable.Range(0, code.Count).Where(index => code[index].operand is MethodInfo { Name: "SetResult" }).ToList();
@@ -49,7 +49,7 @@ internal static class Branches
         return false;
     }
 
-    private static List<int>[] Successors(List<CodeInstruction> code)
+    private static List<int>[] Successors(IReadOnlyList<CodeInstruction> code)
     {
         var labels = new Dictionary<Label, int>();
         for (var i = 0; i < code.Count; i++)
@@ -88,7 +88,7 @@ internal static class Branches
     }
 
     /// <summary>The local a state machine copies its state into first (ldarg.0; ldfld &lt;&gt;1__state; stloc), or null.</summary>
-    private static object? StateLocal(List<CodeInstruction> code)
+    private static object? StateLocal(IReadOnlyList<CodeInstruction> code)
     {
         for (var i = 1; i + 1 < code.Count && i < 12; i++)
             if (code[i].operand is FieldInfo { Name: "<>1__state" } && code[i].opcode == OpCodes.Ldfld && IsStloc(code[i + 1]))
@@ -97,7 +97,7 @@ internal static class Branches
     }
 
     /// <summary>The branch at <paramref name="index"/> decides on the state local (loaded in the few instructions before it).</summary>
-    private static bool LoadsState(List<CodeInstruction> code, int index, object state)
+    private static bool LoadsState(IReadOnlyList<CodeInstruction> code, int index, object state)
     {
         for (var j = index - 1; j >= Math.Max(0, index - 3); j--)
             if (IsLdloc(code[j]) && Equals(LocalOf(code[j]), state)) return true;

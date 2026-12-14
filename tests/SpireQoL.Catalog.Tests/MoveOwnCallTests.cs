@@ -68,7 +68,48 @@ public class MoveOwnCallTests
         Assert.Equal("MinionPower 1, MinionPower 1", Shown(MovePowers.Of(fabricator, Move(fabricator, "FABRICATE_MOVE"))));
         Assert.Equal("MinionPower 1", Shown(MovePowers.Of(fabricator, Move(fabricator, "FABRICATING_STRIKE_MOVE"))));
         Assert.Equal("", Shown(MovePowers.Of(fabricator, Move(fabricator, "DISINTEGRATE_MOVE"))));
-        // A later move (Intent Forecast): its branch isn't settled from the board now, so the power is shown once, without a number (Ovicopter's Lay Eggs alike).
-        Assert.Equal("MinionPower ?", Shown(MovePowers.Of(fabricator, Move(fabricator, "FABRICATE_MOVE"), now: false)));
+        // A later move (Intent Forecast, decision #841): SpawnBot's tests hold whenever the move is made (a live fight, the Fabricator alive, nothing before
+        // them in Fabricate that can hurt it), so each bot's Minion is shown as for the move about to happen.
+        Assert.Equal("MinionPower 1, MinionPower 1", Shown(MovePowers.Of(fabricator, Move(fabricator, "FABRICATE_MOVE"), now: false)));
+        // Fabricating Strike asks after its attack, which Thorns may answer with a kill (decision #760): not settled for a later turn.
+        Assert.Equal("MinionPower ?", Shown(MovePowers.Of(fabricator, Move(fabricator, "FABRICATING_STRIKE_MOVE"), now: false)));
+    }
+
+    [Fact]
+    public void ALaterLayEggsLeavesItsMinionToTheFreeSlotThen()
+    {
+        // Ovicopter's Lay Eggs gives each egg Minion only where a slot is free as it lays it: the board then, which the forecast doesn't read here.
+        var fight = new GameFight();
+        var creature = fight.Combat.CreateCreature(ModelDb.Monster<Ovicopter>().ToMutable(), CombatSide.Enemy, slot: null);
+        fight.Combat.AddCreature(creature);
+        var ovicopter = creature.Monster!;
+        ovicopter.SetUpForCombat();
+        Assert.Equal("MinionPower ?", Shown(MovePowers.Of(ovicopter, Move(ovicopter, "LAY_EGGS_MOVE"), now: false)));
+    }
+
+    /// <summary>What lands whenever a branch's monster's move is made (MoveBranches.LandingLater), as each power's place among its applications; null: not settled.</summary>
+    private static int[]? LandingLater(BranchCode code, string monster, string move, params string[] powers)
+    {
+        var type = code.Monsters().Single(candidate => candidate.Name == monster);
+        return MoveBranches.LandingLater(ProgramReader.Read(type, code.Read, move), targets: "targets", powers)?.ToArray();
+    }
+
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void ALaterMovesTestsThatHoldWheneverItsMadeAreSettled(string branch)
+    {
+        var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
+        if (!File.Exists(path)) return; // no decompile of this branch here (docs/DEVELOPMENT.md "Decompiled game source")
+        GameModels.EnsureLoaded();
+        var code = BranchCode.Of(path);
+        // SpawnBot: if (CombatState.IsLiveCombat() && !Creature.IsDead): both hold as Fabricate is made, before any of its steps can hurt the Fabricator.
+        Assert.Equal(new[] { 0, 1 }, LandingLater(code, nameof(Fabricator), "FabricateMove", nameof(MinionPower), nameof(MinionPower)));
+        // After Fabricating Strike's attack, beta's SpawnBot asks whether the Fabricator is dead, which isn't known for a later turn (Thorns may kill it);
+        // main's asks only for the live fight, so its bot gets Minion whatever the attack did.
+        var strike = LandingLater(code, nameof(Fabricator), "FabricatingStrikeMove", nameof(MinionPower));
+        if (branch == "main") Assert.Equal(new[] { 0 }, strike);
+        else Assert.Null(strike);
+        // A free slot for each egg is the board's then.
+        Assert.Null(LandingLater(code, nameof(Ovicopter), "LayEggsMove", nameof(MinionPower)));
     }
 }

@@ -34,6 +34,10 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Intent Forecast: a stun in a later turn (a Lightning orb or Parrying Shield as your turn ends) on an enemy whose next move is one it must make first (the Waterfall Giant's About to Blow, a Decimillipede segment's Reattach) no longer takes that move away, as in the game; where the forecast no longer knows such an enemy's next move, what follows the stun shows `?`.
 - Fabricator's Fabricate and Fabricating Strike show the Minion each bot they make gets, among the powers on their intent, as Ovicopter's Lay Eggs shows its eggs' Minion, where they showed none.
 - With a character or cards from another mod whose cards carry a tag the game doesn't name, cards no longer fail their prediction (their tabs, Play Preview and the play check): that tag is left out, as a tag the simulator doesn't know is, where it stopped every simulation of the card with an error.
+- Intent Forecast: the Fabricator's Fabricate in a later turn shows the Minion each bot gets, and the Spectral Knight's Hex its amount, where they showed `?`: what decides them holds whenever the move is made. On the game's main branch, Fabricating Strike's Minion and the Ceremonial Beast's Plow Strength show too.
+
+#### Changed
+- The forecast check holds the powers an enemy's move gives a creature it makes (the Fabricator's bots' Minion) to what Intent Details showed, as it holds the move's other powers, and Intent Details reads the block a move gives in the enemy's own methods it calls, as it reads its powers.
 
 ### Spire QoL 2.2.1
 Game v0.115.0 covered: its melodies, Dislike You and the cards and powers it changed are read from its code. More of what happens as your turn ends is followed (your hand going to your discard pile, Dark Embrace's draws, Simpleton and Stampede, Encore), and the game's hand card numbers no longer hide behind the tabs.

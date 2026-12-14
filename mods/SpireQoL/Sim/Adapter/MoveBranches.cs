@@ -69,13 +69,18 @@ internal static class MoveBranches
     /// rules picked them; an amount the IL reading couldn't give (a local) is its argument worked out now; a field of its own the move stores before
     /// it tests it (Test Subject's Respawns++) tested as the store leaves it (decision #568). Null where a condition can't be told now, or the steps
     /// don't match: the rule, or Maybe, then.
+    /// <paramref name="later"/> (a later move, Intent Forecast: decision #841): nothing is asked of the monster now, which may change before it moves.
+    /// A test is answered only where it holds the same whenever the move is made (AsTheMoveIsMade: the fight live, the monster alive before any step of
+    /// its move can hurt it); a condition with any other test left, a count of its own the move stores, a loop's bound that isn't a constant, or an
+    /// amount the IL reading didn't give (or that a move before it changes, nulled by the caller), and the move isn't settled here.
     /// </summary>
-    internal static IReadOnlyList<MovePowers.Applied>? FromCode(MonsterModel monster, MethodInfo perform, IReadOnlyList<MovePowers.Applied> all)
+    internal static IReadOnlyList<MovePowers.Applied>? FromCode(MonsterModel monster, MethodInfo perform, IReadOnlyList<MovePowers.Applied> all, bool later = false)
     {
         try
         {
             if (ReadableSteps(perform, all.Select(applied => applied.Power.Name).ToList()) is not { } read) return null;
             var (program, applies, stores, counted) = read;
+            if (later) return Later(program, applies, stores, counted, all);
             var board = Procs.Programs.ProgramBoard.Of(monster);
             // A count of its own the move stores before it tests it (Test Subject's Respawns++, then its switch): the test reads what the store
             // leaves, its value worked out from the monster now.
@@ -118,6 +123,83 @@ internal static class MoveBranches
     }
 
     /// <summary>
+    /// FromCode for a later move (decision #841): each application's condition answered as the move is made (AsTheMoveIsMade), with nothing asked of
+    /// the monster now. Null where a test is left that only the board then could answer (Ovicopter's free slot for each egg), where the move stores a
+    /// count of its own it tests, where a counter loop's bound isn't a constant, or where an amount isn't the IL reading's.
+    /// </summary>
+    private static IReadOnlyList<MovePowers.Applied>? Later(Procs.Programs.ModelProgram program, List<Procs.Programs.CommandStep> applies,
+        List<Procs.Programs.StoreStep> stores, IReadOnlyDictionary<Procs.Programs.CommandStep, Procs.Programs.CompareValue> counted, IReadOnlyList<MovePowers.Applied> all)
+    {
+        if (LandingLater(program, applies, stores, counted) is not { } landing || landing.Any(index => all[index].Amount == null)) return null;
+        return landing.Select(index => all[index] with { Maybe = false }).ToList();
+    }
+
+    /// <summary>
+    /// Which of a move's power applications land whenever it's made (decision #841), by their place among <paramref name="powers"/> (the powers it
+    /// applies, in order, as MovePowers reads them), for a move's program read from either branch's code; null where that isn't settled (Later).
+    /// </summary>
+    internal static IReadOnlyList<int>? LandingLater(Procs.Programs.ModelProgram program, string? targets, IReadOnlyList<string> powers) =>
+        ReadableSteps(program, targets, powers) is var (read, applies, stores, counted) ? LandingLater(read, applies, stores, counted) : null;
+
+    private static IReadOnlyList<int>? LandingLater(Procs.Programs.ModelProgram program, List<Procs.Programs.CommandStep> applies,
+        List<Procs.Programs.StoreStep> stores, IReadOnlyDictionary<Procs.Programs.CommandStep, Procs.Programs.CompareValue> counted)
+    {
+        if (stores.Count > 0) return null;
+        var steps = program.All().ToList();
+        var landing = new List<int>();
+        for (var index = 0; index < applies.Count; index++)
+        {
+            var apply = applies[index];
+            if (counted.TryGetValue(apply, out var bound))
+            {
+                if (bound.Right is not Procs.Programs.ConstantValue { Value: var most }) return null;
+                if ((int)most + (bound.Operator == Procs.Programs.Comparison.LessOrEqual ? 1 : 0) <= 0) continue;
+            }
+            if (apply.Condition is { } asked)
+            {
+                var unhurt = steps.TakeWhile(step => !ReferenceEquals(step, apply)).All(CantHurt);
+                var left = asked.Answered(test => AsTheMoveIsMade(test, unhurt));
+                if (left.IsNever) continue;
+                if (!left.IsAlways) return null;
+            }
+            landing.Add(index);
+        }
+        return landing;
+    }
+
+    /// <summary>
+    /// A test a move's code makes, answered as it holds whenever the move is made (decision #841): the fight is live (a test fixed for the fight,
+    /// SimAdapter.FixedForTheFightHolds: CombatState.IsLiveCombat, as a move is only made in the live fight), and the monster is alive (its own
+    /// Creature.IsDead false, IsAlive true: a dead monster makes no move) where <paramref name="unhurt"/>, no step of its move before the test can hurt it
+    /// (its attack, which Thorns may answer: Fabricating Strike's SpawnBot is asked after it, decision #760). Null for any other test.
+    /// </summary>
+    internal static bool? AsTheMoveIsMade(Procs.Programs.ProgramValue test, bool unhurt)
+    {
+        if (SimAdapter.FixedForTheFightHolds(test) is { } fixedHolds) return fixedHolds;
+        if (!unhurt) return null;
+        if (MoveConditions.IsItsOwnDeathTest(test)) return false;
+        return MoveConditions.IsItsOwnLifeTest(test) ? true : null;
+    }
+
+    /// <summary>
+    /// The commands of a move that change a creature's HP (an attack, which a power may answer with damage, Thorns'; damage, a kill, HP set or lost): the
+    /// game's DamageCmd and CreatureCmd's own (decision #841).
+    /// </summary>
+    private static readonly HashSet<string> HurtingCommands = new(StringComparer.Ordinal)
+        { "CreatureCmd.Damage", "CreatureCmd.Kill", "CreatureCmd.SetCurrentHp", "CreatureCmd.SetMaxAndCurrentHp", "CreatureCmd.SetMaxHp", "CreatureCmd.LoseMaxHp" };
+
+    /// <summary>
+    /// A step of a move that can't hurt its monster: a store, a loop (its body's steps are asked each), a card made, a flash, or a game command that isn't
+    /// an attack nor changes a creature's HP. A call the reader doesn't follow, or a card's action, may: so may an unread step.
+    /// </summary>
+    private static bool CantHurt(Procs.Programs.ProgramStep step) => step switch
+    {
+        Procs.Programs.CommandStep command => !command.Command.FullName.StartsWith("DamageCmd.", StringComparison.Ordinal) && !HurtingCommands.Contains(command.Command.FullName),
+        Procs.Programs.StoreStep or Procs.Programs.LoopStep or Procs.Programs.DataStep or Procs.Programs.ParameterListStep or Procs.Programs.CreateStep or Procs.Programs.FlashCall => true,
+        _ => false,
+    };
+
+    /// <summary>
     /// A move whose branch powers FromCode reads (decision #377), known from its code alone (the scan's: MoveBranchTests): its program read whole, each
     /// PowerCmd.Apply&lt;T&gt; outside a loop, or in a counter loop at its top level (decision #595: SimAdapter.CountedBound, its condition reading no counter),
     /// one for each of <paramref name="powers"/> in order, a condition reading a field of its own the move stores only where that store is the move's one
@@ -126,16 +208,21 @@ internal static class MoveBranches
     internal static bool Readable(MethodInfo perform, IReadOnlyList<string> powers) => ReadableSteps(perform, powers) != null;
 
     private static (Procs.Programs.ModelProgram Program, List<Procs.Programs.CommandStep> Applies, List<Procs.Programs.StoreStep> Stores,
-        IReadOnlyDictionary<Procs.Programs.CommandStep, Procs.Programs.CompareValue> Counted)? ReadableSteps(MethodInfo perform, IReadOnlyList<string> powers)
+        IReadOnlyDictionary<Procs.Programs.CommandStep, Procs.Programs.CompareValue> Counted)? ReadableSteps(MethodInfo perform, IReadOnlyList<string> powers) =>
+        perform.DeclaringType is { } owner
+            ? ReadableSteps(Procs.Programs.ModelPrograms.Of(owner, perform.Name), perform.GetParameters() is [{ Name: { } targetsName }] ? targetsName : null, powers)
+            : null;
+
+    /// <summary>ReadableSteps of a move's program, read from either branch's code (decision #841: the catalog's branch tests), its targets parameter named.</summary>
+    private static (Procs.Programs.ModelProgram Program, List<Procs.Programs.CommandStep> Applies, List<Procs.Programs.StoreStep> Stores,
+        IReadOnlyDictionary<Procs.Programs.CommandStep, Procs.Programs.CompareValue> Counted)? ReadableSteps(Procs.Programs.ModelProgram program, string? targets,
+        IReadOnlyList<string> powers)
     {
-        if (perform.DeclaringType is not { } owner) return null;
-        var program = Procs.Programs.ModelPrograms.Of(owner, perform.Name);
         if (program.Unknowns.Any()) return null;
         static bool IsApply(Procs.Programs.ProgramStep step) => step is Procs.Programs.CommandStep { Command.FullName: "PowerCmd.Apply" };
         // Each outside a loop: one in a loop (Queen's Strength for each ally) runs as many times as its loop does, which this can't tell. But one in a loop
         // over the move's targets, on each of them, with no condition (Spectral Knight's Hex: decision #481): the targets are every player's creature
         // (MonsterModel.PerformMove: combatState.PlayerCreatures), so it lands on you once.
-        var targets = perform.GetParameters() is [{ Name: { } targetsName }] ? targetsName : null;
         bool IsTargets(Procs.Programs.ProgramValue? items) => targets != null
             && (items is Procs.Programs.ParameterValue parameter && parameter.Name == targets || items is Procs.Programs.NamedValue named && named.Name == targets);
         bool OnEachTarget(Procs.Programs.ProgramStep step) => step is Procs.Programs.LoopStep { Condition: null } loop && IsTargets(loop.Items)

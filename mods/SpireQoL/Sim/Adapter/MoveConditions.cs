@@ -228,6 +228,9 @@ internal static class MoveConditions
     /// <summary>A test of its own creature's death (this.Creature.IsDead: Fabricator's SpawnBot after its own attack, decision #760), asked as the step runs.</summary>
     internal static bool IsItsOwnDeathTest(ProgramValue test) => test is QueryValue { Name: "IsDead" } dead && IsItsCreature(dead.Of);
 
+    /// <summary>A test of its own creature being alive (this.Creature.IsAlive): IsItsOwnDeathTest's other way round.</summary>
+    internal static bool IsItsOwnLifeTest(ProgramValue test) => test is QueryValue { Name: "IsAlive" } alive && IsItsCreature(alive.Of);
+
     /// <summary>A test a move's step asks of the state as it runs (MoveSpawn): the encounter's free slots, its own death.</summary>
     internal static bool IsAskedAsTheStepRuns(ProgramValue test) => IsAFreeSlotTest(test) || IsItsOwnDeathTest(test);
 

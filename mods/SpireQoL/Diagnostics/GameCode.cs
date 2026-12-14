@@ -24,6 +24,15 @@ internal static class GameCode
     }
 
     /// <summary>
+    /// A method's compiled code, read once a launch and shared (decision #843): for readers that only read it and read one body several times (the walk
+    /// of a monster's own methods lists a body's calls, then its reading reads the body; a move's powers, its block and the fields it changes are three
+    /// readings of the same bodies). Read only: never change the list or an instruction in it. A read that fails isn't kept, so the next one tries again.
+    /// </summary>
+    public static IReadOnlyList<CodeInstruction> Kept(MethodBase method) => KeptBodies.GetOrAdd(method, Instructions);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<MethodBase, List<CodeInstruction>> KeptBodies = new();
+
+    /// <summary>
     /// Decision #391: Harmony's emitted code (a code read here, a patch, AccessTools.FieldRefAccess or MethodDelegate) goes through MonoMod's IL
     /// generator proxy, an assembly made and loaded the first time any thread asks, with nothing stopping two threads doing that at once: the
     /// second load fails ("Assembly with same name is already loaded"), and that read, patch or accessor fails with it. The mod starts reading the

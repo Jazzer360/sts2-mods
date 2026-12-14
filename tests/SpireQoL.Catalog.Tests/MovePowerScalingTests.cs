@@ -94,33 +94,33 @@ public class MovePowerScalingTests
     /// argument, or the power ModelDb.Power made before a plain one), the power's type read from its own getter's code, and its target, read back from
     /// the call over the arguments pushed after it.
     /// </summary>
-    private static List<MoveApply> Applies(BranchCode code)
+    private static List<MoveApply> Applies(BranchCode code) =>
+        code.Monsters().SelectMany(monster => MonsterCode.Moves(monster).SelectMany(move => Applies(code, monster, move))).ToList();
+
+    /// <summary>Every PowerCmd.Apply call of one monster's move on a branch, in the order the walk reaches them (Applies).</summary>
+    private static List<MoveApply> Applies(BranchCode code, Type monster, MethodInfo move)
     {
         var found = new List<MoveApply>();
-        foreach (var monster in code.Monsters())
-            foreach (var move in MonsterCode.Moves(monster))
+        var walk = MonsterCode.OwnCalls(move, body => code.Read(body).Select((instruction, at) => (at, instruction))
+            .Where(each => each.instruction.IsCall).Select(each => (each.at, code.Callee(body, each.instruction))));
+        foreach (var reached in walk.All())
+        {
+            var ops = code.Read(reached.Body);
+            string? made = null;
+            for (var i = 0; i < ops.Count; i++)
             {
-                var walk = MonsterCode.OwnCalls(move, body => code.Read(body).Select((instruction, at) => (at, instruction))
-                    .Where(each => each.instruction.IsCall).Select(each => (each.at, code.Callee(body, each.instruction))));
-                foreach (var reached in walk.All())
+                if (!ops[i].IsCall || ops[i].Member is not { } member) continue;
+                if (member is { DeclaringType: "ModelDb", Name: "Power", GenericArguments: [var madePower] }) made = madePower;
+                else if (member is { DeclaringType: "PowerCmd", Name: "Apply" })
                 {
-                    var ops = code.Read(reached.Body);
-                    string? made = null;
-                    for (var i = 0; i < ops.Count; i++)
-                    {
-                        if (!ops[i].IsCall || ops[i].Member is not { } member) continue;
-                        if (member is { DeclaringType: "ModelDb", Name: "Power", GenericArguments: [var madePower] }) made = madePower;
-                        else if (member is { DeclaringType: "PowerCmd", Name: "Apply" })
-                        {
-                            var power = member.GenericArguments is [var generic] ? generic : made;
-                            var targetAt = member.ParameterTypes.ToList().FindIndex(type => type is "Creature" || type.StartsWith("IEnumerable", StringComparison.Ordinal));
-                            var target = targetAt < 0 ? ApplyTarget.Another
-                                : TargetOf(ops, CodeDecoder.Producer(ops, i, CodeDecoder.ArgumentDepth(member, targetAt)), targetsIsAnArgument: reached.Method == move && reached.Body == move);
-                            found.Add(new MoveApply(monster.Name, power ?? "?", power == null ? null : PowerTypeOf(code, power), target));
-                        }
-                    }
+                    var power = member.GenericArguments is [var generic] ? generic : made;
+                    var targetAt = member.ParameterTypes.ToList().FindIndex(type => type is "Creature" || type.StartsWith("IEnumerable", StringComparison.Ordinal));
+                    var target = targetAt < 0 ? ApplyTarget.Another
+                        : TargetOf(ops, CodeDecoder.Producer(ops, i, CodeDecoder.ArgumentDepth(member, targetAt)), targetsIsAnArgument: reached.Method == move && reached.Body == move);
+                    found.Add(new MoveApply(monster.Name, power ?? "?", power == null ? null : PowerTypeOf(code, power), target));
                 }
             }
+        }
         return found;
     }
 
@@ -193,5 +193,67 @@ public class MovePowerScalingTests
         // Every other debuff a move gives goes to its targets or its opponents (the players), which PowerCmd.Apply doesn't scale: one given another creature
         // (another enemy, where PowerCmd.Apply scales it) would be shown unscaled by MovePowers.
         Assert.Empty(debuffs.Where(apply => apply.Target == ApplyTarget.Another).Select(apply => apply.ToString()).Distinct());
+    }
+
+    /// <summary>
+    /// The forecast audit holds every power a move gives (decision #842), a creature the move made included: what backs it is that Intent Details reads
+    /// each one. Every PowerCmd.Apply the walk reaches in the installed game's moves (Applies, on its own branch's file) is one MovePowers reads, in order.
+    /// </summary>
+    [Fact]
+    public void EveryPowerAMoveGivesIsReadForItsIntent()
+    {
+        GameModels.EnsureLoaded();
+        // The installed game's own file, read by the scan's decoder: a reading apart from MovePowers' (Harmony's instructions of the running game).
+        var live = typeof(MonsterModel).Assembly;
+        var code = BranchCode.Of(live.Location);
+        var differ = new List<string>();
+        var compared = new List<string>();
+        foreach (var monster in code.Monsters())
+            foreach (var move in MonsterCode.Moves(monster))
+            {
+                if (live.GetType(monster.FullName!)?.GetMethod(move.Name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) is not { } running) continue;
+                var walked = Applies(code, monster, move).Select(apply => apply.Power).ToList();
+                var read = MovePowers.CallsOf(running).Select(call => call.Power.Name).ToList();
+                if (walked.Count > 0) compared.Add(monster.Name + "." + move.Name);
+                if (!walked.SequenceEqual(read)) differ.Add($"{monster.Name}.{move.Name}: walked {string.Join(", ", walked)}; read {string.Join(", ", read)}");
+            }
+        Assert.True(differ.Count == 0, string.Join("\n", differ));
+        Assert.Contains("Fabricator.FabricateMove", compared);
+        Assert.Contains("Ovicopter.LayEggsMove", compared);
+    }
+
+    /// <summary>
+    /// Every CreatureCmd.GainBlock a move gives its own creature (base.Creature pushed as its creature), wherever the walk reaches it (decision #843: the
+    /// monster's own methods a move calls included), is one MovePowers.ReadBlock reads for Intent Details, on the installed game read by the scan's decoder.
+    /// </summary>
+    [Fact]
+    public void EveryBlockAMoveGivesItselfIsReadForItsIntent()
+    {
+        GameModels.EnsureLoaded();
+        var live = typeof(MonsterModel).Assembly;
+        var code = BranchCode.Of(live.Location);
+        var differ = new List<string>();
+        var given = 0;
+        foreach (var monster in code.Monsters())
+            foreach (var move in MonsterCode.Moves(monster))
+            {
+                if (live.GetType(monster.FullName!)?.GetMethod(move.Name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) is not { } running) continue;
+                var walk = MonsterCode.OwnCalls(move, body => code.Read(body).Select((instruction, at) => (at, instruction))
+                    .Where(each => each.instruction.IsCall).Select(each => (each.at, code.Callee(body, each.instruction))));
+                var own = 0;
+                foreach (var reached in walk.All())
+                {
+                    var ops = code.Read(reached.Body);
+                    for (var i = 0; i < ops.Count; i++)
+                        if (ops[i] is { IsCall: true, Member: { DeclaringType: "CreatureCmd", Name: "GainBlock" } member }
+                            && TargetOf(ops, CodeDecoder.Producer(ops, i, CodeDecoder.ArgumentDepth(member, 0)), targetsIsAnArgument: false) == ApplyTarget.ItsOwnCreature)
+                            own++;
+                }
+                given += own;
+                var read = MovePowers.ReadBlock(running).Count;
+                if (own != read) differ.Add($"{monster.Name}.{move.Name}: gives itself block {own} times, read {read}");
+            }
+        Assert.True(differ.Count == 0, string.Join("\n", differ));
+        Assert.True(given > 10, $"block found in {given} calls");
     }
 }

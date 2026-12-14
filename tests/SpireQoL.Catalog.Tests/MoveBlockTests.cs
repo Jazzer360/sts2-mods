@@ -1,4 +1,8 @@
 using System.Reflection;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
+using MegaCrit.Sts2.Core.ValueProps;
 using SpireQoL.Sim;
 using Xunit;
 
@@ -29,4 +33,32 @@ public class MoveBlockTests
 
     [Fact]
     public void AMoveWithoutBlock() => Assert.Empty(Of("Aeonglass", "EyeLasersMove"));
+
+    /// <summary>
+    /// Written for the tests, never in the game: a monster whose move gives itself block in a method of its own it calls (decision #843), as Fabricator's
+    /// moves give their bots Minion in SpawnBot. Read from its compiled code, never made.
+    /// </summary>
+    private abstract class BraceBot : MegaCrit.Sts2.Core.Models.MonsterModel
+    {
+        private const decimal BraceAmount = 9m;
+
+        protected async Task BraceMove(IReadOnlyList<Creature> targets)
+        {
+            await Brace();
+            await CreatureCmd.GainBlock(Creature, 4m, ValueProp.Move, null);
+        }
+
+        private async Task Brace() => await CreatureCmd.GainBlock(Creature, BraceAmount, ValueProp.Move, null);
+
+        protected override MonsterMoveStateMachine GenerateMoveStateMachine() => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public void BlockAMoveGivesInItsMonstersOwnMethodsIsRead()
+    {
+        GameModels.EnsureLoaded();
+        var move = typeof(BraceBot).GetMethod("BraceMove", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        // In the order the code gives it: Brace's 9 (one call down), then the move's own 4.
+        Assert.Equal(new decimal?[] { 9m, 4m }, MovePowers.ReadBlock(move).Select(call => call.Constant));
+    }
 }

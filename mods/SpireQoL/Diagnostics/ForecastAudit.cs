@@ -836,14 +836,14 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 else if (power.Amount is { } amount && same.All(powerReceivedEntry => powerReceivedEntry.Amount != amount))
                     issues.Add($"intent power: {name}'s {shown.MoveId} showed {power.Power.Name} {amount}, it applied {string.Join(", ", same.Select(powerReceivedEntry => powerReceivedEntry.Amount))}");
             }
-            // A power on a creature the move spawned is part of the summon (its Summon intent), not a buff or debuff: the Fabricator's
-            // bots get Minion as it makes them (a dev review report; shown since decision #838, read from the method that makes them).
+            // A power on a creature the move made is held like any other (decision #842): MovePowers reads the monster's own methods a move calls
+            // (decision #838), so the Fabricator's and the Ovicopter's Minion on what they make is shown, and one it doesn't read is a gap to report.
             // A power the enemy gives itself through one of its own powers' code (Suck's Strength after its attack: AfterAttack) isn't the move's:
             // Intent Details shows what the move's code applies, and the simulator follows the power's (the projected damage holds it to that).
             var ownPowers = creature.Powers.Select(power => power.GetType()).ToList();
             bool FromItsOwnPower(PowerReceivedEntry powerReceivedEntry) =>
                 powerReceivedEntry.Actor == creature && ownPowers.Any(own => own != powerReceivedEntry.Power.GetType() && ProcAudit.PowersAppliedInCode(own).Contains(powerReceivedEntry.Power.GetType()));
-            foreach (var type in applied.Where(powerReceivedEntry => (powerReceivedEntry.Actor is not { } receiver || _onBoard.Contains(receiver)) && !FromItsOwnPower(powerReceivedEntry))
+            foreach (var type in applied.Where(powerReceivedEntry => !FromItsOwnPower(powerReceivedEntry))
                          .Select(powerReceivedEntry => powerReceivedEntry.Power.GetType()).Distinct().Where(type => shown.Powers.All(power => power.Power != type)))
                 issues.Add($"intent power: {name}'s {shown.MoveId} applied {type.Name}, not shown");
         }

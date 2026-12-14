@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Runtime.CompilerServices;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
@@ -61,7 +60,8 @@ internal static class MovePowers
     /// <summary>
     /// The powers a move applies, in the order its code applies them (empty when none or unreadable). Powers on only some of the move's
     /// branches (decision #109) are settled by the move's rule (MoveBranches) when <paramref name="now"/> (the move about to happen:
-    /// the state that decides it is the state now); otherwise, or with no rule, they're Maybe. <paramref name="before"/>: for a later move (Intent
+    /// the state that decides it is the state now); for a later move, only where every test on the way to them holds whenever the move is made
+    /// (decision #841: MoveBranches.FromCode's later reading, Fabricator's live fight and its own life); otherwise, or with no rule, they're Maybe. <paramref name="before"/>: for a later move (Intent
     /// Forecast), the moves its monster makes before it (the one on screen first); an amount read from a number of the monster's own that one of them
     /// changes (Aeonglass's AdditionalStrength, one more after each Increasing Intensity) isn't the number read now: shown without one (decision #511).
     /// </summary>
@@ -87,7 +87,7 @@ internal static class MovePowers
             }
             if (result.Any(applied => applied.Maybe))
             {
-                var settled = now ? MoveBranches.Settle(monster, perform.Method, result) : null;
+                var settled = now ? MoveBranches.Settle(monster, perform.Method, result) : MoveBranches.FromCode(monster, perform.Method, result, later: true);
                 result = settled?.ToList() ?? Maybes(result);
             }
         }
@@ -150,10 +150,9 @@ internal static class MovePowers
             if (FieldUses.TryGetValue((method, written), out var known)) return known;
         }
         var found = new HashSet<FieldInfo>();
-        var read = new Dictionary<MethodBase, List<CodeInstruction>>();
-        List<CodeInstruction>? Readable(MethodBase body)
+        IReadOnlyList<CodeInstruction>? Readable(MethodBase body)
         {
-            try { return CodeOf(body, read); }
+            try { return CodeOf(body); }
             catch (Exception exception) when (exception is InvalidOperationException or NotSupportedException or ArgumentException) { return null; }
         }
         foreach (var reached in Procs.Programs.MonsterCode.OwnCalls(method, body => Readable(body) is { } code ? CallsIn(code, delegates: true) : []).All())
@@ -284,15 +283,29 @@ internal static class MovePowers
         return read;
     }
 
+    /// <summary>
+    /// The block calls of a move (CreatureCmd.GainBlock on its own creature), in the order its code makes them: its own, and those of the monster's own
+    /// methods it calls (decision #843), followed by the walk its powers are read with (MonsterCode.OwnCalls), each called method's in the place of its call.
+    /// </summary>
     internal static List<BlockCall> ReadBlock(MethodInfo method)
     {
-        var body = method.GetCustomAttribute<AsyncStateMachineAttribute>()?.StateMachineType
-            .GetMethod(nameof(System.Runtime.CompilerServices.IAsyncStateMachine.MoveNext), BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public) ?? (MethodBase)method;
-        var code = Diagnostics.GameCode.Instructions(body);
+        return ReadReachedBlock(Procs.Programs.MonsterCode.OwnCalls(method, body => CallsIn(CodeOf(body))));
+    }
+
+    /// <summary>The block calls in a reached method's body, with those of the methods it calls in their place (ReadBlock).</summary>
+    private static List<BlockCall> ReadReachedBlock(Procs.Programs.MonsterCode.OwnCall reached)
+    {
+        var code = CodeOf(reached.Body);
+        var called = reached.Calls.ToLookup(call => call.At, call => call.Called);
         var calls = new List<BlockCall>();
         var move = (int)MegaCrit.Sts2.Core.ValueProps.ValueProp.Move;
         for (var i = 0; i < code.Count; i++)
         {
+            if (called.Contains(i))
+            {
+                foreach (var each in called[i]) calls.AddRange(ReadReachedBlock(each));
+                continue;
+            }
             if (code[i].operand is not MethodInfo { Name: "GainBlock" } otherMethod || otherMethod.DeclaringType?.Name != "CreatureCmd") continue;
             var parameterInfos = otherMethod.GetParameters();
             if (parameterInfos.Length < 2 || parameterInfos[1].ParameterType != typeof(decimal))
@@ -321,7 +334,7 @@ internal static class MovePowers
     /// MonsterModel.get_Creature call right before the amount, or right before the load of the monster an amount read from a getter of its own
     /// (<paramref name="fromGetter"/>) starts with. A target pushed any other way (the move's targets, a creature looked up) isn't.
     /// </summary>
-    private static bool TargetIsItsOwnCreature(List<CodeInstruction> code, int amountAt, bool fromGetter)
+    private static bool TargetIsItsOwnCreature(IReadOnlyList<CodeInstruction> code, int amountAt, bool fromGetter)
     {
         var at = amountAt - 1;
         // The monster the getter is called on: a local or an argument, or the state machine's field holding it (ldarg.0, ldfld <>4__this).
@@ -331,7 +344,7 @@ internal static class MovePowers
     }
 
     /// <summary>A MonsterModel.get_Creature call within <paramref name="span"/> instructions back from <paramref name="from"/>.</summary>
-    private static bool OnOwnCreature(List<CodeInstruction> code, int from, int span)
+    private static bool OnOwnCreature(IReadOnlyList<CodeInstruction> code, int from, int span)
     {
         for (var j = from; j >= Math.Max(0, from - span + 1); j--)
             if (code[j].operand is MethodInfo { Name: "get_Creature" } method && typeof(MonsterModel).IsAssignableFrom(method.DeclaringType)) return true;
@@ -363,26 +376,21 @@ internal static class MovePowers
     /// </summary>
     private static List<Call> Read(MethodInfo method)
     {
-        var code = new Dictionary<MethodBase, List<CodeInstruction>>();
-        var walk = Procs.Programs.MonsterCode.OwnCalls(method, body => CallsIn(CodeOf(body, code)));
-        var calls = ReadReached(walk, code, out var made);
+        var walk = Procs.Programs.MonsterCode.OwnCalls(method, body => CallsIn(CodeOf(body)));
+        var calls = ReadReached(walk, out var made);
         // Made but applied another way (Dampen: added to the target directly): the icon alone.
         if (calls.Count == 0 && made != null) calls.Add(new Call(made, Constant: null, Getter: null));
         return calls;
     }
 
-    /// <summary>A body's instructions, read once a reading (<paramref name="read"/>: the bodies this reading has read).</summary>
-    private static List<CodeInstruction> CodeOf(MethodBase body, Dictionary<MethodBase, List<CodeInstruction>> read)
-    {
-        if (!read.TryGetValue(body, out var code)) read[body] = code = Diagnostics.GameCode.Instructions(body);
-        return code;
-    }
+    /// <summary>A body's instructions, read once a launch and shared by every reading (GameCode.Kept: the walk lists a body's calls, then its reading reads it).</summary>
+    private static IReadOnlyList<CodeInstruction> CodeOf(MethodBase body) => Diagnostics.GameCode.Kept(body);
 
     /// <summary>
     /// The calls in a body's code (call and callvirt), by index, with the method each names: what MonsterCode.OwnCalls follows. <paramref name="delegates"/>:
     /// a method made into a delegate too (ldftn: a lambda, a method group passed on), which may run then, later or never.
     /// </summary>
-    private static IEnumerable<(int At, MethodBase? Callee)> CallsIn(List<CodeInstruction> code, bool delegates = false)
+    private static IEnumerable<(int At, MethodBase? Callee)> CallsIn(IReadOnlyList<CodeInstruction> code, bool delegates = false)
     {
         for (var i = 0; i < code.Count; i++)
             if ((code[i].opcode == OpCodes.Call || code[i].opcode == OpCodes.Callvirt || delegates && (code[i].opcode == OpCodes.Ldftn || code[i].opcode == OpCodes.Ldvirtftn))
@@ -395,9 +403,9 @@ internal static class MovePowers
     /// only where it's on every way through its own method and each call on the way to it is on every way through its caller (decision #109).
     /// <paramref name="made"/>: the power the body itself made last (ModelDb.Power&lt;T&gt;()), for the move's own made-not-applied power.
     /// </summary>
-    private static List<Call> ReadReached(Procs.Programs.MonsterCode.OwnCall reached, Dictionary<MethodBase, List<CodeInstruction>> read, out Type? made)
+    private static List<Call> ReadReached(Procs.Programs.MonsterCode.OwnCall reached, out Type? made)
     {
-        var code = CodeOf(reached.Body, read);
+        var code = CodeOf(reached.Body);
         var called = reached.Calls.ToLookup(call => call.At, call => call.Called);
         var found = new List<List<Call>>();
         var at = new List<int>();
@@ -408,7 +416,7 @@ internal static class MovePowers
             {
                 foreach (var each in called[i])
                 {
-                    var inner = ReadReached(each, read, out _);
+                    var inner = ReadReached(each, out _);
                     if (inner.Count == 0) continue;
                     found.Add(inner);
                     at.Add(i);
@@ -448,7 +456,7 @@ internal static class MovePowers
     /// A getter that's the second number of an operation (A * B: the operation follows it) makes the amount that operation, read when
     /// its first number is another getter or a constant; any other computed amount isn't a number we can read (null).
     /// </summary>
-    private static (decimal?, MethodInfo?, int, Arithmetic?)? AmountBefore(List<CodeInstruction> code, int call)
+    private static (decimal?, MethodInfo?, int, Arithmetic?)? AmountBefore(IReadOnlyList<CodeInstruction> code, int call)
     {
         static bool IsGetter(CodeInstruction ins, out MethodInfo getter)
         {
