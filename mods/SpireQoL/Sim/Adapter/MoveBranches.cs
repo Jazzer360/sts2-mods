@@ -201,8 +201,9 @@ internal static class MoveBranches
 
     /// <summary>
     /// The game's commands that change a creature's HP (damage, a kill, a heal, HP or max HP set, gained or lost), read from CreatureCmd's code in the running
-    /// game, once a launch (HpCommands, decision #845): a move's step that may hurt its monster, besides an attack (DamageCmd's, which a power may answer with
-    /// damage: Thorns'). Read at load (SimAdapter.ReadFightCode); empty where it can't be read, so nothing is taken for one that can't hurt.
+    /// game and the helpers it calls, once a launch (HpCommands, decisions #845, #847): a move's step that may hurt its monster, besides an attack (DamageCmd's,
+    /// which a power may answer with damage: Thorns'). Read at load (SimAdapter.ReadFightCode); empty where it can't be read, so nothing is taken for one that
+    /// can't hurt.
     /// </summary>
     internal static IReadOnlySet<string> HpChanging => HpChangingRead.Value;
 
