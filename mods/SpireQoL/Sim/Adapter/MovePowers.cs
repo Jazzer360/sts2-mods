@@ -103,7 +103,8 @@ internal static class MovePowers
     /// when its ShouldScaleInMultiplayer is true (the game's code, called on its canonical model), else as the move gives it. PowerCmd.Apply scales one
     /// landing on an enemy whatever its type: a buff (it lands on the enemy side, as its intent says), and a debuff the move gives its own monster
     /// (<paramref name="onItsOwnCreature"/>, decision #834: the Ceremonial Beast's Plow showed 150 in a two-player fight and landed 330). A dev review: Thieving
-    /// Hopper's Flutter showed 5 in a two-player fight and landed 12. Any other debuff lands on a player, which PowerCmd.Apply never scales.
+    /// Hopper's Flutter showed 5 in a two-player fight and landed 12. Any other debuff lands on a player, which PowerCmd.Apply never scales: no move on
+    /// either branch gives one to another enemy (decision #837: MovePowerScalingTests.EveryDebuffAMoveGivesAnotherCreatureIsKnown, which fails on one).
     /// </summary>
     private static decimal ScaledForPlayers(MonsterModel monster, Type power, decimal amount, bool onItsOwnCreature)
     {

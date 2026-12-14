@@ -112,7 +112,8 @@ internal static class IntentReader
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, PropertyInfo[]> StatePropertiesOf = new();
 
-    private static MoveNodeMove Node(MoveState moveState) => new(moveState.Id, moveState.FollowUpState?.Id ?? moveState.FollowUpStateId);
+    private static MoveNodeMove Node(MoveState moveState) =>
+        new(moveState.Id, moveState.FollowUpState?.Id ?? moveState.FollowUpStateId) { MustPerformOnce = moveState.MustPerformOnceBeforeTransitioning };
 
     /// <summary>
     /// A random branch as the pure model: its weight as its lambda gives it now, and with <paramref name="monster"/> that lambda's code as the

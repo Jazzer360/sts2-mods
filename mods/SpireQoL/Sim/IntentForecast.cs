@@ -7,7 +7,14 @@ public enum MoveRepeat { CanRepeatForever, CanRepeatXTimes, CannotRepeat, UseOnl
 public abstract record MoveNode(string Id);
 
 /// <summary>A move (MoveState): the state that follows it (null: the machine's initial state).</summary>
-public sealed record MoveNodeMove(string Id, string? FollowUp) : MoveNode(Id);
+public sealed record MoveNodeMove(string Id, string? FollowUp) : MoveNode(Id)
+{
+    /// <summary>
+    /// It must be made once before its monster's next move can change (MoveState.MustPerformOnceBeforeTransitioning: the Waterfall Giant's About to
+    /// Blow, Decimillipede's Reattach): rolled and not yet made, it can't transition away (decision #836).
+    /// </summary>
+    public bool MustPerformOnce { get; init; }
+}
 
 /// <summary>One branch of a random pick (RandomBranchState.StateWeight); Weight is its weight now (NaN: it couldn't be read).</summary>
 public sealed record RandomBranch(string To, MoveRepeat Repeat, int MaxTimes, int Cooldown, float Weight)

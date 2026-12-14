@@ -336,7 +336,9 @@ public static partial class SimEngine
                 }
                 roll.Last = first[0].Move;
                 roll.Log.Add(first[0].Move);
-                state.MutableEnemy(enemy.Id)!.NextMoveId = first[0].Move;
+                var joined = state.MutableEnemy(enemy.Id)!;
+                joined.NextMoveId = first[0].Move;
+                joined.CanTransitionAway = RolledCanTransitionAway(rules.Graph, first);
             }
         }
     }
@@ -451,7 +453,7 @@ public static partial class SimEngine
             {
                 // Its next move past its last roll the projection follows: a stun it then gained or a move set since (SimEngine.Stun, SetMove) is no longer
                 // its next once this roll is made, which isn't followed.
-                if (known) NotRolled(states!, enemyId);
+                if (known) NotRolled(states!, enemyId, roll.Rules.Graph);
                 continue;
             }
             var asks = IntentForecast.AsksTheState(roll.Rules.Graph);
@@ -481,7 +483,7 @@ public static partial class SimEngine
             {
                 roll.Over = true;
                 if (asks || askedApart) projection.UnknownRolls.Add(enemyId);
-                if (known) NotRolled(states!, enemyId);
+                if (known) NotRolled(states!, enemyId, roll.Rules.Graph);
                 continue;
             }
             projection.Moves[enemyId].Add(new ForecastTurn(next));
@@ -491,6 +493,7 @@ public static partial class SimEngine
                 if (known)
                 {
                     NextMoveIs(states!, enemyId, move: null);
+                    TakesTheRolledFlag(states!, enemyId, RolledCanTransitionAway(roll.Rules.Graph, next));
                     outcomes = WithOutcomes(outcomes, enemyId, inEach!);
                 }
             }
@@ -501,7 +504,11 @@ public static partial class SimEngine
                 if (states != null) foreach (var state in states) if (state.Enemy(enemyId) is { NextAfterStun: not null }) state.MutableEnemy(enemyId)!.NextAfterStun = null; // its stun's named move is rolled
                 // A stunned move of its own rolled (decision #647): it's the move given, its stun made there; its next move as this roll leaves it is the
                 // stun's STUNNED one all the same (decision #832: Creature.StunInternal's id, whatever code it runs).
-                if (known) NextMoveIs(states!, enemyId, next[0].Move);
+                if (known)
+                {
+                    NextMoveIs(states!, enemyId, next[0].Move);
+                    TakesTheRolledFlag(states!, enemyId, RolledCanTransitionAway(roll.Rules.Graph, next));
+                }
                 if (states != null)
                     foreach (var state in states)
                         if (state.Enemy(enemyId) is { Stunned: true, StunnedMove.OwnMove: { } own } && own == next[0].Move)
@@ -584,13 +591,51 @@ public static partial class SimEngine
 
     /// <summary>
     /// An enemy's next move in every branch where its roll stops being followed (decision #832): a stun it hasn't made yet is its STUNNED move, which
-    /// the roll keeps (MonsterMoveStateMachine.FindNextMoveState: it can't transition away before it's made); else not known.
+    /// the roll keeps (MonsterMoveStateMachine.FindNextMoveState: it can't transition away before it's made); else not known. Whether that unknown move
+    /// can transition away (decision #836): any of its rules' moves can, unless one of them must be made once first (MoveNodeMove.MustPerformOnce), then
+    /// not known.
     /// </summary>
-    private static void NotRolled(List<SimState> states, int enemyId)
+    private static void NotRolled(List<SimState> states, int enemyId, MoveGraph graph)
+    {
+        var anyMove = graph.Nodes.Values.Any(node => node is MoveNodeMove { MustPerformOnce: true }) ? null : (bool?)true;
+        foreach (var state in states)
+        {
+            var enemy = state.Enemy(enemyId);
+            if (enemy == null) continue;
+            var move = enemy.Stunned ? SimEngine.StunnedMoveId : null;
+            if (enemy.NextMoveId != move) state.MutableEnemy(enemyId)!.NextMoveId = move;
+        }
+        TakesTheRolledFlag(states, enemyId, anyMove);
+    }
+
+    /// <summary>
+    /// Whether a rolled next move can transition away (MoveState.CanTransitionAway, decision #836): it isn't made yet, so false for one it must make once
+    /// first (MoveNodeMove.MustPerformOnce: Reattach after a Decimillipede segment's Dead move), true for any other; a random pick's moves agreeing, else
+    /// not known; a move the graph doesn't hold, not known.
+    /// </summary>
+    internal static bool? RolledCanTransitionAway(MoveGraph graph, IReadOnlyList<(string Move, double Chance)> next)
+    {
+        bool? agreed = null;
+        foreach (var (move, _) in next)
+        {
+            var node = graph.Nodes.GetValueOrDefault(move) as MoveNodeMove;
+            if (node == null) return null;
+            var each = !node.MustPerformOnce;
+            if (agreed != null && agreed != each) return null;
+            agreed = each;
+        }
+        return agreed;
+    }
+
+    /// <summary>
+    /// An enemy's next move's flag as its roll leaves it, in every branch (decision #836): a stunned one's STUNNED move keeps its own (false until made:
+    /// SimEngine.Stun), which the roll doesn't replace.
+    /// </summary>
+    private static void TakesTheRolledFlag(List<SimState> states, int enemyId, bool? canTransitionAway)
     {
         foreach (var state in states)
-            if (state.Enemy(enemyId) is { } enemy && (enemy.Stunned ? SimEngine.StunnedMoveId : null) is var move && enemy.NextMoveId != move)
-                state.MutableEnemy(enemyId)!.NextMoveId = move;
+            if (state.Enemy(enemyId) is { Stunned: false } enemy && enemy.CanTransitionAway != canTransitionAway)
+                state.MutableEnemy(enemyId)!.CanTransitionAway = canTransitionAway;
     }
 
     /// <summary>An enemy's next move in every branch (SimEnemy.NextMoveId: decision #411); null: not known.</summary>

@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 56 engine rules naming 279 game methods; 2 adapter rules; 7 hand-written models.
+# 57 engine rules naming 280 game methods; 2 adapter rules; 7 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -154,6 +154,9 @@ A stun takes only while the enemy's next move can transition away (decision #829
 A stunned enemy's next move is the STUNNED move (decision #832): Creature.StunInternal's id whatever code it runs, kept by the roll until it's made (MonsterMoveStateMachine.FindNextMoveState returns while it can't transition away); a projected roll that stops leaves a stun not yet made as its next move
   game: Creature.StunInternal, MonsterModel.RollMove, MonsterMoveStateMachine.FindNextMoveState
   simulator: SimEngine.StunnedMoveId, SimEngine.NotRolled
+A projected roll leaves its next move's MoveState.CanTransitionAway as the game has it (decision #836): false for a move it must make once first (MustPerformOnceBeforeTransitioning, read into the move graph: About to Blow, Reattach) until it's made, a random pick's moves agreeing, a creature joining in the enemies' turn at its first roll; where the roll isn't followed, not known if any of its moves must be made once first
+  game: MoveState.MustPerformOnceBeforeTransitioning, MoveState.CanTransitionAway, MonsterModel.RollMove, MonsterMoveStateMachine.FindNextMoveState
+  simulator: SimEngine.RolledCanTransitionAway, SimEngine.TakesTheRolledFlag
 A creature joining holds a next move that can transition away as CreatureCmd.Add leaves it (decision #830): on the players' turn its first move, rolled as it joins (CombatManager.AfterCreatureAdded), on the enemies' turn the move it holds before its first roll (read by the adapter: SimSpawn.RolledCanTransitionAway, UnrolledCanTransitionAway)
   game: CreatureCmd.Add, CombatManager.AfterCreatureAdded, MonsterModel.SetUpForCombat, MonsterModel.RollMove, MonsterMoveStateMachine.FindNextMoveState, MoveState.CanTransitionAway
   simulator: SimEngine.JoinsCanTransitionAway

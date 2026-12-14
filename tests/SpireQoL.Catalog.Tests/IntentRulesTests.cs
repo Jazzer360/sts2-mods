@@ -36,6 +36,34 @@ public class IntentRulesTests
         Assert.True(unread.Count == 0, "Enemies whose move rules the forecast can't read:\n" + string.Join("\n", unread));
     }
 
+    [Fact]
+    public void EveryMoveAMonsterMustMakeOnceFirstIsMarkedInItsRules()
+    {
+        // MoveState.MustPerformOnceBeforeTransitioning read into the graph (MoveNodeMove.MustPerformOnce, decision #836): a rolled move that holds off a stun
+        // until it's made. Every move state of every enemy's machine, marked as the game has it.
+        GameModels.EnsureLoaded();
+        var marked = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var monster in ModelDb.All.OfType<MonsterModel>())
+        {
+            var mutable = (MonsterModel)monster.ToMutable();
+            MonsterMoveStateMachine machine;
+            try { machine = (MonsterMoveStateMachine)Generate.Invoke(mutable, null)!; }
+            catch (TargetInvocationException) { continue; } // EveryEnemysMoveRulesAreRead names it
+            if (IntentReader.Graph(machine, mutable) is not { } graph) continue;
+            foreach (var move in machine.States.Values.OfType<MoveState>())
+            {
+                if (graph.Nodes.GetValueOrDefault(move.Id) is not MoveNodeMove node) continue;
+                Assert.True(node.MustPerformOnce == move.MustPerformOnceBeforeTransitioning, $"{monster.GetType().Name}'s {move.Id}: read {node.MustPerformOnce}");
+                if (node.MustPerformOnce) marked.Add($"{monster.GetType().Name}: {move.Id}");
+            }
+        }
+        Assert.Equal(new[]
+        {
+            "CeremonialBeast: STUN_MOVE", "DecimillipedeSegmentBack: REATTACH_MOVE", "DecimillipedeSegmentFront: REATTACH_MOVE", "DecimillipedeSegmentMiddle: REATTACH_MOVE",
+            "MockReattachMonster: REATTACH_MOVE", "TestSubject: RESPAWN_MOVE", "WaterfallGiant: ABOUT_TO_BLOW_MOVE",
+        }, marked);
+    }
+
     /// <summary>Every enemy's moves, each with its monster (a fight copy, so amounts read as in a fight).</summary>
     private static IEnumerable<(MonsterModel Monster, MoveState Move)> EveryMove()
     {

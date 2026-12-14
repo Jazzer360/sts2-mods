@@ -140,4 +140,131 @@ public class ProjectionTurnEndTests
         Assert.Null(snore.Unknown);
         Assert.Empty(snore.Lands!);
     }
+
+    /// <summary>Rules whose <paramref name="move"/> must be made once before its monster's next move can change (MoveState.MustPerformOnceBeforeTransitioning).</summary>
+    private static ProjectedRules MadeOnceFirst(ProjectedRules rules, string move)
+    {
+        var nodes = new Dictionary<string, MoveNode>(rules.Graph.Nodes) { [move] = (MoveNodeMove)rules.Graph.Nodes[move] with { MustPerformOnce = true } };
+        return rules with { Graph = new MoveGraph(nodes, rules.Graph.InitialId) };
+    }
+
+    [Fact]
+    public void AStunAfterARolledMoveItMustMakeOnceFirstChangesNothing()
+    {
+        // As in ALightningOrbBreakingABurrowedBlockAsALaterTurnEndsStunsItThere, but its From Below one it must make once before transitioning (decision
+        // #836: the Waterfall Giant's About to Blow, Reattach): rolled as the next turn starts, it can't transition away when the next turn's end breaks
+        // the block, so the stun changes nothing (Creature.StunInternal's unforced SetMoveImmediate) and that From Below lands.
+        var rules = MadeOnceFirst(TunnelerRules(), "FROM_BELOW_MOVE");
+        var state = Burrowed(block: 5);
+        state.Enemies[0].Rules = new SimMoveRules(rules.Graph, rules.Current, rules.Log, new HashSet<string> { "BITE_MOVE", "FROM_BELOW_MOVE" });
+        var projection = Project(state, rules);
+        Assert.Equal("FROM_BELOW_MOVE | FROM_BELOW_MOVE | FROM_BELOW_MOVE", Moves(projection));
+        var below = projection.Of(turn: 1, enemyId: 0, move: "FROM_BELOW_MOVE")!;
+        Assert.Null(below.Unknown);
+        Assert.Equal(new[] { 24 }, below.Lands);
+    }
+
+    [Fact]
+    public void AMoveItMustMakeOnceFirstHoldsOnlyUntilItsMade()
+    {
+        // Made, it can transition away again (MoveState.PerformMove): with 8 block the stun comes at the turn's end after the one that rolled a From Below
+        // that it made, so the next one rolled (also one it must make once first) holds it off as well; marked only on Bite, the stun takes.
+        var rules = MadeOnceFirst(TunnelerRules(), "FROM_BELOW_MOVE");
+        var state = Burrowed(block: 8);
+        state.Enemies[0].Rules = new SimMoveRules(rules.Graph, rules.Current, rules.Log, new HashSet<string> { "BITE_MOVE", "FROM_BELOW_MOVE" });
+        Assert.Equal("FROM_BELOW_MOVE | FROM_BELOW_MOVE | FROM_BELOW_MOVE", Moves(Project(state, rules)));
+        rules = MadeOnceFirst(TunnelerRules(), "BITE_MOVE");
+        state = Burrowed(block: 8);
+        Assert.Equal("FROM_BELOW_MOVE | FROM_BELOW_MOVE | BITE_MOVE", Moves(Project(state, rules)));
+    }
+
+    /// <summary>
+    /// A Slumbering Beetle with <paramref name="slumber"/> Slumber joining in the enemies' turn (a Fogmog's move adds it; the Fogmog can't be hit, so your
+    /// Lightning orb's hits are the beetle's), its Snore hitting for 5 and one it must make once first when <paramref name="snoreMadeOnceFirst"/>.
+    /// </summary>
+    private static Projection BeetleJoiningInTheirTurn(int slumber, bool snoreMadeOnceFirst)
+    {
+        var sleeper = new SimEnemy { Powers = PowerSet.Empty.With(PowerId.Slumber, amount: 1) };
+        WakeTabParityTests.WithSleeperRules(sleeper);
+        var graph = sleeper.Rules!.Graph;
+        if (snoreMadeOnceFirst)
+            graph = new MoveGraph(new Dictionary<string, MoveNode>(graph.Nodes) { ["SNORE_MOVE"] = (MoveNodeMove)graph.Nodes["SNORE_MOVE"] with { MustPerformOnce = true } }, graph.InitialId);
+        var moves = new Dictionary<string, ProjectedMove> { ["SNORE_MOVE"] = Attack("SNORE_MOVE", damage: 5), ["ROLL_OUT_MOVE"] = Attack("ROLL_OUT_MOVE", damage: 16) };
+        var beetle = new SimSpawn("Slumbering Beetle", new[] { 86 }) { Monster = "SlumberingBeetle", Powers = PowerSet.Empty.With(PowerId.Slumber, amount: slumber) };
+        var fogmog = new SimEnemy { Id = 0, Name = "Fogmog", Monster = "Fogmog", Hp = 70, Hittable = false, Move = new SimAction[] { new MoveSpawnAction(beetle) } };
+        var state = new SimState { TurnNumber = 2, RoundNumber = 2, Enemies = { fogmog } };
+        state.You.Hp = 80;
+        WithLightning(state, passive: 3);
+        return SimEngine.Project(state, Array.Empty<IReadOnlyList<ProjectedChoice>>(), rules: null,
+            joining: new Dictionary<string, ProjectedRules>(StringComparer.Ordinal) { ["SlumberingBeetle"] = ProjectedRules.Joining(graph, moves) });
+    }
+
+    [Fact]
+    public void ACreatureJoiningInTheirTurnTakesItsFirstRolledMovesFlag()
+    {
+        // 2 Slumber: the enemies' turn it joins in ends taking one, its first move (Snore) is rolled as your next turn starts, and that turn's end takes
+        // the last, stunning it. A Snore it must make once first can't transition away there (decision #836), so the stun changes nothing and it lands;
+        // any other Snore is lost to the stun.
+        var held = BeetleJoiningInTheirTurn(slumber: 2, snoreMadeOnceFirst: true).Of(turn: 0, enemyId: 1, move: "SNORE_MOVE")!;
+        Assert.Null(held.Unknown);
+        Assert.Equal(new[] { 5 }, held.Lands);
+        Assert.Equal("it doesn't make its move", BeetleJoiningInTheirTurn(slumber: 2, snoreMadeOnceFirst: false).Of(turn: 0, enemyId: 1, move: "SNORE_MOVE")!.Unknown);
+    }
+
+    [Fact]
+    public void ARolledMovesFlagIsItsOwnOrWhatEveryPickAgreesOn()
+    {
+        // MoveNodeMove.MustPerformOnce (decision #836): a move it must make once first can't transition away until made; a random pick's moves agreeing
+        // give theirs, else not known; a move the graph doesn't hold, not known.
+        var graph = new MoveGraph(new Dictionary<string, MoveNode>
+        {
+            ["BLOW"] = new MoveNodeMove("BLOW", FollowUp: "HIT") { MustPerformOnce = true },
+            ["HIT"] = new MoveNodeMove("HIT", FollowUp: "BLOW"),
+            ["REST"] = new MoveNodeMove("REST", FollowUp: "HIT"),
+        }, InitialId: "HIT");
+        Assert.False(SimEngine.RolledCanTransitionAway(graph, new[] { ("BLOW", 1.0) }));
+        Assert.True(SimEngine.RolledCanTransitionAway(graph, new[] { ("HIT", 0.5), ("REST", 0.5) }));
+        Assert.Null(SimEngine.RolledCanTransitionAway(graph, new[] { ("HIT", 0.5), ("BLOW", 0.5) }));
+        Assert.Null(SimEngine.RolledCanTransitionAway(graph, new[] { ("GONE", 1.0) }));
+    }
+
+    [Fact]
+    public void AStunPastTheRollsFollowedIsUnknownWhereAMoveItMustMakeOnceFirstCouldBeNext()
+    {
+        // The Tunneler's first roll a random pick (From Below, or Bite), which ends what the projection rolls of it; a Biter that can't be hit keeps the
+        // projection going. With 8 block the Lightning orb breaks the Tunneler's block, stunning it, as the next turn ends. Its next move then isn't known,
+        // nor (decision #836) whether it can transition away when one of its moves must be made once first (Bite, marked): whether the stun takes isn't
+        // known, and the Biter's rows from there aren't either. With no such move, any move it could roll can transition away: the stun takes, known.
+        string?[] BiterRows(bool biteMadeOnceFirst)
+        {
+            var rules = TunnelerRules();
+            var nodes = new Dictionary<string, MoveNode>(rules.Graph.Nodes)
+            {
+                ["FROM_BELOW_MOVE"] = new MoveNodeMove("FROM_BELOW_MOVE", FollowUp: "PICK"),
+                ["PICK"] = new MoveNodeRandom("PICK", new[]
+                {
+                    new RandomBranch("FROM_BELOW_MOVE", MoveRepeat.CanRepeatForever, MaxTimes: 0, Cooldown: 0, Weight: 1),
+                    new RandomBranch("BITE_MOVE", MoveRepeat.CanRepeatForever, MaxTimes: 0, Cooldown: 0, Weight: 1),
+                }),
+                ["BITE_MOVE"] = new MoveNodeMove("BITE_MOVE", FollowUp: "PICK") { MustPerformOnce = biteMadeOnceFirst },
+            };
+            rules = rules with { Graph = new MoveGraph(nodes, rules.Graph.InitialId) };
+            var state = Burrowed(block: 8);
+            state.Enemies[0].Rules = new SimMoveRules(rules.Graph, rules.Current, rules.Log, new HashSet<string> { "BITE_MOVE", "FROM_BELOW_MOVE" });
+            var biterGraph = new MoveGraph(new Dictionary<string, MoveNode> { ["BITE"] = new MoveNodeMove("BITE", FollowUp: "BITE") }, InitialId: "BITE");
+            var biterRules = new ProjectedRules(biterGraph, Current: "BITE", CurrentFollowUp: null, Log: new[] { "BITE" }, new Dictionary<string, ProjectedMove> { ["BITE"] = Attack("BITE", damage: 4) });
+            state.Enemies.Add(new SimEnemy
+            {
+                Id = 1, Name = "Biter", Hp = 30, Hittable = false, Hits = { 4 }, Intent = new List<IntentHit> { new(Base: 4) }, IntendsToAttack = true,
+                Rules = new SimMoveRules(biterGraph, "BITE", new[] { "BITE" }, new HashSet<string> { "BITE" }),
+            });
+            var projection = SimEngine.Project(state, Array.Empty<IReadOnlyList<ProjectedChoice>>(), new Dictionary<int, ProjectedRules> { [0] = rules, [1] = biterRules });
+            return Enumerable.Range(0, 3).Select(turn => projection.Of(turn, enemyId: 1, move: "BITE")!.Unknown).ToArray();
+        }
+        Assert.Equal(new string?[] { null, null, null }, BiterRows(biteMadeOnceFirst: false));
+        var marked = BiterRows(biteMadeOnceFirst: true);
+        Assert.Null(marked[0]);
+        Assert.NotNull(marked[1]);
+        Assert.Equal(SimEngine.StunNotKnown("Tunneler"), marked[2]);
+    }
 }
