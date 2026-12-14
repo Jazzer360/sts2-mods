@@ -2619,6 +2619,9 @@ public static partial class SimEngine
             if (set.Rolled != null)
                 foreach (var id in set.To)
                     if (state.Enemy(id) is { Alive: true }) state.MutableEnemy(id)!.HpRolled = true;
+            // An HP set lower (its max set below it, or its HP set lower: the least a roll sets) is kept as a loss it didn't follow (decision #848).
+            foreach (var id in set.To)
+                if (state.Enemy(id) is { } lowered) state.LosesUnfollowed(id, lowered.Hp - set.Amount);
             return;
         }
         foreach (var id in set.To)

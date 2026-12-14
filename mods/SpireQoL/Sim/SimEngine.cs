@@ -1265,7 +1265,9 @@ public static partial class SimEngine
         {
             // An HP that's a roll (decision #593) isn't followed: what the damage leaves isn't known, where HP is followed.
             if (!state.Forecasting || state.FollowsEnemyHp) HpRollRead(state, enemy, "damage reaches it");
-            if (state.EnemyLoses(enemy.Hp, toHp)) enemy.Hp -= toHp; // a projection follows no one's HP (decision #308) past its first enemy turn (#571)
+            // A projection follows no one's HP (decision #308) past its first enemy turn (#571), nor a death there: what it didn't follow is kept (#848).
+            if (state.EnemyLoses(enemy.Hp, toHp)) enemy.Hp -= toHp;
+            else enemy.LosesUnfollowed(toHp);
             enemy.UnblockedInstances++; // UnblockedDamage is 0 when Hardened Shell stops it
         }
         state.AttackDealt += absorbed + toHp;
@@ -1334,6 +1336,7 @@ public static partial class SimEngine
         {
             if (!state.Forecasting || state.FollowsEnemyHp) HpRollRead(state, enemy, "damage reaches it"); // decision #593
             if (state.EnemyLoses(enemy.Hp, toHp)) enemy.Hp -= toHp;
+            else enemy.LosesUnfollowed(toHp);
             enemy.UnblockedInstances++;
         }
         else toHp = 0;
@@ -2007,11 +2010,16 @@ public static partial class SimEngine
     /// CreatureCmd.Kill of each creature of a list in turn (DoomPower.DoomKill: the doomed it worked out first), each not dead yet: an enemy dies and
     /// its death's hooks run before the next is killed (CreatureCmd.Kill runs Hook.AfterDeath as it dies: AllyDeaths, a main enemy's Minions with
     /// it), so they run before the kill tells its list (Hook.AfterDiedToDoom, after DoomKill's foreach); a player loses all their HP unless something
-    /// holds the death back (KillPlayer); a living pet dies as any pet's death goes (KillPet). A projection follows no one's death (decision #308).
+    /// holds the death back (KillPlayer); a living pet dies as any pet's death goes (KillPet). A projection follows no one's death (decision #308): an
+    /// enemy's is kept as a loss it didn't follow, all its HP (decision #848: SimEnemy.HpLossNotFollowed).
     /// </summary>
     internal static void KillEach(SimState state, IReadOnlyList<int> creatures)
     {
-        if (state.Forecasting) return;
+        if (state.Forecasting)
+        {
+            foreach (var creature in creatures) if (Who.IsEnemy(creature)) state.LosesUnfollowed(creature, int.MaxValue);
+            return;
+        }
         foreach (var creature in creatures)
         {
             if (Who.IsPet(creature)) KillPet(state, creature);
@@ -2045,8 +2053,9 @@ public static partial class SimEngine
             }
             if (doomed.Value) killed.Add(enemy.Id);
         }
-        if (killed.Count == 0 || state.Forecasting) return new[] { state };
+        if (killed.Count == 0) return new[] { state };
         KillEach(state, killed);
+        if (state.Forecasting) return new[] { state }; // no death followed (decision #308), its losses kept (#848)
         if (kill.TellsDiedToDoom) TellDiedToDoom(state, killed);
         return DrainPending(state);
     }

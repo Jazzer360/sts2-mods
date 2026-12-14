@@ -3526,7 +3526,12 @@ public sealed class ReadModel : SimModel
                         return One(args.State);
                     }
                     var hp = (int)Math.Clamp(amount(in args), 0m, int.MaxValue);
-                    if (args.State.Forecasting) return One(args.State); // a projection follows no one's HP (decision #308)
+                    if (args.State.Forecasting)
+                    {
+                        // A projection follows no one's HP (decision #308): an HP set lower is kept as a loss it didn't follow (decision #848).
+                        args.State.LosesUnfollowed(args.Owner, enemy.Hp - hp);
+                        return One(args.State);
+                    }
                     enemy = args.State.MutableEnemy(args.Owner)!;
                     if (!enemy.Alive && hp > 0) enemy.Revived = true;
                     // CreatureCmd.SetMaxHp first (decision #816): Creature.SetMaxHpInternal sets the max (999999999 at most) and lowers the HP to it with
@@ -3581,9 +3586,14 @@ public sealed class ReadModel : SimModel
                 return args =>
                 {
                     var state = args.State;
-                    if (state.Forecasting) return One(state);
                     var killed = Filtered(in args, over, where);
                     if (killed.Count == 0) return One(state);
+                    // A projection follows no one's death (decision #308): each kept as an HP loss it didn't follow (decision #848).
+                    if (state.Forecasting)
+                    {
+                        SimEngine.KillEach(state, killed);
+                        return One(state);
+                    }
                     if (fires) state.LogFired(Name, amount: 0, args.Owner);
                     SimEngine.KillEach(state, killed);
                     if (tellsDoom) SimEngine.TellDiedToDoom(state, killed);
@@ -3605,7 +3615,12 @@ public sealed class ReadModel : SimModel
                     var enemy = args.State.Enemy(args.Owner);
                     if (enemy == null) return One(args.State);
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
-                    if (args.State.Forecasting) return One(args.State); // a projection follows no one's death (decision #308)
+                    if (args.State.Forecasting)
+                    {
+                        // A projection follows no one's death (decision #308): kept as an HP loss it didn't follow (decision #848).
+                        args.State.LosesUnfollowed(args.Owner, int.MaxValue);
+                        return One(args.State);
+                    }
                     enemy = args.State.MutableEnemy(args.Owner)!;
                     enemy.KilledByItsPower = true;
                     // CreatureCmd.Kill: all the HP it had is lost, told (decision #424).
@@ -3732,7 +3747,12 @@ public sealed class ReadModel : SimModel
     private IEnumerable<SimState> SetCurrentHp(in HookArgs args, int id, int hp)
     {
         var state = args.State;
-        if (state.Forecasting && !state.FollowsEnemyHp) return One(state);
+        if (state.Forecasting && !state.FollowsEnemyHp)
+        {
+            // Past its first enemy turn a projection follows no one's HP (decision #571): an HP set lower is kept as a loss it didn't follow (decision #848).
+            if (state.Enemy(id) is { } lowered) state.LosesUnfollowed(id, lowered.Hp - hp);
+            return One(state);
+        }
         var enemy = state.Enemy(id);
         if (enemy == null)
         {

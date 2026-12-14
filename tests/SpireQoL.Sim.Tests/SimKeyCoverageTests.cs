@@ -76,6 +76,7 @@ public class SimKeyCoverageTests
         ["SimState.Unblockable"] = "Incoming Damage's breakdown", ["SimState.EndOfTurnDamage"] = "Incoming Damage's breakdown",
         ["SimState.BlockAtEnemyTurn"] = "your block as the enemy turn starts: Block itself is in the key",
         ["SimEnemy.HpAtTurnEnd"] = "a copy of Hp taken once your end of turn is over (Hp is in the key)",
+        ["SimEnemy.HpLossNotFollowed"] = "a projection's HP loss it didn't follow (decision #848): branches that differ only there are one, the merged one keeping the most either lost (SimState.MergeResults, SimEngine.Certain)",
         ["SimEnemy.UnblockedAtTurnEnd"] = "a copy of UnblockedInstances taken once your end of turn is over (that is in the key)",
         ["SimEnemy.DeathHandled"] = "follows Hp: a dead enemy's death is handled in the same step",
         ["SimEnemy.KilledInDamage"] = "the engine's scratch: read only while the damage that killed it runs (SimState.DamagesRunning), and its death is told in the same step",

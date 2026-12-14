@@ -61,7 +61,8 @@ public sealed record ProjectedHits(IReadOnlyList<int>? Lands, IReadOnlyList<int>
 
     /// <summary>
     /// The creatures the move adds to the fight as it's made (decision #846: Ovicopter's eggs, one for each round that finds a slot free), where every
-    /// outcome that makes it agrees and the monster lives through it (a creature its death adds isn't one its move added); null otherwise. What settles a
+    /// outcome that makes it agrees and the monster lives through it (a creature its death adds isn't one its move added), and no other creature may have
+    /// died by then through an HP loss the projection doesn't follow (decision #848: a poisoned or Doomed egg); null otherwise. What settles a
     /// power the move puts on the creature it adds, on the add's own test (its Minion on each egg): it lands where one joins.
     /// </summary>
     public int? CreaturesAdded { get; init; }
@@ -900,7 +901,8 @@ public static partial class SimEngine
     /// <summary>
     /// What every branch shares (decision #308: the projection counts only what's certain): one state, its weight theirs together, each creature's
     /// powers, relics and what they keep, and each enemy's stun and HP (followed in the first enemy turn only: decision #571), entry by entry as every
-    /// branch has it, or as it was before (<paramref name="before"/>) where they differ. What isn't followed is the first branch's. An unknown in any branch stays.
+    /// branch has it, or as it was before (<paramref name="before"/>) where they differ; each enemy's HP loss not followed the most any branch lost that the
+    /// one state doesn't hold (decision #848). What isn't followed is the first branch's. An unknown in any branch stays.
     /// </summary>
     internal static SimState Certain(SimState before, List<SimState> states)
     {
@@ -940,13 +942,17 @@ public static partial class SimEngine
                 stun = (was?.Stunned ?? false, was?.NextAfterStun, was?.StunnedMove);
             // Its HP where it's followed (decision #571) as every branch has it, or as it was.
             var hp = others.All(other => other!.Hp == enemy.Hp) ? enemy.Hp : was?.Hp ?? enemy.Hp;
+            // What a branch lost that the one state doesn't hold (decision #848): its own losses not followed, and what its HP lacks of the HP kept.
+            var notFollowed = 0;
+            foreach (var other in others) notFollowed = (int)Math.Max(notFollowed, Math.Clamp((long)other!.HpLossNotFollowed + hp - other.Hp, 0L, int.MaxValue));
             // Off the moves the forecast gave it (decision #827) as every branch has it, or as it was: a stun only some made is none, as above.
             var off = others.All(other => other!.OffItsForecast == enemy.OffItsForecast) ? enemy.OffItsForecast : was?.OffItsForecast ?? false;
             // Changed only where something differs, so an enemy the branches share isn't copied for nothing (decision #545).
             if (ReferenceEquals(powers, enemy.Powers) && ReferenceEquals(fields, enemy.Fields) && stun == (enemy.Stunned, enemy.NextAfterStun, enemy.StunnedMove) && hp == enemy.Hp
-                && off == enemy.OffItsForecast) continue;
+                && off == enemy.OffItsForecast && notFollowed == enemy.HpLossNotFollowed) continue;
             enemy = result.MutableEnemyAt(i);
             enemy.Hp = hp;
+            enemy.HpLossNotFollowed = notFollowed;
             enemy.OffItsForecast = off;
             (enemy.Powers, enemy.Fields) = (powers, fields);
             (enemy.Stunned, enemy.NextAfterStun, enemy.StunnedMove) = stun;
@@ -1321,6 +1327,16 @@ public static partial class SimEngine
         return Enumerable.Repeat(read[0], count).ToList();
     }
 
+    /// <summary>
+    /// A creature of the branch other than <paramref name="but"/> (the one making the move: dead, it makes none) may have died by now through an HP loss the
+    /// projection didn't follow (decision #848: SimEnemy.MayHaveDiedUnfollowed).
+    /// </summary>
+    private static bool MayHaveDiedUnfollowed(SimState branch, int but)
+    {
+        foreach (var other in branch.Enemies) if (other.Id != but && other.MayHaveDiedUnfollowed) return true;
+        return false;
+    }
+
     /// <summary>A projected move's hit on you, as it lands (EnemyTurn's Attack, before your block): kept on the enemy, with whether the branch was known then.</summary>
     private static void LandsOnYou(SimState state, int enemyId, int amount)
     {
@@ -1366,7 +1382,9 @@ public static partial class SimEngine
                     if (enemy.ProjectedMove != move.Id) continue;
                     made = true;
                     // The creatures it added: those that joined during the turn (after the ones acting in it) with it as the one that added them, while it lives.
-                    var joined = branch.Unmodelled != null || !enemy.Alive ? (int?)null
+                    // Not known where another creature may have died by then through an HP loss the projection didn't follow (decision #848): its death, which
+                    // the projection works out none of, could free a slot, or set off what changes the board the add's test reads.
+                    var joined = branch.Unmodelled != null || !enemy.Alive || MayHaveDiedUnfollowed(branch, but: choice.EnemyId) ? (int?)null
                         : branch.Enemies.Skip(branch.EnemiesActing).Count(other => other.AddedBy == choice.EnemyId);
                     if (joined == null || added != null && added != joined) addedKnown = false;
                     added = joined;

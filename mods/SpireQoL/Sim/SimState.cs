@@ -372,6 +372,22 @@ public sealed class SimEnemy
     /// <summary>It stands in one of the encounter's slots (Creature.SlotName among EncounterModel.Slots): what SimCounted.FreeSlots counts.</summary>
     public bool InSlot { get => Read(_inSlot); set => _inSlot = Written(value); }
     private bool _inSlot;
+    /// <summary>
+    /// The HP a projection took from it without following it (decision #848): a loss past its first enemy turn, a loss there that would kill (SimState.EnemyLoses),
+    /// an HP set lower or max HP lost, the HP its branches disagreed on where a phase put it back (SimEngine.Certain); int.MaxValue for a kill. As the damage
+    /// math the projection runs works it out. At its HP or more (MayHaveDiedUnfollowed), it may be dead by then where the projection still has it standing.
+    /// Never part of a branch's key: a branch merged into another leaves it the most either lost (SimState.MergeResults).
+    /// </summary>
+    internal int HpLossNotFollowed { get => Read(_hpLossNotFollowed); set => _hpLossNotFollowed = Written(value); }
+    private int _hpLossNotFollowed;
+    /// <summary>Alive in the projection, but an HP loss it didn't follow (HpLossNotFollowed) may have killed it by now (decision #848).</summary>
+    internal bool MayHaveDiedUnfollowed => Alive && HpLossNotFollowed >= Hp;
+
+    /// <summary>An HP loss of its a projection doesn't follow, kept (HpLossNotFollowed, decision #848); on a copy of the state's own (SimState.MutableEnemy).</summary>
+    internal void LosesUnfollowed(int loss)
+    {
+        if (loss > 0) HpLossNotFollowed = (int)Math.Min(int.MaxValue, (long)HpLossNotFollowed + loss);
+    }
     /// <summary>Its max HP (Creature.MaxHp), what a heal is capped at (decision #417); null where it isn't read (a heal of it is then unknown).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? MaxHp { get => Read(_maxHp); set => _maxHp = Written(value); }
@@ -2280,8 +2296,21 @@ public sealed class SimState
         return id;
     }
 
-    /// <summary>Whether an enemy at <paramref name="hp"/> loses <paramref name="loss"/>: anywhere but a projection, and in one where it's followed.</summary>
+    /// <summary>
+    /// Whether an enemy at <paramref name="hp"/> loses <paramref name="loss"/>: anywhere but a projection, and in one where it's followed. One it doesn't
+    /// lose is kept as a loss not followed (decision #848: SimEnemy.LosesUnfollowed, by the caller, on the enemy it holds).
+    /// </summary>
     internal bool EnemyLoses(int hp, int loss) => !Forecasting || FollowsEnemyHp && hp > loss;
+
+    /// <summary>
+    /// An enemy's HP loss a projection doesn't follow (decision #848: a kill, int.MaxValue; an HP set lower; max HP lost), kept on it
+    /// (SimEnemy.HpLossNotFollowed). Nothing outside a projection, or for a creature that isn't a living enemy.
+    /// </summary>
+    internal void LosesUnfollowed(int enemyId, int loss)
+    {
+        if (!Forecasting || loss <= 0 || Enemy(enemyId) is not { Alive: true }) return;
+        MutableEnemy(enemyId)!.LosesUnfollowed(loss);
+    }
 
     /// <summary>
     /// The side the game's CombatState.CurrentSide is on is the enemies': the side ending while a turn's end runs (SideEnding), the side starting
@@ -2710,6 +2739,11 @@ public sealed class SimState
         Flashed = MergeLog(Flashed, state.Flashed, every: true);
         FlashedAny = MergeLog(FlashedAny, state.FlashedAny, every: false);
         BoardCountUsed ??= state.BoardCountUsed; // diagnostics only (decision #675): either branch's
+        // A projection's losses it didn't follow (decision #848): the most either lost, as what may have died is any branch's.
+        if (Forecasting)
+            foreach (var other in state.Enemies)
+                if (other.HpLossNotFollowed > 0 && Enemy(other.Id) is { } enemy && enemy.HpLossNotFollowed < other.HpLossNotFollowed)
+                    MutableEnemy(other.Id)!.HpLossNotFollowed = other.HpLossNotFollowed;
     }
 
     /// <summary>Two play logs as one: every (the smaller of each, gone when either lacks it) or any (the larger).</summary>

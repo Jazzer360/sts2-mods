@@ -919,6 +919,79 @@ public class MoveAddsTests
         Assert.Null(SimEngine.Project(state, Array.Empty<IReadOnlyList<ProjectedChoice>>(), rules).Of(turn: 0, enemyId: 0, move: "LAY")!.CreaturesAdded);
     }
 
+    /// <summary>
+    /// The creatures each later Lay Eggs adds (the next turn's, the one after's) on a board of four slots, the layer and an egg holding two, the egg at
+    /// <paramref name="hp"/> with <paramref name="power"/> at <paramref name="amount"/> (none at 0).
+    /// </summary>
+    private static (int? First, int? Second) EggsLaid(int hp, PowerId power, int amount)
+    {
+        var state = SlottedFight(SimSpawnSlot.Free, slots: 4);
+        state.Enemies[0].Move = Array.Empty<SimAction>();
+        var egg = state.Enemies[1];
+        egg.Hp = hp;
+        if (amount > 0) egg.Powers = egg.Powers.With(power, amount);
+        var projection = SimEngine.Project(state, Array.Empty<IReadOnlyList<ProjectedChoice>>(), LayingEveryTurn());
+        return (projection.Of(turn: 0, enemyId: 0, move: "LAY")!.CreaturesAdded, projection.Of(turn: 1, enemyId: 0, move: "LAY")!.CreaturesAdded);
+    }
+
+    [Fact]
+    public void ABoardNoLossReachesStaysExact()
+    {
+        // Decision #848: with no HP loss on the way, the eggs are counted as the projection lays them: two, then none.
+        Assert.Equal((2, 0), EggsLaid(hp: 6, PowerId.Poison, amount: 0));
+    }
+
+    [Fact]
+    public void APoisonedEggThatALaterTickCouldKillLeavesTheEggsUnknown()
+    {
+        // Decision #848: 6 HP under Poison 4 ticks to 2 as the enemy turn ending yours starts (followed: decision #571), then Poison 3 at the next turn's
+        // start, which the projection doesn't follow: it dies there and frees its slot, so that Lay Eggs lays three, not the two the projection counts.
+        Assert.Equal((null, null), EggsLaid(hp: 6, PowerId.Poison, amount: 4));
+    }
+
+    [Fact]
+    public void APoisonedEggNoTickCanKillStaysExact()
+    {
+        // 30 HP under Poison 3: 27 after the tick the projection follows, then 2 and 1 it doesn't, which can't take 27: it stands, and the count is exact.
+        Assert.Equal((2, 0), EggsLaid(hp: 30, PowerId.Poison, amount: 3));
+    }
+
+    [Fact]
+    public void ADoomedEggLeavesTheEggsUnknown()
+    {
+        // Decision #848: Doom 10 on 6 HP kills it as the enemy turn ending yours ends (DoomPower.BeforeSideTurnEnd), a death the projection works out none
+        // of (decision #308); Doom under its HP kills nothing, and the count is exact.
+        Assert.Equal((null, null), EggsLaid(hp: 6, PowerId.Doom, amount: 10));
+        Assert.Equal((2, 0), EggsLaid(hp: 6, PowerId.Doom, amount: 3));
+    }
+
+    [Fact]
+    public void ADeathInTheFirstEnemyTurnThatFreesASlotLeavesTheEggsUnknown()
+    {
+        // Decision #848: Poison 5 on 3 HP kills the egg at the tick the projection follows HP through (decision #571), but a loss that kills isn't
+        // followed there (decision #308): the egg stands in the projection, and its free slot would take a third egg.
+        Assert.Equal((null, null), EggsLaid(hp: 3, PowerId.Poison, amount: 5));
+    }
+
+    [Fact]
+    public void ABranchsLossNotFollowedSurvivesItsMergeAndThePhaseEnd()
+    {
+        // Decision #848: a branch merged into another, and a phase's branches made one (SimEngine.Certain), keep the most HP any of them lost that the one
+        // kept doesn't hold: a branch's own loss not followed, and what its HP lacks of the HP put back.
+        var kept = SlottedFight(SimSpawnSlot.Free, slots: 4);
+        kept.Forecasting = true;
+        var merged = kept.Clone();
+        merged.MutableEnemy(id: 1)!.HpLossNotFollowed = 40;
+        kept.MergeResults(merged);
+        Assert.True(kept.Enemy(id: 1)!.MayHaveDiedUnfollowed);
+        var before = SlottedFight(SimSpawnSlot.Free, slots: 4);
+        var hurt = before.Clone();
+        hurt.MutableEnemy(id: 1)!.Hp = 5;
+        hurt.MutableEnemy(id: 1)!.HpLossNotFollowed = 4;
+        var certain = SimEngine.Certain(before, new List<SimState> { before.Clone(), hurt });
+        Assert.Equal((30, 29), (certain.Enemy(id: 1)!.Hp, certain.Enemy(id: 1)!.HpLossNotFollowed));
+    }
+
     [Fact]
     public void ACreatureWithAnHpAmongSeveralJoinsAfterAPlayOnItsFreeSlotTest()
     {

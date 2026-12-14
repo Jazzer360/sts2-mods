@@ -24,6 +24,7 @@ public class StateJsonCarriesTests
         "SimState.EnergyLossWatch", "SimState.OrbTargets", "SimState.PlayEvents", "SimState.Bound",
         "SimEnemy.KilledInDamage", "SimEnemy.DeathBeingTold", "SimEnemy.ClassCandidates", "SimEnemy.PresentChance", "SimEnemy.TurnEndBlock", "SimEnemy.TurnEndBlockBroken",
         "SimEnemy.ProjectedMove", "SimEnemy.MoveUnknown", "SimEnemy.MoveNotForecast", "SimEnemy.LandedOnYou", "SimEnemy.LandedUnknown", "SimEnemy.OffItsForecast",
+        "SimEnemy.HpLossNotFollowed",
     ];
 
     /// <summary>How a run is asked for, set by SimEngine as it begins one (Run, the search, the projection), never by the adapter.</summary>

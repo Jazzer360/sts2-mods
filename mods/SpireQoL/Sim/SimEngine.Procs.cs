@@ -196,7 +196,13 @@ public static partial class SimEngine
             }
             return new[] { state };
         }
-        if (amount <= 0 || state.Forecasting) return new[] { state };
+        if (amount <= 0) return new[] { state };
+        if (state.Forecasting)
+        {
+            // A projection follows no one's HP (decision #308): an enemy's max HP lost is kept as a loss it didn't follow, all of it (decision #848).
+            if (Who.IsEnemy(creature)) state.LosesUnfollowed(creature, amount);
+            return new[] { state };
+        }
         var player = state.Player(creature);
         if (!Who.IsPlayer(creature) || player == null)
         {
