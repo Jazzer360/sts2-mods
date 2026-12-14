@@ -18,14 +18,14 @@ public static class SimJson
 
     /// <summary>
     /// Reports' start states and replay cases: every enum by its name (a script says "Exhausted", not 9, so it stays readable when an enum's numbers
-    /// move); one written by number before reads the same.
+    /// move), read only by a name it has (EnumNameJson, decision #844): a number, or a name no member has, isn't read.
     /// </summary>
     public static readonly JsonSerializerOptions Options = new()
     {
         IncludeFields = true,
         WriteIndented = false,
         TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { ActionsByKind } },
-        Converters = { new JsonStringEnumConverter() },
+        Converters = { new EnumNameJson() },
     };
 
     /// <summary>
@@ -135,5 +135,58 @@ public sealed class CreatureIdJson : JsonConverter<int>
     {
         if (value == Who.None) writer.WriteNullValue();
         else writer.WriteNumberValue(value);
+    }
+}
+
+/// <summary>
+/// Every enum of the simulator's JSON by a name its type has, and only that (decision #844, as EnumNames reads the game's names: decision #840). Written
+/// as the framework's JsonStringEnumConverter writes it (a member's name; a flags enum's names joined by ", "). Read through EnumNames: a number ("Kind": 2,
+/// as states written before decision #213 had them), a name no member has, or a list for an enum that isn't flags is no value, and the state isn't read
+/// (a JsonException), so a replay can never hand the simulator a value no member has, which its per-tag tables would index by.
+/// </summary>
+public sealed class EnumNameJson : JsonConverterFactory
+{
+    private static readonly JsonStringEnumConverter Writer = new();
+
+    public override bool CanConvert(Type typeToConvert) => typeToConvert.IsEnum;
+
+    public override JsonConverter? CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
+        (JsonConverter?)Activator.CreateInstance(typeof(Named<>).MakeGenericType(typeToConvert), Writer.CreateConverter(typeToConvert, options));
+
+    /// <summary>The value an enum's JSON text names: each of a flags enum's names, or one name; null where any isn't a member's.</summary>
+    internal static TEnum? ValueOf<TEnum>(string? text) where TEnum : struct, Enum
+    {
+        if (!typeof(TEnum).IsDefined(typeof(FlagsAttribute), inherit: false)) return EnumNames.TryParse<TEnum>(text, out var value) ? value : null;
+        if (string.IsNullOrEmpty(text)) return null;
+        ulong bits = 0;
+        foreach (var name in text.Split(','))
+        {
+            if (!EnumNames.TryParse<TEnum>(name.Trim(), out var member)) return null;
+            bits |= Convert.ToUInt64(member, System.Globalization.CultureInfo.InvariantCulture);
+        }
+        return (TEnum)Enum.ToObject(typeof(TEnum), bits);
+    }
+
+    private sealed class Named<TEnum>(JsonConverter written) : JsonConverter<TEnum> where TEnum : struct, Enum
+    {
+        private readonly JsonConverter<TEnum> _written = (JsonConverter<TEnum>)written;
+
+        public override TEnum Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            reader.TokenType == JsonTokenType.String && ValueOf<TEnum>(reader.GetString()) is { } value ? value
+                : throw new JsonException($"{typeof(TEnum).Name} is read by a member's name only, not {Shown(ref reader)}");
+
+        public override void Write(Utf8JsonWriter writer, TEnum value, JsonSerializerOptions options) => _written.Write(writer, value, options);
+
+        public override TEnum ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            ValueOf<TEnum>(reader.GetString()) is { } value ? value : throw new JsonException($"{typeof(TEnum).Name} is read by a member's name only, not {Shown(ref reader)}");
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, TEnum value, JsonSerializerOptions options) => _written.WriteAsPropertyName(writer, value, options);
+
+        private static string Shown(ref Utf8JsonReader reader) => reader.TokenType switch
+        {
+            JsonTokenType.String or JsonTokenType.PropertyName => "\"" + reader.GetString() + "\"",
+            JsonTokenType.Number => "the number " + System.Text.Encoding.UTF8.GetString(reader.ValueSpan),
+            var token => token.ToString(),
+        };
     }
 }

@@ -45,19 +45,56 @@ public class SimJsonTests
     }
 
     [Fact]
-    public void EnumsAreWrittenByNameAndOldNumbersStillRead()
+    public void EnumsAreWrittenAndReadByNameOnly()
     {
-        // A script names what it means ("Exhausted", not 9), so a report stays readable when an enum's numbers move; one written by number before
-        // reads the same.
+        // A script names what it means ("Exhausted", not 9), so a report stays readable when an enum's numbers move (decision #213); it's read by a name
+        // its enum has, and only that (decision #844).
         var action = new CardEventAction(CardEvent.Exhausted, Count: 2) { Indirect = true };
         var json = JsonSerializer.Serialize<SimAction>(action, SimJson.Options);
         Assert.Contains("\"Event\":\"Exhausted\"", json, StringComparison.Ordinal);
-        var old = json.Replace("\"Event\":\"Exhausted\"", $"\"Event\":{(int)CardEvent.Exhausted}", StringComparison.Ordinal);
-        Assert.Equal(action, JsonSerializer.Deserialize<SimAction>(old, SimJson.Options));
-        // Flags too (a damage's props).
+        Assert.Equal(action, JsonSerializer.Deserialize<SimAction>(json, SimJson.Options));
+        var number = json.Replace("\"Event\":\"Exhausted\"", $"\"Event\":{(int)CardEvent.Exhausted}", StringComparison.Ordinal);
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<SimAction>(number, SimJson.Options));
+        // Flags too (a damage's props): their names, joined; a number, or a name among them no member has, isn't read.
         var props = JsonSerializer.Serialize(SimProps.Move | SimProps.Unpowered, SimJson.Options);
         Assert.Equal(SimProps.Move | SimProps.Unpowered, JsonSerializer.Deserialize<SimProps>(props, SimJson.Options));
-        Assert.Equal(SimProps.Move | SimProps.Unpowered, JsonSerializer.Deserialize<SimProps>(((int)(SimProps.Move | SimProps.Unpowered)).ToString(System.Globalization.CultureInfo.InvariantCulture), SimJson.Options));
+        Assert.Equal(SimProps.None, JsonSerializer.Deserialize<SimProps>(JsonSerializer.Serialize(SimProps.None, SimJson.Options), SimJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<SimProps>("12", SimJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<SimProps>("\"Move, Sideways\"", SimJson.Options));
+    }
+
+    [Theory]
+    [InlineData("-1092492883")]
+    [InlineData("\"-1092492883\"")]
+    [InlineData("\"1\"")]
+    [InlineData("\"Strike, Defend\"")]
+    [InlineData("\"strike\"")]
+    [InlineData("\"SparkTag\"")]
+    public void AReplaysEnumWrittenAsANumberOrANameNoMemberHasIsNeverRead(string written)
+    {
+        // A replay hands the simulator its card's tags, which its per-tag tables index by (SimKeys.FirstThisTurn: decision #840's crash). A tag written as a
+        // number (a modded tag printed by the game as its number), a list, a wrong case or a name SimCardTag doesn't have isn't read: the state isn't.
+        var state = new SimState();
+        state.You.AutoHand = new() { new SimHandCard { Id = 1, Name = "StrikeIronclad", Cost = 1, Card = new SimCard("StrikeIronclad", SimCardType.Attack) { Tags = { SimCardTag.Strike } } } };
+        var json = state.ToJson();
+        Assert.Contains("\"Tags\":[\"Strike\"]", json, StringComparison.Ordinal);
+        Assert.Equal(new[] { SimCardTag.Strike }, SimState.FromJson(json).You.AutoHand![0].Card!.Tags);
+        var changed = json.Replace("\"Tags\":[\"Strike\"]", $"\"Tags\":[{written}]", StringComparison.Ordinal);
+        Assert.Throws<JsonException>(() => SimState.FromJson(changed));
+    }
+
+    [Fact]
+    public void EveryReplayCaseNamesItsEnums()
+    {
+        // The replay cases and the caps' cases were written before decision #213 in part (an orb's Kind 0, a card's Type 0): migrated to names (decision #844),
+        // every one still reads.
+        var cases = Path.Combine(AppContext.BaseDirectory, "Cases");
+        foreach (var file in Directory.GetFiles(cases, "*.json", SearchOption.AllDirectories))
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(file));
+            SimState.FromJson(document.RootElement.GetProperty("state").GetRawText());
+            if (document.RootElement.TryGetProperty("play", out var play)) JsonSerializer.Deserialize<SimPlay>(play.GetRawText(), SimJson.Options);
+        }
     }
 
     [Fact]
