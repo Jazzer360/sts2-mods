@@ -154,8 +154,8 @@ public class HpRangeTests
 
     private static readonly SimState.ScopedQuestion<int, bool> Throws = static (SimState state, in int asked) => throw new InvalidOperationException($"asked {asked}");
 
-    private static readonly SimState.ScopedQuestion<int, (bool LessUnfollowed, bool KillAsks)> FlagsInside =
-        static (SimState state, in int asked) => (state.EnemyHpLessUnfollowed, state.KillAsksTheHpRange);
+    private static readonly SimState.ScopedQuestion<int, (bool LessUnfollowed, bool RangeAskedAround)> FlagsInside =
+        static (SimState state, in int asked) => (state.EnemyHpLessUnfollowed, state.HpRangeAskedAround);
 
     [Fact]
     public void AScopedQuestionLeavesItsFlagAsItWasWhenItThrows()
@@ -164,14 +164,14 @@ public class HpRangeTests
         var state = Board(hp: 12, notFollowed: 5);
         Assert.Throws<InvalidOperationException>(() => state.AskedLessUnfollowed(Throws, asked: 1));
         Assert.False(state.EnemyHpLessUnfollowed);
-        Assert.Throws<InvalidOperationException>(() => state.AskedAsAKillAsksTheHpRange(Throws, asked: 2));
-        Assert.False(state.KillAsksTheHpRange);
+        Assert.Throws<InvalidOperationException>(() => state.AskedInsideAnHpRangeQuestion(Throws, asked: 2));
+        Assert.False(state.HpRangeAskedAround);
         // Inside, each sets its own; nested, the inner one leaves the outer's as it found it.
         Assert.Equal((true, false), state.AskedLessUnfollowed(FlagsInside, asked: 0));
-        Assert.Equal((false, true), state.AskedAsAKillAsksTheHpRange(FlagsInside, asked: 0));
-        Assert.Equal((true, true), state.AskedAsAKillAsksTheHpRange(static (SimState outer, in int asked) => outer.AskedLessUnfollowed(FlagsInside, in asked), asked: 0));
+        Assert.Equal((false, true), state.AskedInsideAnHpRangeQuestion(FlagsInside, asked: 0));
+        Assert.Equal((true, true), state.AskedInsideAnHpRangeQuestion(static (SimState outer, in int asked) => outer.AskedLessUnfollowed(FlagsInside, in asked), asked: 0));
         Assert.False(state.EnemyHpLessUnfollowed);
-        Assert.False(state.KillAsksTheHpRange);
+        Assert.False(state.HpRangeAskedAround);
     }
 
     /// <summary>Enemies at <paramref name="hps"/> in a projection, each with the HP loss it didn't follow in <paramref name="notFollowed"/>.</summary>

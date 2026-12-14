@@ -63,7 +63,7 @@ public class SimKeyCoverageTests
         ["SimState.HandLeftOut"] = "the same in every branch of a search: set as a projection's next turn starts, never in a card's simulation (decision #306)",
         ["SimState.EndOfTurnNow"] = Scratch, ["SimState.Bound"] = Scratch, ["SimState.Pending"] = Scratch, ["SimState.AttackDealt"] = Scratch, ["SimState.ArrowAwayAt"] = Scratch,
         ["SimState._enemyHpLessUnfollowed"] = Scratch,
-        ["SimState._killAsksTheHpRange"] = Scratch,
+        ["SimState._hpRangeAskedAround"] = Scratch,
         ["SimState.MadeAutoPlays"] = "the same on every branch of a run while the play runs: the cards the game shows auto-played inside it, given at its start (decision #738), and null on every branch once it's over; where each branch is in them is keyed (MadeAutoPlayAt)",
         ["BoardFacts.MadePicks"] ="the same on every branch of a run: the picks the game shows you made, given at its start (decision #438); where each branch is in them is keyed (MadePickAt, MadePickUsed)",
         ["PlayInProgress.PickedCost"] = "the same on every branch of a play: its cost change on its pick from a pile, set before the take that uses it (decision #437)",

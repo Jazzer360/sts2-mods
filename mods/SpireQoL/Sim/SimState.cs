@@ -2324,14 +2324,15 @@ public sealed class SimState
     private bool _enemyHpLessUnfollowed;
 
     /// <summary>
-    /// A projection's kill is asking its test at both ends of the HP range itself (decision #851: ReadModel.HoldsAtEitherHp), where either end holding is a
-    /// kill that may happen: the comparisons inside it don't take a split answer as unknown (decision #855). Set around that one question
-    /// (AskedAsAKillAsksTheHpRange); never kept.
+    /// A question around the one being asked asks it at both ends of the HP range itself, and decides what a split answer means: a projection's kill
+    /// (decision #851: ReadModel.HoldsAtEitherHp), where either end holding is a kill that may happen, or a read model's test or value of the range
+    /// (decision #857: ReadModel.AtEitherHp), whose own ends decide it. The tests and values inside it don't take a split answer of their own as unknown
+    /// (decisions #855, #857). Set around that one question (AskedInsideAnHpRangeQuestion); never kept.
     /// </summary>
-    internal bool KillAsksTheHpRange => _killAsksTheHpRange;
-    private bool _killAsksTheHpRange;
+    internal bool HpRangeAskedAround => _hpRangeAskedAround;
+    private bool _hpRangeAskedAround;
 
-    /// <summary>A question asked of the state inside one of its scopes (AskedLessUnfollowed, AskedAsAKillAsksTheHpRange), with what it asks.</summary>
+    /// <summary>A question asked of the state inside one of its scopes (AskedLessUnfollowed, AskedInsideAnHpRangeQuestion), with what it asks.</summary>
     internal delegate TAnswer ScopedQuestion<TAsked, TAnswer>(SimState state, in TAsked asked);
 
     /// <summary>
@@ -2346,19 +2347,22 @@ public sealed class SimState
         finally { _enemyHpLessUnfollowed = before; }
     }
 
-    /// <summary><paramref name="question"/> asked with KillAsksTheHpRange set (decision #856), as AskedLessUnfollowed sets its own.</summary>
-    internal TAnswer AskedAsAKillAsksTheHpRange<TAsked, TAnswer>(ScopedQuestion<TAsked, TAnswer> question, in TAsked asked)
+    /// <summary><paramref name="question"/> asked with HpRangeAskedAround set (decision #856), as AskedLessUnfollowed sets its own.</summary>
+    internal TAnswer AskedInsideAnHpRangeQuestion<TAsked, TAnswer>(ScopedQuestion<TAsked, TAnswer> question, in TAsked asked)
     {
-        var before = _killAsksTheHpRange;
-        _killAsksTheHpRange = true;
+        var before = _hpRangeAskedAround;
+        _hpRangeAskedAround = true;
         try { return question(this, in asked); }
-        finally { _killAsksTheHpRange = before; }
+        finally { _hpRangeAskedAround = before; }
     }
 
     /// <summary>An enemy's HP as a test asks it (decision #855): the least it may hold while EnemyHpLessUnfollowed, else the HP the state holds.</summary>
     internal int HpAsAsked(SimEnemy enemy) => EnemyHpLessUnfollowed ? enemy.HpAtTheLeast : enemy.Hp;
 
-    /// <summary>An enemy alive as a test asks it (decision #855): one a loss not followed may have killed isn't while EnemyHpLessUnfollowed.</summary>
+    /// <summary>
+    /// An enemy alive as a test asks it (decisions #855, #857): one a loss not followed may have killed isn't while EnemyHpLessUnfollowed, in a move's
+    /// condition and a read model's test, count or list of the living alike.
+    /// </summary>
     internal bool AliveAsAsked(SimEnemy enemy) => enemy.Alive && !(EnemyHpLessUnfollowed && enemy.MayHaveDiedUnfollowed);
 
     /// <summary>A living enemy has an HP loss the projection didn't follow (SimEnemy.HpLossNotFollowed): its HP is a range, not the one the state holds.</summary>

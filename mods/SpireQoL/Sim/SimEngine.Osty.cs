@@ -290,7 +290,7 @@ public static partial class SimEngine
             }
         else
             foreach (var enemy in state.Enemies)
-                if (enemy.Alive) total += enemy.Powers[power];
+                if (state.AliveAsAsked(enemy)) total += enemy.Powers[power]; // one a projection's loss may have killed, not at the least HP (decision #857)
         return total;
     }
 

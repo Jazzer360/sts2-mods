@@ -3676,8 +3676,28 @@ public sealed class ReadModel : SimModel
     /// </summary>
     private static List<int> Teammates(SimState state, int owner)
     {
-        return Who.IsEnemy(owner) ? state.Enemies.Where(enemy => enemy.Alive).Select(enemy => enemy.Id).ToList() : PlayersSide(state);
+        return Who.IsEnemy(owner) ? LivingEnemies(state, owner, hittableOnly: false) : PlayersSide(state);
     }
+
+    /// <summary>
+    /// The living enemies (the hittable ones only, for CombatState.HittableEnemies), in order, each alive as a test asks it (LivesAsAsked): at the least
+    /// HP a projection's enemies may hold, one a loss it didn't follow may have killed isn't among them (decision #857), unless it's the model's owner.
+    /// </summary>
+    private static List<int> LivingEnemies(SimState state, int owner, bool hittableOnly)
+    {
+        var living = new List<int>(state.Enemies.Count);
+        foreach (var enemy in state.Enemies)
+            if ((!hittableOnly || enemy.Hittable) && LivesAsAsked(state, owner, enemy)) living.Add(enemy.Id);
+        return living;
+    }
+
+    /// <summary>
+    /// An enemy alive as a model's test asks it (decision #857): at the least HP a projection's enemies may hold, one a loss it didn't follow may have
+    /// killed isn't (SimState.AliveAsAsked), except the model's own owner, which lives wherever its hook runs: a dead creature's hooks aren't heard, and
+    /// the projection, which runs them, shows what it does while it lives (decision #308). Poison's !base.Owner.IsDead before its tick and its
+    /// decrement asks what the projection already took as given.
+    /// </summary>
+    private static bool LivesAsAsked(SimState state, int owner, SimEnemy enemy) => enemy.Id == owner ? enemy.Alive : state.AliveAsAsked(enemy);
 
     /// <summary>The players' side (CombatState.Allies): every player in their order, then each one's pets while they live.</summary>
     private static List<int> PlayersSide(SimState state)
@@ -3703,14 +3723,14 @@ public sealed class ReadModel : SimModel
         HookItems.Teammates => Teammates(args.State, args.Owner),
         HookItems.SideEnding => args.State.SideEnding switch
         {
-            TurnSide.Enemies => args.State.Enemies.Where(enemy => enemy.Alive).Select(enemy => enemy.Id).ToList(),
+            TurnSide.Enemies => LivingEnemies(args.State, args.Owner, hittableOnly: false),
             TurnSide.Players => PlayersSide(args.State),
             _ => new List<int>(),
         },
         HookItems.Told => args.Told?.ToList() ?? new List<int>(),
         HookItems.AttackHits => AttackResult.Hits(args.State.AttackResults),
         HookItems.HitResults => AttackResult.ReceiversOf(args.State.AttackResults, args.AttackHit),
-        _ => args.State.Targetable.Select(enemy => enemy.Id).ToList(),
+        _ => LivingEnemies(args.State, args.Owner, hittableOnly: true),
     };
 
     /// <summary>
@@ -3768,7 +3788,7 @@ public sealed class ReadModel : SimModel
     {
         var state = args.State;
         // Its comparisons don't take a split answer as unknown (AtEitherHp): here either end holding is a kill that may happen.
-        if (state.AskedAsAKillAsksTheHpRange(ValueAsked, (test, args)) != 0m) return true;
+        if (state.AskedInsideAnHpRangeQuestion(ValueAsked, (test, args)) != 0m) return true;
         if (!state.Forecasting || !state.AnyEnemyLossNotFollowed()) return false;
         var unknownBefore = state.Unmodelled;
         state.Unmodelled = null;
@@ -3776,24 +3796,126 @@ public sealed class ReadModel : SimModel
         finally { state.Unmodelled = unknownBefore; }
     }
 
-    /// <summary>A value asked as a scoped question (SimState.AskedLessUnfollowed, AskedAsAKillAsksTheHpRange), kept once so asking it allocates nothing.</summary>
+    /// <summary>A value asked as a scoped question (SimState.AskedLessUnfollowed, AskedInsideAnHpRangeQuestion), kept once so asking it allocates nothing.</summary>
     private static readonly SimState.ScopedQuestion<(Evaluate Value, HookArgs Args), decimal> ValueAsked =
         static (SimState state, in (Evaluate Value, HookArgs Args) asked) => asked.Value(in asked.Args);
 
     /// <summary>
-    /// A comparison that reads a creature's HP, asked of a projection (decision #855): as the board holds it, and again at the least HP each enemy may
-    /// hold by then, its losses the projection didn't follow taken off (SimState.EnemyHpLessUnfollowed). Where the two answers differ, the step it decides
-    /// isn't known (SimState.Unmodelled, with why), never taken as exact: Shriek's test on an enemy the projection has at 12, with 5 it didn't follow
-    /// and an amount of 9. The answer as the board holds it is given. Not while a kill asks the range itself (HoldsAtEitherHp: either end is a kill).
+    /// A test or a value that reads what an HP loss a projection didn't follow can change (decisions #855, #857: ReadsTheHpRange), asked of a projection:
+    /// as the board holds it, and again at the least HP each enemy may hold by then, its losses the projection didn't follow taken off and one they may
+    /// have killed not alive (SimState.EnemyHpLessUnfollowed). Where the two answers differ, the step it decides isn't known (SimState.Unmodelled, with
+    /// why), never taken as exact: Shriek's test on an enemy the projection has at 12, with 5 it didn't follow and an amount of 9; Magic Bomb's test that its
+    /// applier lives, an enemy at 4 with 6 not followed. The answer as the board holds it is given. Each moves one way as the losses
+    /// grow (an HP down, a creature alive until it dies, a count of the living down), so its two ends decide it. Not while a question around it asks the
+    /// range itself (HoldsAtEitherHp: either end is a kill; another of these: its own ends decide it).
     /// </summary>
-    private static decimal AtEitherHp(Evaluate compared, in HookArgs args)
+    private static decimal AtEitherHp(Evaluate value, in HookArgs args)
     {
-        var answer = compared(in args);
         var state = args.State;
-        if (!state.Forecasting || state.EnemyHpLessUnfollowed || state.KillAsksTheHpRange || !state.AnyEnemyLossNotFollowed()) return answer;
-        if ((AtTheLeastHp(compared, in args) != 0m) != (answer != 0m)) state.Unmodelled ??= SimEngine.HpRangeSplitsATest;
-        return answer;
+        if (!AsksTheHpRange(state)) return value(in args);
+        var held = state.AskedInsideAnHpRangeQuestion(ValueAsked, (value, args));
+        if (AtTheLeastHp(value, in args) != held) state.Unmodelled ??= SimEngine.HpRangeSplitsATest;
+        return held;
     }
+
+    /// <summary>
+    /// An equality that reads what a loss not followed can change (decision #857), asked of a projection: each side moves from its value as the board
+    /// holds it to its value at the least HP through every number between (an HP, a count of the living), so the answer is known only where the sides'
+    /// ranges don't meet (never equal) or each is one number, the same (always equal). Where its two ends agree it may still differ between them: the
+    /// hittable enemies' count is 3 held and 1 at the least, so "it's 2" is no at both ends and yes where one of the two that may have died has.
+    /// </summary>
+    private static decimal EqualAtEitherHp(bool equal, Evaluate left, Evaluate right, in HookArgs args)
+    {
+        var state = args.State;
+        if (!AsksTheHpRange(state)) return (left(in args) == right(in args)) == equal ? 1m : 0m;
+        var leftHeld = state.AskedInsideAnHpRangeQuestion(ValueAsked, (left, args));
+        var rightHeld = state.AskedInsideAnHpRangeQuestion(ValueAsked, (right, args));
+        var leftLeast = AtTheLeastHp(left, in args);
+        var rightLeast = AtTheLeastHp(right, in args);
+        var meet = Math.Max(leftHeld, leftLeast) >= Math.Min(rightHeld, rightLeast) && Math.Max(rightHeld, rightLeast) >= Math.Min(leftHeld, leftLeast);
+        var oneNumber = leftHeld == leftLeast && rightHeld == rightLeast && leftHeld == rightHeld;
+        if (meet && !oneNumber) state.Unmodelled ??= SimEngine.HpRangeSplitsATest;
+        return (leftHeld == rightHeld) == equal ? 1m : 0m;
+    }
+
+    /// <summary>
+    /// A test that reads what a loss not followed can change in a way its two ends don't decide (decision #858: ReadModel.EndsDontDecide), asked of a
+    /// projection where some enemy has such a loss: not known, whatever its ends say. Two creatures' HP compared move apart as well as together (one
+    /// enemy's losses, not the other's), and a list of the living filtered by HP gains a creature as its HP falls and loses it as it dies.
+    /// </summary>
+    private static decimal NotDecidedByItsEnds(Evaluate value, in HookArgs args)
+    {
+        var state = args.State;
+        if (!AsksTheHpRange(state)) return value(in args);
+        var held = state.AskedInsideAnHpRangeQuestion(ValueAsked, (value, args));
+        state.Unmodelled ??= SimEngine.HpRangeCantTellATest;
+        return held;
+    }
+
+    /// <summary>
+    /// A test of the HP range asks it (decisions #855, #857): in a projection, where some living enemy lost HP it didn't follow, and no question around this
+    /// one asks the range itself (SimState.HpRangeAskedAround) or is asking it at the least HP now (EnemyHpLessUnfollowed).
+    /// </summary>
+    private static bool AsksTheHpRange(SimState state) =>
+        state.Forecasting && !state.EnemyHpLessUnfollowed && !state.HpRangeAskedAround && state.AnyEnemyLossNotFollowed();
+
+    /// <summary>
+    /// A value an HP loss a projection didn't follow can change (decisions #855, #857): a creature's HP, whether it's alive or dead (but for the model's
+    /// owner: LivesAsAsked), its block (none once dead), the hittable enemies' count, a power summed over the living opponents, and a count or the first of a list of the living (the hittable
+    /// enemies, its side, the side whose turn is ending).
+    /// </summary>
+    internal static bool ReadsTheHpRange(HookValue value) => HookBound.Through(value) switch
+    {
+        // Its owner's life (base.Owner.IsDead) isn't: it lives wherever its hook runs (LivesAsAsked).
+        HookFactValue { Fact: HookFact.CreatureHp or HookFact.CreatureAlive or HookFact.CreatureBlock or HookFact.HittableEnemyCount or HookFact.OpponentsPowerAmount } => true,
+        HookCount { Over: var over } => OfTheLiving(over),
+        HookFirst { Over: var over } => OfTheLiving(over),
+        _ => false,
+    };
+
+    /// <summary>A list of a model's code made of the living (HookItems): the hittable enemies, its owner's side, the side whose turn is ending.</summary>
+    private static bool OfTheLiving(HookItems over) => over is HookItems.HittableEnemies or HookItems.Teammates or HookItems.SideEnding;
+
+    /// <summary>
+    /// A comparison reads two different creatures' HP at once (decision #858): Owner.CurrentHp &lt; target.CurrentHp. A projection's losses not followed
+    /// move each on its own, so its two ends (every enemy held, every enemy at its least) don't decide it. None of either branch's models does today;
+    /// the read models' scan fails one a game update adds (ReadModelScanTests), and it's not known where the range is asked (EndsDontDecide).
+    /// </summary>
+    internal static bool ComparesTwoCreaturesHp(HookMath comparison) =>
+        comparison.Operation is HookOperation.Equal or HookOperation.NotEqual or HookOperation.Less or HookOperation.LessOrEqual or HookOperation.Greater
+            or HookOperation.GreaterOrEqual
+        && ModelSpec.ValuesIn(comparison).OfType<HookFactValue>().Where(fact => fact.Fact == HookFact.CreatureHp).Select(fact => fact.Creature).Distinct().Count() > 1;
+
+    /// <summary>
+    /// Every comparison of a model's code that reads two different creatures' HP at once (decision #858: ComparesTwoCreaturesHp), wherever it is: a
+    /// step's condition or amount, a return, a binding, a command, a payout. The read models' scan holds every class of the game to none
+    /// (ReadModelScanTests).
+    /// </summary>
+    internal static IEnumerable<HookMath> ComparisonsOfTwoCreaturesHp(ModelSpec spec) =>
+        spec.Values().Concat(spec.Hooks.SelectMany(program => program.Bound ?? Array.Empty<HookBinding>()).SelectMany(binding => ModelSpec.ValuesIn(binding.Value)))
+            .OfType<HookMath>().Where(ComparesTwoCreaturesHp).Distinct();
+
+    /// <summary>
+    /// A value of the HP range whose two ends don't decide it (decision #858): a comparison of two creatures' HP (ComparesTwoCreaturesHp), or a count or
+    /// the first of a list of the living filtered by HP (Doom's first doomed of its side), anywhere in it.
+    /// </summary>
+    internal static bool EndsDontDecide(HookValue value) => ModelSpec.ValuesIn(value).Any(inside => inside is HookMath math && ComparesTwoCreaturesHp(math)
+        || inside is HookCount { Over: var counted, Where: { } countedWhere } && OfTheLiving(counted) && ReadsHp(countedWhere)
+        || inside is HookFirst { Over: var first, Where: { } firstWhere } && OfTheLiving(first) && ReadsHp(firstWhere));
+
+    /// <summary>A value of a list asked across the HP range where it reads it (ReadsTheHpRange: AtEitherHp, NotDecidedByItsEnds), else as it is.</summary>
+    private static Evaluate OfTheRange(HookValue value, Evaluate evaluate)
+    {
+        if (!ReadsTheHpRange(value)) return evaluate;
+        if (EndsDontDecide(value)) return (in HookArgs args) => NotDecidedByItsEnds(evaluate, in args);
+        return (in HookArgs args) => AtEitherHp(evaluate, in args);
+    }
+
+    /// <summary>
+    /// A filter reads a creature's HP: directly, or through a power's own question of it (Doom's list of the doomed asks each creature's DoomPower.IsOwnerDoomed,
+    /// its HP against its amount), which may read it.
+    /// </summary>
+    private static bool ReadsHp(HookValue value) => ModelSpec.ValuesIn(value).Any(inside => inside is HookFactValue { Fact: HookFact.CreatureHp or HookFact.CreaturePowerTest });
 
     /// <summary>A value asked at the least HP each enemy may hold by now (decision #855: SimState.EnemyHpLessUnfollowed), its tests asked afresh.</summary>
     private static decimal AtTheLeastHp(Evaluate value, in HookArgs args) => args.State.AskedLessUnfollowed(ValueAsked, (value, args with { Asked = null }));
@@ -4007,12 +4129,22 @@ public sealed class ReadModel : SimModel
                     return ((int)CardTypeOf(in args) == tested) == equal ? 1m : 0m;
                 };
             }
-            // A comparison that reads a creature's HP (Shriek's target.CurrentHp <= base.Amount, Undying Sigil's dealer's HP against its Doom): in a
-            // projection, asked at both ends of the range its losses not followed leave (decision #855: AtEitherHp).
+            // A comparison that reads what a loss a projection didn't follow can change (Shriek's target.CurrentHp <= base.Amount, Undying Sigil's dealer's HP
+            // against its Doom, the hittable enemies' count): in a projection, asked at both ends of the range those losses leave (decisions #855, #857:
+            // AtEitherHp), an equality across the numbers between them (EqualAtEitherHp), and one its ends don't decide not known there (decision #858).
             case HookMath { Operation: HookOperation.Equal or HookOperation.NotEqual or HookOperation.Less or HookOperation.LessOrEqual or HookOperation.Greater
-                or HookOperation.GreaterOrEqual } comparison when ModelSpec.ValuesIn(comparison).Any(inside => inside is HookFactValue { Fact: HookFact.CreatureHp }):
+                or HookOperation.GreaterOrEqual } comparison when ModelSpec.ValuesIn(comparison).Any(ReadsTheHpRange):
             {
-                var compared = CompileMath(comparison.Operation, Compile(comparison.Left), Compile(comparison.Right));
+                var left = Compile(comparison.Left);
+                var right = Compile(comparison.Right);
+                var compared = CompileMath(comparison.Operation, left, right);
+                if (EndsDontDecide(comparison)) return (in HookArgs args) => NotDecidedByItsEnds(compared, in args);
+                // A creature picked (the first of a list) is no number between two others: its two ends decide it, as a test's.
+                if (comparison.Operation is HookOperation.Equal or HookOperation.NotEqual && !ModelSpec.ValuesIn(comparison).Any(inside => inside is HookFirst))
+                {
+                    var equal = comparison.Operation == HookOperation.Equal;
+                    return (in HookArgs args) => EqualAtEitherHp(equal, left, right, in args);
+                }
                 return (in HookArgs args) => AtEitherHp(compared, in args);
             }
             case HookMath math:
@@ -4060,21 +4192,32 @@ public sealed class ReadModel : SimModel
                     return 0m;
                 };
             }
+            // Whether a creature lives (Magic Bomb's applier alive; its owner's isn't: LivesAsAsked), and any other value of the HP range read
+            // outside a comparison: in a projection, asked at both ends of the range its losses not followed leave (decision #857: AtEitherHp).
+            case HookFactValue fact when ReadsTheHpRange(fact):
+            {
+                var read = CompileFact(fact);
+                return (in HookArgs args) => AtEitherHp(read, in args);
+            }
             case HookFactValue fact:
                 return CompileFact(fact);
             // A count of a list's creatures that pass its filter (Count(creatures, c => ...): Book Repair Knife's Fatal deaths), and the first that does
             // (First(GetDoomedCreatures(side)): Doom's first doomed of its side), as the list is now.
+            // Of a list of the living, in a projection, asked at both ends of the range its losses not followed leave (decision #857), not known where they
+            // don't decide it (decision #858: a list filtered by HP).
             case HookCount count:
             {
                 var over = count.Over;
                 var where = count.Where == null ? null : Compile(count.Where);
-                return (in HookArgs args) => Filtered(in args, over, where).Count;
+                Evaluate counted = (in HookArgs args) => Filtered(in args, over, where).Count;
+                return OfTheRange(count, counted);
             }
             case HookFirst first:
             {
                 var over = first.Over;
                 var where = first.Where == null ? null : Compile(first.Where);
-                return (in HookArgs args) => Filtered(in args, over, where) is { Count: > 0 } kept ? kept[0] : Who.None;
+                Evaluate found = (in HookArgs args) => Filtered(in args, over, where) is { Count: > 0 } kept ? kept[0] : Who.None;
+                return OfTheRange(first, found);
             }
             case HookTest test:
             {
@@ -4555,7 +4698,8 @@ public sealed class ReadModel : SimModel
                 return (in HookArgs args) =>
                 {
                     var count = 0;
-                    foreach (var enemy in args.State.Enemies) if (enemy.Hittable && enemy.Alive) count++;
+                    // At the least HP a projection's enemies may hold, one a loss it didn't follow may have killed isn't counted (decision #857).
+                    foreach (var enemy in args.State.Enemies) if (enemy.Hittable && LivesAsAsked(args.State, args.Owner, enemy)) count++;
                     return count;
                 };
             case HookFact.OpponentsPowerAmount:
@@ -4729,7 +4873,7 @@ public sealed class ReadModel : SimModel
                 {
                     var pet when Who.IsPet(pet) => SimEngine.PetHp(args.State, pet) > 0 ? 1m : 0m,
                     var player when Who.IsPlayer(player) => args.State.Player(player) is { Hp: > 0, Died: false } ? 1m : 0m,
-                    var id => args.State.Enemy(id) is { Alive: true } ? 1m : 0m,
+                    var id => args.State.Enemy(id) is { } enemy && LivesAsAsked(args.State, args.Owner, enemy) ? 1m : 0m,
                 };
             }
             case HookFact.CreatureHp:
@@ -4758,7 +4902,7 @@ public sealed class ReadModel : SimModel
                     // A pet's block isn't followed by the simulator.
                     if (Who.IsPet(id)) { args.State.Unmodelled ??= $"{Name} asks a pet's block, which isn't followed"; return 0m; }
                     if (Who.IsPlayer(id)) return args.State.Player(id) is { Died: false } alive ? alive.Block : 0m;
-                    return args.State.Enemy(id) is { Alive: true } enemy ? enemy.Block : 0m;
+                    return args.State.Enemy(id) is { } enemy && LivesAsAsked(args.State, args.Owner, enemy) ? enemy.Block : 0m;
                 };
             }
             case HookFact.HitTotal: return (in HookArgs args) => args.Hit?.Total ?? 0;

@@ -21,7 +21,7 @@ public class StateJsonCarriesTests
         "SimState.SideEnding", "SimState.SideStarting", "SimState.PowersAsTurnStarted", "SimState.EndOfTurnNow", "SimState.FirstHits", "SimState.Pending",
         "SimState.AttackDealt", "SimState.CardPlaysStarted",
         "SimState.ArrowAwayAt", "SimState.EventCard", "SimState.EventPool", "SimState.DrawnCard", "SimState.DrawnCardId", "SimState.DrawnCardLeftHand",
-        "SimState.EnergyLossWatch", "SimState.OrbTargets", "SimState.PlayEvents", "SimState.Bound", "SimState.EnemyHpLessUnfollowed", "SimState.KillAsksTheHpRange",
+        "SimState.EnergyLossWatch", "SimState.OrbTargets", "SimState.PlayEvents", "SimState.Bound", "SimState.EnemyHpLessUnfollowed", "SimState.HpRangeAskedAround",
         "SimEnemy.KilledInDamage", "SimEnemy.DeathBeingTold", "SimEnemy.ClassCandidates", "SimEnemy.PresentChance", "SimEnemy.TurnEndBlock", "SimEnemy.TurnEndBlockBroken",
         "SimEnemy.ProjectedMove", "SimEnemy.MoveUnknown", "SimEnemy.MoveNotForecast", "SimEnemy.LandedOnYou", "SimEnemy.LandedUnknown", "SimEnemy.OffItsForecast",
         "SimEnemy.HpLossNotFollowed",

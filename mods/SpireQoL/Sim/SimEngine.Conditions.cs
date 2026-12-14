@@ -82,6 +82,12 @@ public static partial class SimEngine
     internal const string HpRangeSplitsATest = "a test of an enemy's HP or life, which an HP loss the forecast doesn't follow may have lowered by then";
 
     /// <summary>
+    /// Why a projection's test its two ends don't decide isn't known (decision #858: ReadModel.EndsDontDecide): two creatures' HP compared, a list of the
+    /// living filtered by HP.
+    /// </summary>
+    internal const string HpRangeCantTellATest = "a test of two creatures' HP, or of the living by their HP, which HP losses the forecast doesn't follow may change by then";
+
+    /// <summary>
     /// The condition asks an enemy's HP or whether one is alive (decision #855): the play's target's HP, the asking monster's HP or life, its side's living
     /// creatures, the encounter's free slots; what a loss the projection didn't follow can change.
     /// </summary>
