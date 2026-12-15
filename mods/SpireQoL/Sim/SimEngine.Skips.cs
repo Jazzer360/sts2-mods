@@ -13,12 +13,15 @@ public static partial class SimEngine
     /// <paramref name="source"/>'s code (<paramref name="sourceClass"/>: a power's or relic's class, null for the hand's draw): every listener on the board
     /// that hears one of them, in turn what each sets off, and the first whose code there may change what a projection follows (or can't be read)
     /// leaves the state unknown. A listener that hears only its owner's events (SkipListener.OwnersOnly) hears only what its owner's side went past; one
-    /// that hears only its own changes (OnlyItsOwn), only its own class's; one that doesn't hear the hand's draw (NotOnTheHandDraw), nothing of
+    /// that hears only its own changes (OnlyItsOwn), only its own class's, at every hop (decision #875: the source's class for what the source tells, the
+    /// listener's for what a listener tells in turn); one that doesn't hear the hand's draw (NotOnTheHandDraw), nothing of
     /// <paramref name="handDraw"/>'s (the players' hand's draw as their turn starts, decision #871). Where the source is a draw of at most
     /// <paramref name="draws"/> cards, a listener whose code there counts down a field once a card drawn (ReadModel.CountdownOf: Cacophony's Cards) and can't
-    /// reach 0 in that many is followed: its count lowered, and the state known (decision #874).
+    /// reach 0 in that many is followed: its count lowered, and the state known (decision #874). <paramref name="listenersOf"/>: each hook's listeners
+    /// (SimModels.SkipListenersOf, the game's code read: skip-listeners.json).
     /// </summary>
-    internal static void SkipHeard(SimState state, IReadOnlyList<string>? tells, int owner, string source, string? sourceClass, bool handDraw = false, int draws = 0)
+    internal static void SkipHeard(SimState state, IReadOnlyList<string>? tells, int owner, string source, string? sourceClass, bool handDraw = false, int draws = 0,
+        Func<string, IReadOnlyList<SkipListener>>? listenersOf = null)
     {
         if (!state.ListenersOfSkipsUnknown || state.Unmodelled != null || tells is not { Count: > 0 }) return;
         if (tells.Contains(SkipListening.NotRead))
@@ -28,15 +31,17 @@ public static partial class SimEngine
         }
         var board = ListenersOnBoard(state);
         var enemySide = Who.IsEnemy(owner);
-        // Each hook with whether the source itself tells it (the hand's draw's own AfterCardDrawn) or a listener does in turn (Iteration's draw, not the hand's).
-        var heard = new HashSet<(string Hook, bool FromSource)>(tells.Select(hook => (hook, true)));
-        var waiting = new Queue<(string Hook, bool FromSource)>(heard);
+        listenersOf ??= SimModels.SkipListenersOf;
+        // Each hook with whether the source itself tells it (the hand's draw's own AfterCardDrawn) or a listener does in turn (Iteration's draw, not the hand's),
+        // and the class whose code tells it (the source's, or the listener's in turn): the power a command on itself tells is that class (decision #875).
+        var heard = new HashSet<(string Hook, bool FromSource, string? Teller)>(tells.Select(hook => (hook, true, sourceClass)));
+        var waiting = new Queue<(string Hook, bool FromSource, string? Teller)>(heard);
         while (waiting.Count > 0)
         {
-            var (hook, fromSource) = waiting.Dequeue();
-            foreach (var listener in SimModels.SkipListenersOf(hook))
+            var (hook, fromSource, teller) = waiting.Dequeue();
+            foreach (var listener in listenersOf(hook))
             {
-                if (listener.OnlyItsOwn && listener.Name != sourceClass) continue;
+                if (listener.OnlyItsOwn && listener.Name != teller) continue;
                 if (listener.NotOnTheHandDraw && handDraw && fromSource) continue;
                 var owners = board.Where(each => each.Name == listener.Name && (!listener.OwnersOnly || Who.IsEnemy(each.Owner) == enemySide)).Select(each => each.Owner).ToList();
                 if (owners.Count == 0) continue;
@@ -46,7 +51,7 @@ public static partial class SimEngine
                     state.Unmodelled = $"{listener.Name} hears {hook}, which {source} sets off where a projection goes past it";
                     return;
                 }
-                foreach (var next in listener.Tells ?? Array.Empty<string>()) if (heard.Add((next, false))) waiting.Enqueue((next, false));
+                foreach (var next in listener.Tells ?? Array.Empty<string>()) if (heard.Add((next, false, listener.Name))) waiting.Enqueue((next, false, listener.Name));
             }
         }
     }

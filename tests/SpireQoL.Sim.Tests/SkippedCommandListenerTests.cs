@@ -76,6 +76,43 @@ public class SkippedCommandListenerTests
         Assert.Null(after.Unmodelled);
     }
 
+    /// <summary>
+    /// A chain of listeners of the tests' own (the game's classes, what each hears and tells written here): Feel No Pain hears the exhaust and, in turn, a
+    /// command on itself tells AfterPowerAmountChanged; <paramref name="ownChange"/> hears only a change of its own (OnlyItsOwn, decision #875) and may
+    /// change what a projection follows.
+    /// </summary>
+    private static Func<string, IReadOnlyList<SkipListener>> OwnChangeChain(PowerId ownChange) => hook => hook switch
+    {
+        "AfterCardExhausted" => new[] { new SkipListener(PowerId.FeelNoPain.Name, hook) { OwnersOnly = true, Tells = new[] { "AfterPowerAmountChanged" } } },
+        "AfterPowerAmountChanged" => new[] { new SkipListener(ownChange.Name, hook) { Follows = true, OnlyItsOwn = true } },
+        _ => Array.Empty<SkipListener>(),
+    };
+
+    private static SimState ExhaustHeardBy(PowerId ownChange, string sourceClass)
+    {
+        var state = Board();
+        state.You.Relics = RelicSet.Empty;
+        state.You.Powers = PowerSet.Empty.With(PowerId.FeelNoPain, amount: 3).With(ownChange, amount: 1);
+        SimEngine.SkipHeard(state, new[] { "AfterCardExhausted" }, Who.You, "a skipped exhaust", sourceClass, listenersOf: OwnChangeChain(ownChange));
+        return state;
+    }
+
+    [Fact]
+    public void ALaterHopsOwnChangeIsHeardByItsOwnClass()
+    {
+        // Feel No Pain's own command tells AfterPowerAmountChanged of Feel No Pain: a listener of its own changes that is Feel No Pain hears it, whatever the source was.
+        var state = ExhaustHeardBy(PowerId.FeelNoPain, sourceClass: RelicId.ToastyMittens.Name);
+        Assert.Contains($"{PowerId.FeelNoPain.Name} hears AfterPowerAmountChanged", state.Unmodelled, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALaterHopsChangeIsntHeardByAnotherClassEvenTheSources()
+    {
+        // Anticipate hears only its own change; the one at the second hop is Feel No Pain's, so it isn't Anticipate's even where Anticipate's own code was the source.
+        Assert.Null(ExhaustHeardBy(PowerId.Anticipate, sourceClass: RelicId.ToastyMittens.Name).Unmodelled);
+        Assert.Null(ExhaustHeardBy(PowerId.Anticipate, sourceClass: PowerId.Anticipate.Name).Unmodelled);
+    }
+
     private static readonly ProjectedChoice[][] Jabs =
     {
         new[]
