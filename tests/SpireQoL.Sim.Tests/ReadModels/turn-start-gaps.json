@@ -3,25 +3,47 @@
     "Name": "AggressionPower",
     "Why": "AggressionPower acts as your turn starts and isn\u0027t simulated there: BeforeSideTurnStart (gap: a loop)",
     "ActsForAPlayer": true,
-    "ForecastIgnores": true
+    "ForecastIgnores": true,
+    "Tells": [
+      "AfterCardChangedPiles",
+      "AfterCardChangedPilesLate",
+      "AfterCardEnteredCombat"
+    ]
   },
   {
     "Name": "CoolantPower",
     "Why": "CoolantPower acts as your turn starts and isn\u0027t simulated there: AfterSideTurnStart (gap: the value Count(GroupBy(this.Owner.Player.PlayerCombatState.OrbQueue.Orbs, orb =\u003E orb.Id)))",
     "ActsForAPlayer": true,
-    "ForecastIgnores": true
+    "ForecastIgnores": true,
+    "Tells": [
+      "AfterBlockGained",
+      "AfterModifyingBlockAmount",
+      "BeforeBlockGained"
+    ]
   },
   {
     "Name": "FurnacePower",
     "Why": "FurnacePower acts as your turn starts and isn\u0027t simulated there: AfterSideTurnStart (gap: ForgeCmd.Forge isn\u0027t translated)",
     "ActsForAPlayer": true,
-    "ForecastIgnores": true
+    "ForecastIgnores": true,
+    "Tells": [
+      "AfterCardChangedPiles",
+      "AfterCardChangedPilesLate",
+      "AfterCardEnteredCombat",
+      "AfterCardGeneratedForCombat",
+      "AfterForge"
+    ]
   },
   {
     "Name": "RampartPower",
     "Why": "RampartPower acts as your turn starts and isn\u0027t simulated there: AfterSideTurnStart (gap: a loop)",
     "ActsForAnEnemy": true,
     "ActsForAPlayer": true,
-    "ForecastIgnores": true
+    "ForecastIgnores": true,
+    "Tells": [
+      "AfterBlockGained",
+      "AfterModifyingBlockAmount",
+      "BeforeBlockGained"
+    ]
   }
 ]

@@ -2831,9 +2831,19 @@ public sealed class ReadModel : SimModel
                     return One(args.State);
                 };
             }
-            // Only a projection runs it, and nothing it does there is what a projection follows (decision #308): it goes on past it.
-            case UnknownStep { ForecastIgnores: true }:
-                return args => One(args.State);
+            // Only a projection runs it, and nothing it does there is what a projection follows (decision #308): it goes on past it, and a listener on the
+            // board may hear what its commands set off (decision #867).
+            case UnknownStep { ForecastIgnores: true } skipped:
+            {
+                var tells = skipped.Tells;
+                var source = skipped.Why;
+                var name = Name;
+                return args =>
+                {
+                    SimEngine.SkipHeard(args.State, tells, args.Owner, source, name);
+                    return One(args.State);
+                };
+            }
             // What it changes is only what a later read of a cost reads (decision #515): a cost read after it is unknown, with why.
             case UnknownStep { Scope: UnknownScope.Costs } costs:
             {

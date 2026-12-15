@@ -1,0 +1,659 @@
+{
+  "DrawTells": [
+    "AfterCardChangedPiles",
+    "AfterCardChangedPilesLate",
+    "AfterCardDrawn",
+    "AfterCardDrawnEarly",
+    "AfterCardEnteredCombat",
+    "AfterPreventingDraw",
+    "AfterShuffle"
+  ],
+  "Listeners": [
+    {
+      "Name": "BurrowedPower",
+      "Hook": "AfterBlockBroken",
+      "Follows": true
+    },
+    {
+      "Name": "HandDrill",
+      "Hook": "AfterBlockBroken",
+      "Follows": true
+    },
+    {
+      "Name": "BeaconOfHopePower",
+      "Hook": "AfterBlockGained",
+      "Tells": [
+        "AfterBlockGained",
+        "AfterModifyingBlockAmount",
+        "BeforeBlockGained"
+      ]
+    },
+    {
+      "Name": "JuggernautPower",
+      "Hook": "AfterBlockGained",
+      "Follows": true
+    },
+    {
+      "Name": "BingBong",
+      "Hook": "AfterCardChangedPiles",
+      "OwnersOnly": true,
+      "Tells": [
+        "AfterCardChangedPiles",
+        "AfterCardChangedPilesLate",
+        "AfterCardEnteredCombat"
+      ]
+    },
+    {
+      "Name": "BookOfFiveRings",
+      "Hook": "AfterCardChangedPiles",
+      "OwnersOnly": true,
+      "Tells": [
+        "AfterCurrentHpChanged"
+      ]
+    },
+    {
+      "Name": "DarkstonePeriapt",
+      "Hook": "AfterCardChangedPiles",
+      "OwnersOnly": true,
+      "Tells": [
+        "(not read)"
+      ]
+    },
+    {
+      "Name": "LuckyFysh",
+      "Hook": "AfterCardChangedPiles",
+      "OwnersOnly": true,
+      "Tells": [
+        "AfterGoldGained",
+        "AfterModifyingGoldGained"
+      ]
+    },
+    {
+      "Name": "Tingsha",
+      "Hook": "AfterCardDiscarded",
+      "Follows": true,
+      "OwnersOnly": true
+    },
+    {
+      "Name": "ToughBandages",
+      "Hook": "AfterCardDiscarded",
+      "OwnersOnly": true,
+      "Tells": [
+        "AfterBlockGained",
+        "AfterModifyingBlockAmount",
+        "BeforeBlockGained"
+      ]
+    },
+    {
+      "Name": "AutomationPower",
+      "Hook": "AfterCardDrawn",
+      "OwnersOnly": true,
+      "Tells": [
+        "AfterModifyingEnergyGain"
+      ]
+    },
+    {
+      "Name": "CacophonyPower",
+      "Hook": "AfterCardDrawn",
+      "Follows": true
+    },
+    {
+      "Name": "CorrosiveWavePower",
+      "Hook": "AfterCardDrawn",
+      "Follows": true,
+      "OwnersOnly": true
+    },
+    {
+      "Name": "IterationPower",
+      "Hook": "AfterCardDrawn",
+      "OwnersOnly": true,
+      "Tells": [
+        "AfterCardChangedPiles",
+        "AfterCardChangedPilesLate",
+        "AfterCardDrawn",
+        "AfterCardDrawnEarly",
+        "AfterCardEnteredCombat",
+        "AfterPreventingDraw",
+        "AfterShuffle"
+      ]
+    },
+    {
+      "Name": "PagestormPower",
+      "Hook": "AfterCardDrawn",
+      "OwnersOnly": true,
+      "Tells": [
+        "AfterCardChangedPiles",
+        "AfterCardChangedPilesLate",
+        "AfterCardDrawn",
+        "AfterCardDrawnEarly",
+        "AfterCardEnteredCombat",
+        "AfterPreventingDraw",
+        "AfterShuffle"
+      ]
+    },
+    {
+      "Name": "SpeedsterPower",
+      "Hook": "AfterCardDrawn",
+      "Follows": true,
+      "OwnersOnly": true
+    },
+    {
+      "Name": "HellraiserPower",
+      "Hook": "AfterCardDrawnEarly",
+      "Follows": true,
+      "OwnersOnly": true
+    },
+    {
+      "Name": "HexPower",
+      "Hook": "AfterCardEnteredCombat",
+      "Follows": true,
+      "OwnersOnly": true
+    },
+    {
+      "Name": "BurningSticks",
+      "Hook": "AfterCardExhausted",
+      "OwnersOnly": true,
+      "Tells": [
+        "AfterCardChangedPiles",
+        "AfterCardChangedPilesLate",
+        "AfterCardEnteredCombat",
+        "AfterCardGeneratedForCombat"
+      ]
+    },
+    {
+      "Name": "CharonsAshes",
+      "Hook": "AfterCardExhausted",
+      "Follows": true,
+      "OwnersOnly": true
+    },
+    {
+      "Name": "DarkEmbracePower",
+      "Hook": "AfterCardExhausted",
+      "OwnersOnly": true,
+      "Tells": [
+        "AfterCardChangedPiles",
+        "AfterCardChangedPilesLate",
+        "AfterCardDrawn",
+        "AfterCardDrawnEarly",
+        "AfterCardEnteredCombat",
+        "AfterPreventingDraw",
+        "AfterShuffle"
+      ]
+    },
+    {
+      "Name": "FeelNoPainPower",
+      "Hook": "AfterCardExhausted",
+      "OwnersOnly": true,
+      "Tells": [
+        "AfterBlockGained",
+        "AfterModifyingBlockAmount",
+        "BeforeBlockGained"
+      ]
+    },
+    {
+      "Name": "ForgottenSoul",
+      "Hook": "AfterCardExhausted",
+      "Follows": true,
+      "OwnersOnly": true
+    },
+    {
+      "Name": "JossPaper",
+      "Hook": "AfterCardExhausted",
+      "OwnersOnly": true,
+      "Tells": [
+        "AfterCardChangedPiles",
+        "AfterCardChangedPilesLate",
+        "AfterCardDrawn",
+        "AfterCardDrawnEarly",
+        "AfterCardEnteredCombat",
+        "AfterPreventingDraw",
+        "AfterShuffle"
+      ]
+    },
+    {
+      "Name": "AllIsWellPower",
+      "Hook": "AfterCardGeneratedForCombat",
+      "OwnersOnly": true,
+      "Tells": [
+        "AfterBlockGained",
+        "AfterModifyingBlockAmount",
+        "BeforeBlockGained"
+      ]
+    },
+    {
+      "Name": "ArsenalPower",
+      "Hook": "AfterCardGeneratedForCombat",
+      "Follows": true,
+      "OwnersOnly": true
+    },
+    {
+      "Name": "Fertilizer",
+      "Hook": "AfterCardGeneratedForCombat",
+      "Follows": true,
+      "OwnersOnly": true
+    },
+    {
+      "Name": "PillarOfCreationPower",
+      "Hook": "AfterCardGeneratedForCombat",
+      "OwnersOnly": true,
+      "Tells": [
+        "AfterBlockGained",
+        "AfterModifyingBlockAmount",
+        "BeforeBlockGained"
+      ]
+    },
+    {
+      "Name": "Regalite",
+      "Hook": "AfterCardGeneratedForCombat",
+      "OwnersOnly": true,
+      "Tells": [
+        "AfterBlockGained",
+        "AfterModifyingBlockAmount",
+        "BeforeBlockGained"
+      ]
+    },
+    {
+      "Name": "SmokestackPower",
+      "Hook": "AfterCardGeneratedForCombat",
+      "Follows": true,
+      "OwnersOnly": true
+    },
+    {
+      "Name": "SoulboundPower",
+      "Hook": "AfterCardGeneratedForCombat",
+      "Tells": [
+        "AfterCardChangedPiles",
+        "AfterCardChangedPilesLate",
+        "AfterCardEnteredCombat",
+        "AfterCardGeneratedForCombat"
+      ]
+    },
+    {
+      "Name": "TrashToTreasurePower",
+      "Hook": "AfterCardGeneratedForCombat",
+      "Follows": true,
+      "OwnersOnly": true
+    },
+    {
+      "Name": "FurCoat",
+      "Hook": "AfterCreatureAddedToCombat",
+      "Tells": [
+        "(not read)"
+      ]
+    },
+    {
+      "Name": "PhilosophersStone",
+      "Hook": "AfterCreatureAddedToCombat",
+      "Follows": true
+    },
+    {
+      "Name": "SandpitPower",
+      "Hook": "AfterCreatureAddedToCombat",
+      "Follows": true
+    },
+    {
+      "Name": "NecroMasteryPower",
+      "Hook": "AfterCurrentHpChanged",
+      "Follows": true
+    },
+    {
+      "Name": "RedSkull",
+      "Hook": "AfterCurrentHpChanged",
+      "Follows": true
+    },
+    {
+      "Name": "CompostPower",
+      "Hook": "AfterDeath",
+      "Tells": [
+        "AfterModifyingEnergyGain"
+      ]
+    },
+    {
+      "Name": "CoveredPower",
+      "Hook": "AfterDeath",
+      "Follows": true
+    },
+    {
+      "Name": "CrabRagePower",
+      "Hook": "AfterDeath",
+      "Follows": true
+    },
+    {
+      "Name": "ExplosivePower",
+      "Hook": "AfterDeath",
+      "Follows": true
+    },
+    {
+      "Name": "GremlinHorn",
+      "Hook": "AfterDeath",
+      "Tells": [
+        "AfterCardChangedPiles",
+        "AfterCardChangedPilesLate",
+        "AfterCardDrawn",
+        "AfterCardDrawnEarly",
+        "AfterCardEnteredCombat",
+        "AfterModifyingEnergyGain",
+        "AfterPreventingDraw",
+        "AfterShuffle"
+      ]
+    },
+    {
+      "Name": "GuardedPower",
+      "Hook": "AfterDeath",
+      "Follows": true
+    },
+    {
+      "Name": "IllusionPower",
+      "Hook": "AfterDeath",
+      "Follows": true
+    },
+    {
+      "Name": "ImpaledPower",
+      "Hook": "AfterDeath",
+      "Follows": true
+    },
+    {
+      "Name": "InfestedPower",
+      "Hook": "AfterDeath",
+      "Follows": true
+    },
+    {
+      "Name": "PossessSpeedPower",
+      "Hook": "AfterDeath",
+      "Follows": true
+    },
+    {
+      "Name": "PossessStrengthPower",
+      "Hook": "AfterDeath",
+      "Follows": true
+    },
+    {
+      "Name": "Queen",
+      "Hook": "AfterDeath",
+      "Follows": true
+    },
+    {
+      "Name": "RavenousPower",
+      "Hook": "AfterDeath",
+      "Follows": true
+    },
+    {
+      "Name": "ReattachPower",
+      "Hook": "AfterDeath",
+      "Follows": true
+    },
+    {
+      "Name": "ShrinkPower",
+      "Hook": "AfterDeath",
+      "Follows": true
+    },
+    {
+      "Name": "StockPower",
+      "Hook": "AfterDeath",
+      "Follows": true
+    },
+    {
+      "Name": "SurprisePower",
+      "Hook": "AfterDeath",
+      "Follows": true
+    },
+    {
+      "Name": "SurroundedPower",
+      "Hook": "AfterDeath",
+      "Follows": true
+    },
+    {
+      "Name": "HammerTimePower",
+      "Hook": "AfterForge",
+      "Tells": [
+        "AfterCardChangedPiles",
+        "AfterCardChangedPilesLate",
+        "AfterCardEnteredCombat",
+        "AfterCardGeneratedForCombat",
+        "AfterForge"
+      ]
+    },
+    {
+      "Name": "DragonFruit",
+      "Hook": "AfterGoldGained",
+      "OwnersOnly": true,
+      "Tells": [
+        "(not read)"
+      ]
+    },
+    {
+      "Name": "ArtifactPower",
+      "Hook": "AfterModifyingPowerAmountReceived",
+      "Tells": [
+        "AfterModifyingPowerAmountGiven",
+        "AfterModifyingPowerAmountReceived",
+        "AfterPowerAmountChanged",
+        "BeforePowerAmountChanged"
+      ]
+    },
+    {
+      "Name": "BeltBuckle",
+      "Hook": "AfterPotionDiscarded",
+      "Follows": true
+    },
+    {
+      "Name": "BeltBuckle",
+      "Hook": "AfterPotionProcured",
+      "Follows": true
+    },
+    {
+      "Name": "AnticipatePower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "ChoBarbsPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "CoordinatePower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "CrushUnderPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "DarkShacklesPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "DyingStarPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "EnfeeblingTouchPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "FadePower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "FeedingFrenzyPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "FlexPotionPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "FocusedStrikePower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "HelicalDartPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "HotfixPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "HyperbeamFocusDownPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "ManglePower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "MonarchsGazeStrengthDownPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "PiercingWailPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "ReptileTrinketPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "SandpitPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true
+    },
+    {
+      "Name": "SetupStrikePower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "ShacklingPotionPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "ShroudPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Tells": [
+        "AfterBlockGained",
+        "AfterModifyingBlockAmount",
+        "BeforeBlockGained"
+      ]
+    },
+    {
+      "Name": "SleightOfFleshPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true
+    },
+    {
+      "Name": "SpeedPotionPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "SynchronizePower",
+      "Hook": "AfterPowerAmountChanged",
+      "Follows": true,
+      "OnlyItsOwn": true
+    },
+    {
+      "Name": "ViciousPower",
+      "Hook": "AfterPowerAmountChanged",
+      "Tells": [
+        "AfterCardChangedPiles",
+        "AfterCardChangedPilesLate",
+        "AfterCardDrawn",
+        "AfterCardDrawnEarly",
+        "AfterCardEnteredCombat",
+        "AfterPreventingDraw",
+        "AfterShuffle"
+      ]
+    },
+    {
+      "Name": "LizardTail",
+      "Hook": "AfterPreventingDeath",
+      "Tells": [
+        "AfterCurrentHpChanged"
+      ]
+    },
+    {
+      "Name": "BiiigHug",
+      "Hook": "AfterShuffle",
+      "OwnersOnly": true,
+      "Tells": [
+        "AfterCardChangedPiles",
+        "AfterCardChangedPilesLate",
+        "AfterCardEnteredCombat",
+        "AfterCardGeneratedForCombat"
+      ]
+    },
+    {
+      "Name": "StratagemPower",
+      "Hook": "AfterShuffle",
+      "OwnersOnly": true,
+      "Tells": [
+        "AfterCardChangedPiles",
+        "AfterCardChangedPilesLate",
+        "AfterCardEnteredCombat"
+      ]
+    },
+    {
+      "Name": "TheAbacus",
+      "Hook": "AfterShuffle",
+      "OwnersOnly": true,
+      "Tells": [
+        "AfterBlockGained",
+        "AfterModifyingBlockAmount",
+        "BeforeBlockGained"
+      ]
+    },
+    {
+      "Name": "WhittlingKnife",
+      "Hook": "AfterShuffle",
+      "Follows": true,
+      "OwnersOnly": true
+    },
+    {
+      "Name": "BlackHolePower",
+      "Hook": "AfterStarsGained",
+      "Follows": true,
+      "OwnersOnly": true
+    }
+  ]
+}

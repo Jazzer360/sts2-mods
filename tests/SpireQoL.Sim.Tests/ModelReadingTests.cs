@@ -16,6 +16,7 @@ public class ModelReadingTests
         var readRules = SimModels.ReadRules!;
         var readTurnEndGaps = SimModels.ReadTurnEndGaps;
         var readTurnStartGaps = SimModels.ReadTurnStartGaps;
+        var readSkipListening = SimModels.ReadSkipListening;
         using var gate = new ManualResetEventSlim();
         var reader = 0;
         SimModels.StartReading(() =>
@@ -23,7 +24,7 @@ public class ModelReadingTests
             reader = Environment.CurrentManagedThreadId;
             gate.Wait(TimeSpan.FromSeconds(30));
             return read();
-        }, readRules, readTurnEndGaps, readTurnStartGaps);
+        }, readRules, readTurnEndGaps, readTurnStartGaps, readSkipListening);
         try
         {
             Assert.False(SimModels.Loaded);

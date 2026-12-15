@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 57 engine rules naming 280 game methods; 2 adapter rules; 7 hand-written models.
+# 58 engine rules naming 280 game methods; 2 adapter rules; 7 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -145,6 +145,9 @@ A move's store to the property of its own monster an attack intent's damage is (
 Your next turn's start in a projection (decision #306): its listeners' own code in the game's order (each power's amount as the turn starts kept for AmountOnTurnStart (decision #585), Hook.BeforeSideTurnStart, the block cleared, Hook.AfterBlockCleared for each player and pet (decision #567), each player's SetupPlayerTurn hooks, Hook.AfterSideTurnStart, the orbs' turn-start passives), its participants the players and their pets; your hand and draws left out; a listener it doesn't follow there unknown
   game: CombatManager.StartTurn, CombatManager.SetupPlayerTurn, Creature.BeforeTurnStart, Creature.AfterTurnStart, Hook.BeforeSideTurnStart, Hook.AfterBlockCleared, Hook.AfterEnergyReset, Hook.BeforeHandDraw, Hook.AfterPlayerTurnStart, Hook.AfterSideTurnStart, OrbQueue.AfterTurnStart
   simulator: SimEngine.YourTurnStart, SimEngine.ClearPlayersBlock, SimEngine.BlockCleared, SimEngine.YourTurnStartGaps, SimEngine.PowersAsTheyStand
+What a projection's skipped commands set off (decision #867): a body it goes past (decision #308) and a draw it leaves out (the hand's, decision #306) tell the hooks their commands await (read from the commands' code: ReadModels.HooksTold), and a listener on the board that hears one, in turn what it sets off, and whose code there may change what a projection follows leaves the forecast audit's projection unknown; one whose guard tests the event is its owner's hears only its owner's side's, one whose guard tests the power is itself only its own class's
+  game: CombatState.IterateHookListeners, CombatManager.SetupPlayerTurn, CardCmd.Exhaust, CardPileCmd.Draw
+  simulator: SimEngine.SkipHeard, SimEngine.ListenersOnBoard, SimEngine.TurnsSkippedCodeHeard
 An enemy's next move, rolled as your next turn starts, from its move rules on a simulated state (decision #307): after a stun made in the enemy turn, the move it named; a stun it hasn't made yet (gained after its move: decision #651) its next move, which attacks nothing; else what follows the move on screen
   game: Creature.PrepareForNextTurn, MonsterModel.RollMove, MonsterMoveStateMachine.RollMove, MonsterMoveStateMachine.FindNextMoveState, Creature.StunInternal, MonsterModel.IntendsToAttack
   simulator: SimEngine.NextMoveAttacks

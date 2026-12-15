@@ -1198,6 +1198,13 @@ public sealed record UnknownStep(string Why) : HookStep
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ForecastIgnores { get; init; }
 
+    /// <summary>
+    /// Where a projection goes past it (ForecastIgnores): the listeners' hooks the commands its code calls set off (ReadModels.HooksTold: CardCmd.Exhaust's
+    /// AfterCardExhausted), which a listener on the board may hear (SkipListening, decision #867). Null where it isn't gone past.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Tells { get; init; }
+
     /// <summary>What it leaves unknown from where it runs (decision #515): the whole simulation (All), or only what reads what its code changes.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public UnknownScope Scope { get; init; }
@@ -2354,6 +2361,13 @@ public sealed record TurnEndGap(string Name, string Why)
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ForecastIgnores { get; init; }
+
+    /// <summary>
+    /// Where a projection goes past it (ForecastIgnores): the listeners' hooks the commands its code calls set off (ReadModels.HooksTold: CardCmd.Exhaust's
+    /// AfterCardExhausted), which a listener on the board may hear (SkipListening, decision #867). Null where it isn't gone past.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Tells { get; init; }
 }
 
 /// <summary>
@@ -2379,6 +2393,54 @@ public sealed record TurnStartGap(string Name, string Why)
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ForecastIgnores { get; init; }
+
+    /// <summary>
+    /// Where a projection goes past it (ForecastIgnores): the listeners' hooks the commands its code calls set off (ReadModels.HooksTold: CardCmd.Exhaust's
+    /// AfterCardExhausted), which a listener on the board may hear (SkipListening, decision #867). Null where it isn't gone past.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Tells { get; init; }
+}
+
+/// <summary>
+/// A listener of a hook that a command a projection goes past sets off (decision #867): a power's, relic's or monster's class whose code answers
+/// <paramref name="Hook"/>, read from that code. A projection that goes past such a command (a skipped body: TurnStartGap, TurnEndGap or UnknownStep
+/// ForecastIgnores; a draw it leaves out) and has this class on the board is unknown where its code there changes what a projection follows
+/// (Follows), or sets off what it tells in turn (Tells). Pure data: the same in the game and in the tests (ReadModels/skip-listeners.json).
+/// </summary>
+public sealed record SkipListener(string Name, string Hook)
+{
+    /// <summary>What its code does there may change what a projection follows (ReadModels.ForecastCommands found a command it doesn't ignore, or code it can't read).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Follows { get; init; }
+
+    /// <summary>
+    /// Every way into its code there tests that the event is its owner's (its leading guard: HookFact.EventIsOwners, TargetIsOwner, CardIsOwners,
+    /// PlayIsOwners, DealerIsOwner): it hears only what a creature of its owner's side goes past.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OwnersOnly { get; init; }
+
+    /// <summary>Every way into its code there tests that the power told is itself (HookFact.PowerIsThis): it hears only its own class's commands.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OnlyItsOwn { get; init; }
+
+    /// <summary>Where it doesn't follow: the hooks the commands its code there calls set off in turn (Feel No Pain's block: AfterBlockGained).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Tells { get; init; }
+}
+
+/// <summary>
+/// What a projection's skipped commands can set off (decision #867): the hooks of a draw it leaves out (the players' hand's draw as their turn starts,
+/// CombatManager.SetupPlayerTurn's CardPileCmd.Draw, and any other draw there: SimState.HandLeftOut), and every listener of the hooks any command a
+/// projection goes past sets off, closed over what those listeners set off in turn. Pure data (ReadModels/skip-listeners.json).
+/// </summary>
+public sealed record SkipListening(IReadOnlyList<string> DrawTells, IReadOnlyList<SkipListener> Listeners)
+{
+    public static readonly SkipListening None = new(Array.Empty<string>(), Array.Empty<SkipListener>());
+
+    /// <summary>A hook in a Tells list where what a command sets off couldn't be read from its code: any listener may hear it.</summary>
+    public const string NotRead = "(not read)";
 }
 
 /// <summary>How hook programs are written as JSON (the simulator tests' read models: Cases/read-models.json).</summary>
@@ -2423,4 +2485,11 @@ public static class HookProgramJson
     public static string WriteTurnStartGaps(IEnumerable<TurnStartGap> gaps) => System.Text.Json.JsonSerializer.Serialize(gaps.OrderBy(gap => gap.Name, StringComparer.Ordinal).ToList(), Options);
 
     public static List<TurnStartGap> ReadTurnStartGaps(string json) => System.Text.Json.JsonSerializer.Deserialize<List<TurnStartGap>>(json, Options) ?? new List<TurnStartGap>();
+
+    public static string WriteSkipListening(SkipListening listening) => System.Text.Json.JsonSerializer.Serialize(listening with
+    {
+        Listeners = listening.Listeners.OrderBy(listener => listener.Hook, StringComparer.Ordinal).ThenBy(listener => listener.Name, StringComparer.Ordinal).ToList(),
+    }, Options);
+
+    public static SkipListening ReadSkipListening(string json) => System.Text.Json.JsonSerializer.Deserialize<SkipListening>(json, Options) ?? SkipListening.None;
 }

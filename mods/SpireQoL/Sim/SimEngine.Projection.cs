@@ -184,13 +184,15 @@ public static partial class SimEngine
     /// that joins in the projection rolls its moves from them as one on the board does (JoinedRolls).</param>
     /// <param name="held">The auto-plays of yours that happened as this turn ended (decision #588: the forecast audit's projection, once the turn's end
     /// is over): only the branches that made them go on past it. None made them: the projection is unknown from there, with why.</param>
+    /// <param name="listenersOfSkipsUnknown">A listener on the board that hears what a command the projection goes past sets off, and whose code there may
+    /// change what it follows, leaves it unknown from there (decision #867: SimState.ListenersOfSkipsUnknown; the forecast audit's).</param>
     public static Projection Project(SimState start, IReadOnlyList<IReadOnlyList<ProjectedChoice>> turns, IReadOnlyDictionary<int, ProjectedRules>? rules = null,
-        IReadOnlyDictionary<string, ProjectedRules>? joining = null, AutoPlaysHeld? held = null) =>
-        Project(start, turns, rules, new SimWork(), joining, held);
+        IReadOnlyDictionary<string, ProjectedRules>? joining = null, AutoPlaysHeld? held = null, bool listenersOfSkipsUnknown = false) =>
+        Project(start, turns, rules, new SimWork(), joining, held, listenersOfSkipsUnknown);
 
     /// <summary>The projection with <paramref name="work"/>: SimJob's on a worker (its cancellation and background gate, decision #107).</summary>
     internal static Projection Project(SimState start, IReadOnlyList<IReadOnlyList<ProjectedChoice>> turns, IReadOnlyDictionary<int, ProjectedRules>? rules, SimWork work,
-        IReadOnlyDictionary<string, ProjectedRules>? joining = null, AutoPlaysHeld? held = null)
+        IReadOnlyDictionary<string, ProjectedRules>? joining = null, AutoPlaysHeld? held = null, bool listenersOfSkipsUnknown = false)
     {
         var projection = new Projection();
         var rolling = rules?.ToDictionary(entry => entry.Key, entry => new MoveRoll(entry.Value)) ?? new Dictionary<int, MoveRoll>();
@@ -209,6 +211,7 @@ public static partial class SimEngine
         first.Forecasting = true;
         first.FollowsEnemyHp = true;
         first.KeepsAutoPlaysApart = held != null;
+        first.ListenersOfSkipsUnknown = listenersOfSkipsUnknown;
         MarkUnread(first);
         var branches = new BranchSet(first);
         var uncertain = new Dictionary<int, string>();

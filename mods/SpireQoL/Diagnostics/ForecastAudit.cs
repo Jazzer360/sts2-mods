@@ -200,7 +200,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         _projectedJob.Pinned = false;
         _projectedJob.Cancel();
         _projectedJob = SimAdapter.StartProjection(input, "the forecast audit's projection, held to your turn's end's auto-plays",
-            AutoPlaysHeldBy(input.State, _turnEndAutoPlays, input.Ids, _turnEndTeammateAutoPlays.Count > 0 ? _turnEndTeammateAutoPlays : null));
+            AutoPlaysHeldBy(input.State, _turnEndAutoPlays, input.Ids, _turnEndTeammateAutoPlays.Count > 0 ? _turnEndTeammateAutoPlays : null), audit: true);
         _projectedJob.Pinned = true;
     }
 
@@ -1045,7 +1045,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             DropProjection();
             if (Sts2State.Combat is { } combat && SimAdapter.ProjectionStart(me, combat, _last.FullState, _last.Ids) is { } input)
             {
-                _projectedJob = SimAdapter.StartProjection(input, "the forecast audit's projection");
+                _projectedJob = SimAdapter.StartProjection(input, "the forecast audit's projection", audit: true);
                 _projectedJob.Pinned = true;
                 _projectedIds = input.Ids;
                 _aliveAtFreeze = input.Ids.Keys.Count(creature => creature.IsAlive);

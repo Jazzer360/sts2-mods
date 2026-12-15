@@ -177,6 +177,16 @@ internal static class ReadModelsFile
         return File.Exists(path) ? HookProgramJson.ReadTurnStartGaps(File.ReadAllText(path)) : new List<TurnStartGap>();
     }
 
+    /// <summary>
+    /// What a projection's skipped commands can set off (decision #867), from ReadModels/skip-listeners.json, which the catalog tests write from the
+    /// installed game.
+    /// </summary>
+    public static SkipListening SkipListening()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "ReadModels", "skip-listeners.json");
+        return File.Exists(path) ? HookProgramJson.ReadSkipListening(File.ReadAllText(path)) : Sim.SkipListening.None;
+    }
+
     [ModuleInitializer]
     internal static void Use()
     {
@@ -186,5 +196,6 @@ internal static class ReadModelsFile
         SimModels.ReadRules = Rules;
         SimModels.ReadTurnEndGaps = TurnEndGaps;
         SimModels.ReadTurnStartGaps = TurnStartGaps;
+        SimModels.ReadSkipListening = SkipListening;
     }
 }

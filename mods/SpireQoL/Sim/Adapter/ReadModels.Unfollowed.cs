@@ -1,0 +1,207 @@
+using System.Collections.Concurrent;
+using System.Reflection;
+using SpireQoL.Procs.Programs;
+
+namespace SpireQoL.Sim;
+
+/// <summary>
+/// What a projection's skipped commands set off (decision #867): a projection goes past a body whose commands change only what it doesn't follow
+/// (decision #308: CardCmd.Exhaust, CardPileCmd.Draw, CreatureCmd.GainBlock...), but each of those commands tells the board's listeners (Hook.AfterCardExhausted),
+/// and a listener's answer may change what it follows (Charon's Ashes' damage to every enemy). Read from the game's code: the hooks each command tells, and
+/// every listener of them with what its own code there does.
+/// </summary>
+public static partial class ReadModels
+{
+    private const string CommandsNamespace = "MegaCrit.Sts2.Core.Commands";
+
+    private static readonly ConcurrentDictionary<MethodBase, IReadOnlyList<string>?> HooksToldCache = new();
+
+    /// <summary>
+    /// The listeners' hooks a command of the game's sets off (CardCmd.Exhaust: AfterCardExhausted, and AfterCardChangedPiles through CardPileCmd.Add),
+    /// read from its code: each static method of the game's Hook class it awaits, by the model method that hook calls on every listener (read from the
+    /// Hook method's own code), and the same for every command it calls in turn (its own helpers, lambdas and async bodies, and the game's other
+    /// commands). Null when some of that code can't be read: what it sets off isn't known.
+    /// </summary>
+    internal static IReadOnlyList<string>? HooksTold(Assembly game, CodeMember command, Func<MethodBase, List<CodeOp>> read) =>
+        CommandTypes(game).TryGetValue(command.DeclaringType, out var declaring)
+        && ProgramReader.Called(declaring.SelectMany(type => type.GetMethods(AllMembers)).ToList(), command) is { } method
+            ? HooksTold(game, method, read)
+            : null;
+
+    /// <summary>The listeners' hooks the command <paramref name="method"/> sets off (as above).</summary>
+    internal static IReadOnlyList<string>? HooksTold(Assembly game, MethodBase method, Func<MethodBase, List<CodeOp>> read) => HooksToldCache.GetOrAdd(method, start =>
+    {
+        var told = new SortedSet<string>(StringComparer.Ordinal);
+        var readable = true;
+        var seen = new HashSet<MethodBase>();
+        var commands = CommandTypes(game);
+        void Walk(MethodBase body, int depth)
+        {
+            if (!seen.Add(body)) return;
+            if (depth > 8) { readable = false; return; }
+            List<CodeOp> code;
+            try { code = read(ProgramReader.BodyOf(body)); }
+            catch { readable = false; return; }
+            foreach (var instruction in code)
+            {
+                if (instruction.Member is not { Kind: CodeMemberKind.Method } member) continue;
+                if (ProgramReader.IsHookTold(member))
+                {
+                    if (ListenerHooks(game, member, read) is { } hooks) told.UnionWith(hooks);
+                    else readable = false;
+                    continue;
+                }
+                if (member.Namespace != CommandsNamespace || !commands.TryGetValue(member.DeclaringType, out var types)) continue;
+                if (ProgramReader.Called(types.SelectMany(type => type.GetMethods(AllMembers)).ToList(), member) is { } called) Walk(called, depth + 1);
+                else if (member.Name != ".ctor") readable = false;
+            }
+        }
+        Walk(start, depth: 0);
+        return readable ? told.ToList() : null;
+    });
+
+    private static readonly ConcurrentDictionary<Assembly, Dictionary<string, List<Type>>> CommandTypesCache = new();
+
+    /// <summary>The game's command classes and the types nested in them (their lambdas' and async bodies'), by simple name.</summary>
+    private static Dictionary<string, List<Type>> CommandTypes(Assembly game) => CommandTypesCache.GetOrAdd(game, assembly =>
+    {
+        var byName = new Dictionary<string, List<Type>>(StringComparer.Ordinal);
+        foreach (var type in GameTypes(assembly).Where(type => type.Namespace == CommandsNamespace))
+        {
+            if (!byName.TryGetValue(type.Name, out var list)) byName[type.Name] = list = new List<Type>();
+            list.Add(type);
+        }
+        return byName;
+    });
+
+    private static Type[] GameTypes(Assembly assembly)
+    {
+        try { return assembly.GetTypes(); }
+        catch (ReflectionTypeLoadException exception) { return exception.Types.Where(type => type != null).ToArray()!; }
+    }
+
+    private static readonly ConcurrentDictionary<(Assembly Game, string Hook), IReadOnlyList<string>?> ListenerHooksCache = new();
+
+    /// <summary>
+    /// The model methods a Hook method of the game's calls on its listeners (Hook.AfterCardDrawn: AfterCardDrawnEarly, AfterCardDrawn): the virtual
+    /// methods of AbstractModel its code calls on an instance. Null when its code can't be read.
+    /// </summary>
+    private static IReadOnlyList<string>? ListenerHooks(Assembly game, CodeMember hook, Func<MethodBase, List<CodeOp>> read) =>
+        ListenerHooksCache.GetOrAdd((game, hook.Name + "/" + hook.ParameterCount + "/" + string.Join(",", hook.ParameterTypes)), _ =>
+        {
+            var hookType = game.GetType(hook.Namespace + "." + hook.DeclaringType);
+            var model = game.GetType("MegaCrit.Sts2.Core.Models.AbstractModel");
+            if (hookType == null || model == null || ProgramReader.Called(hookType.GetMethods(AllMembers), hook) is not { } method) return null;
+            try
+            {
+                var virtuals = model.GetMethods(AllMembers).Where(each => each.IsVirtual).Select(each => each.Name).ToHashSet(StringComparer.Ordinal);
+                return read(ProgramReader.BodyOf(method))
+                    .Where(call => call.IsCall && call.Member is { DeclaringType: "AbstractModel", HasThis: true } && virtuals.Contains(call.Member.Name))
+                    .Select(call => call.Member!.Name).Distinct(StringComparer.Ordinal).OrderBy(name => name, StringComparer.Ordinal).ToList();
+            }
+            catch { return null; }
+        });
+
+    /// <summary>The running game's skip listening (decision #867), for SimModels (on a worker, with the models).</summary>
+    public static SkipListening Listening() => Listening(Diagnostics.CoverageLedger.ModelTypes(), RuntimeCode.Read);
+
+    /// <summary>
+    /// What a projection's skipped commands can set off on <paramref name="types"/>' board (decision #867): the hooks of the players' hand's draw
+    /// (the commands CombatManager.SetupPlayerTurn calls that a projection doesn't follow: its CardPileCmd.Draw), and every power's, relic's and monster's
+    /// class that answers a hook any command a projection goes past sets off (every public command of CommandClassesForecastIgnores, the creature
+    /// commands it ignores, a power's command on itself: PowerCmd's with one parameter), closed over what each one's code there sets off in turn. A class
+    /// is listed where its code there may change what a projection follows (SkipListener.Follows) or sets off more; one whose code there does neither
+    /// isn't. Its leading guard (HookReader.Guard) says whose events it hears.
+    /// </summary>
+    public static SkipListening Listening(IEnumerable<Type> types, Func<MethodBase, List<CodeOp>> read)
+    {
+        var all = types.ToList();
+        if (all.Count == 0) return Sim.SkipListening.None;
+        var game = all[0].Assembly;
+        var gameTypes = GameTypes(game);
+        var drawTells = new SortedSet<string>(StringComparer.Ordinal);
+        var setup = gameTypes.FirstOrDefault(type => type is { Name: "CombatManager", Namespace: "MegaCrit.Sts2.Core.Combat" })?.GetMethods(AllMembers)
+            .FirstOrDefault(method => method.Name == "SetupPlayerTurn");
+        if (setup == null) drawTells.Add(Sim.SkipListening.NotRead);
+        else
+        {
+            try
+            {
+                var commands = read(ProgramReader.BodyOf(setup)).Select(instruction => instruction.Member)
+                    .Where(member => member is { Kind: CodeMemberKind.Method } && ProgramReader.IsCommand(member) && ProjectionIgnores(member)).Select(member => member!).Distinct().ToList();
+                drawTells.UnionWith(ForecastTells(game, commands, read));
+            }
+            catch { drawTells.Add(Sim.SkipListening.NotRead); }
+        }
+        // Every hook a command a projection goes past can set off.
+        var start = new SortedSet<string>(drawTells, StringComparer.Ordinal);
+        var commandTypes = CommandTypes(game);
+        foreach (var (name, commandClasses) in commandTypes)
+            foreach (var method in commandClasses.Where(type => !type.IsNested).SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)))
+            {
+                var ignored = CommandClassesForecastIgnores.Contains(name) || name == "CreatureCmd" && CreatureCommandsForecastIgnores.Contains(method.Name)
+                    || name == "PowerCmd" && method.GetParameters().Length == 1;
+                if (!ignored || method.Name.Contains("Play", StringComparison.Ordinal) || !method.ReturnType.Name.StartsWith("Task", StringComparison.Ordinal)) continue;
+                if (HooksTold(game, method, read) is { } hooks) start.UnionWith(hooks);
+            }
+        start.Remove(Sim.SkipListening.NotRead);
+        var listeners = new List<SkipListener>();
+        var classes = HookReader.Powers(all).Concat(HookReader.Relics(all)).Select(type => (Type: type, Hooks: HookReader.RunHooks(type).Select(hook => hook.Name).ToHashSet(StringComparer.Ordinal)))
+            .Concat(MonsterCode.Monsters(all).Where(type => !type.IsAbstract).Select(type => (Type: type, Hooks: MonsterCode.Hooks(type).Select(hook => hook.Name).ToHashSet(StringComparer.Ordinal))))
+            .OrderBy(entry => entry.Type.Name, StringComparer.Ordinal).ToList();
+        var done = new HashSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<string>(start);
+        while (queue.Count > 0)
+        {
+            var hook = queue.Dequeue();
+            if (!done.Add(hook)) continue;
+            foreach (var (type, hooks) in classes)
+            {
+                if (!hooks.Contains(hook)) continue;
+                var listener = Listener(type, hook, read);
+                if (listener.Follows || listener.Tells is { Count: > 0 }) listeners.Add(listener);
+                foreach (var next in listener.Tells ?? Array.Empty<string>()) if (next != Sim.SkipListening.NotRead) queue.Enqueue(next);
+            }
+        }
+        return new SkipListening(drawTells.ToList(), listeners);
+    }
+
+    /// <summary>What <paramref name="type"/>'s code does as it hears <paramref name="hook"/> (SkipListener), read from that code.</summary>
+    internal static SkipListener Listener(Type type, string hook, Func<MethodBase, List<CodeOp>> read)
+    {
+        var commands = ForecastCommands(type, new[] { hook }, read);
+        HookValue? guard;
+        try { guard = HookReader.Guard(type, hook, read); }
+        catch { guard = null; }
+        var facts = new HashSet<HookFact>();
+        if (guard != null) RequiredFacts(guard, facts);
+        return new SkipListener(type.Name, hook)
+        {
+            Follows = commands == null,
+            OwnersOnly = facts.Overlaps(OwnersFacts),
+            OnlyItsOwn = facts.Contains(HookFact.PowerIsThis),
+            Tells = commands == null ? null : ForecastTells(type.Assembly, commands, read),
+        };
+    }
+
+    /// <summary>The tests of a guard that say the event is its owner's: the card's, the play's, the target's or the dealer's.</summary>
+    private static readonly HookFact[] OwnersFacts = { HookFact.EventIsOwners, HookFact.TargetIsOwner, HookFact.CardIsOwners, HookFact.PlayIsOwners, HookFact.DealerIsOwner };
+
+    /// <summary>The facts a guard needs to hold: each one tested as it stands (not negated) in the conjunction of its tests.</summary>
+    private static void RequiredFacts(HookValue guard, HashSet<HookFact> facts)
+    {
+        switch (HookBound.Through(guard))
+        {
+            case HookMath { Operation: HookOperation.And } both:
+                RequiredFacts(both.Left, facts);
+                RequiredFacts(both.Right, facts);
+                break;
+            case HookTest test when HookBound.Through(test.Test) is HookFactValue tested:
+                facts.Add(tested.Fact);
+                break;
+            case HookFactValue fact:
+                facts.Add(fact.Fact);
+                break;
+        }
+    }
+}

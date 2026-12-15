@@ -1862,8 +1862,13 @@ public static partial class HookReader
                 UnknownWhereItRuns = bodyGap.Text;
                 // Only a projection runs it; where what its code does there changes nothing a projection follows (decision #308: a player's energy,
                 // cards, HP, read as TurnStartGap.ForecastIgnores reads it), the projection goes on past it, as it does past a class with no model.
-                var ignored = ReadModels.ForecastIgnores(_type, new[] { hook.Name }, _read);
-                return (new HookProgram(name, new HookStep[] { new UnknownStep($"{_type.Name}'s {hook.Name} isn't read ({bodyGap.Text})") { When = when, ForecastIgnores = ignored } }), null, null);
+                // What its commands set off is kept with it (decision #867): a listener on the board may hear it.
+                var skipped = ReadModels.ForecastCommands(_type, new[] { hook.Name }, _read);
+                var unknown = new UnknownStep($"{_type.Name}'s {hook.Name} isn't read ({bodyGap.Text})")
+                {
+                    When = when, ForecastIgnores = skipped != null, Tells = skipped == null ? null : ReadModels.ForecastTells(_type.Assembly, skipped, _read),
+                };
+                return (new HookProgram(name, new HookStep[] { unknown }), null, null);
             }
             var steps = body.Steps!;
             var never = steps.RemoveAll(step => step.When is HookConstant { Value: 0m });
@@ -3358,7 +3363,13 @@ public static partial class HookReader
                 // #866), in a body only a projection runs: what it picks and what that sets off are the hand's and the cards', which a projection leaves out
                 // (decisions #306, #308), so it goes on past it, and the rest of the body reads. Its loop over what it picked is read with it (no step of its own).
                 case ChoiceStep handPick when _onlyAsThePlayersTurnStarts && PickOnlyAProjectionLeavesOut(handPick):
-                    return new HookStep[] { new UnknownStep($"{_type.Name}'s pick of a card in its owner's hand, which only a projection reaches") { When = Condition(step.Condition), ForecastIgnores = true } };
+                    return new HookStep[]
+                    {
+                        new UnknownStep($"{_type.Name}'s pick of a card in its owner's hand, which only a projection reaches")
+                        {
+                            When = Condition(step.Condition), ForecastIgnores = true, Tells = ReadModels.ForecastTells(_type.Assembly, PickCommands(handPick), _read),
+                        },
+                    };
                 case ChoiceStep:
                     throw new Gap(ReaderCapability.Pick, "gap: a pick");
                 // A card its code makes (CombatState.CreateCard<T>) that a command of the body adds to a pile: that command's step makes it (MakeIntoDrawStep).
@@ -7105,6 +7116,16 @@ public static partial class HookReader
             if (choice.Command is not { DeclaringType: "CardSelectCmd", Name: "FromHand" } || _body == null) return false;
             var loops = _body.All().OfType<LoopStep>().Where(loop => loop.Items is { } items && IsPickFromHand(items)).ToList();
             return loops.Count > 0 && loops.All(loop => OnlyWhatAProjectionLeavesOut(loop.Body));
+        }
+
+        /// <summary>The pick's command and every command of the loops over what it picked (decision #867: what they set off, a listener may hear).</summary>
+        private IEnumerable<CodeMember> PickCommands(ChoiceStep choice)
+        {
+            yield return choice.Command;
+            foreach (var loop in _body!.All().OfType<LoopStep>().Where(loop => loop.Items is { } items && IsPickFromHand(items)))
+                foreach (var inner in loop.Body)
+                    if (inner is CommandStep command) yield return command.Command;
+                    else if (inner is CardActionStep change) yield return change.Action;
         }
 
         /// <summary>What a pick from the hand gave (the result of CardSelectCmd.FromHand), kept in a local or not.</summary>

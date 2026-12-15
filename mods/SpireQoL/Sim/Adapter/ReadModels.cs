@@ -230,9 +230,16 @@ public static partial class ReadModels
     /// <paramref name="read"/>) is one of the commands it ignores (CommandClassesForecastIgnores, CreatureCommandsForecastIgnores, CardCmd's but a
     /// play), and none is a power's or a monster's own action. A body that can't be read changes what it follows.
     /// </summary>
-    internal static bool ForecastIgnores(Type type, IEnumerable<string> hooks, Func<MethodBase, List<CodeOp>> read)
+    internal static bool ForecastIgnores(Type type, IEnumerable<string> hooks, Func<MethodBase, List<CodeOp>> read) => ForecastCommands(type, hooks, read) != null;
+
+    /// <summary>
+    /// The commands <paramref name="type"/>'s code calls in <paramref name="hooks"/>, each once, where what it does there changes nothing a projection
+    /// follows (ForecastIgnores); null where it may.
+    /// </summary>
+    internal static List<CodeMember>? ForecastCommands(Type type, IEnumerable<string> hooks, Func<MethodBase, List<CodeOp>> read)
     {
         var seen = new HashSet<MethodBase>();
+        var commands = new List<CodeMember>();
         var showsNoMath = !OwnHooks(type).Any(ForecastMath.Contains);
         bool Ignores(MethodBase method, int depth)
         {
@@ -254,6 +261,13 @@ public static partial class ReadModels
                     var onItself = member.DeclaringType == "PowerCmd" && member.ParameterCount == 1 && index > 0 && IsThis(code[index - 1], thisLocals);
                     var ignored = ProjectionIgnores(member) || onItself && showsNoMath && !member.Name.Contains("Play", StringComparison.Ordinal);
                     if (!ignored) return false;
+                    if (!commands.Contains(member)) commands.Add(member);
+                    continue;
+                }
+                // Another model's helper it awaits (Shiv.CreateInHand, which adds the Shivs it makes: decision #867): its code, as its own.
+                if (ModelHelper(type, member) is { } helper)
+                {
+                    if (!Ignores(helper, depth + 1)) return false;
                     continue;
                 }
                 // Its own code a hook runs: a lambda, a local function, a method of its own class.
@@ -264,8 +278,35 @@ public static partial class ReadModels
         }
         foreach (var hook in hooks)
             foreach (var method in HookReader.RunHooks(type).Where(method => method.Name == hook))
-                if (!Ignores(method, depth: 0)) return false;
-        return true;
+                if (!Ignores(method, depth: 0)) return null;
+        return commands;
+    }
+
+    /// <summary>
+    /// A static method of another model class of the game's that returns a task (Shiv.CreateInHand: decision #867), the one <paramref name="member"/>
+    /// names; null for any other call.
+    /// </summary>
+    private static MethodInfo? ModelHelper(Type type, CodeMember member)
+    {
+        if (member is not { Kind: CodeMemberKind.Method, HasThis: false } || member.DeclaringType == type.Name || member.DeclaringType.StartsWith('<')
+            || !member.Namespace.StartsWith("MegaCrit.Sts2.Core.Models", StringComparison.Ordinal) || !member.ValueType.StartsWith("Task", StringComparison.Ordinal)) return null;
+        Type? helper;
+        try { helper = type.Assembly.GetType(member.Namespace + "." + member.DeclaringType); }
+        catch { return null; }
+        return helper == null ? null : ProgramReader.Called(helper.GetMethods(AllMembers).Where(method => method.IsStatic), member);
+    }
+
+    /// <summary>
+    /// The listeners' hooks <paramref name="commands"/> set off (HooksTold, decision #867), each once, in order; Sim.SkipListening.NotRead among them where
+    /// what one sets off can't be read.
+    /// </summary>
+    internal static IReadOnlyList<string> ForecastTells(Assembly game, IEnumerable<CodeMember> commands, Func<MethodBase, List<CodeOp>> read)
+    {
+        var tells = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var command in commands)
+            if (HooksTold(game, command, read) is { } hooks) tells.UnionWith(hooks);
+            else tells.Add(Sim.SkipListening.NotRead);
+        return tells.ToList();
     }
 
     /// <summary>An instruction that loads the model itself: this (ldarg.0), an async body's &lt;&gt;4__this, or a local holding it.</summary>
@@ -339,7 +380,11 @@ public static partial class ReadModels
             }
             var why = first != null ? $"{type.Name} acts as the enemies' turn ends and isn't simulated there: {first}"
                 : $"{type.Name} isn't modelled, and its turn's-end hooks never act as the enemies' turn ends";
-            gaps.Add(new TurnEndGap(type.Name, why) { ActsForAnEnemy = forEnemy, ActsForAPlayer = forPlayer, ForecastIgnores = acting.Count > 0 && ForecastIgnores(type, acting, read) });
+            var skipped = acting.Count > 0 ? ForecastCommands(type, acting, read) : null;
+            gaps.Add(new TurnEndGap(type.Name, why)
+            {
+                ActsForAnEnemy = forEnemy, ActsForAPlayer = forPlayer, ForecastIgnores = skipped != null, Tells = skipped == null ? null : ForecastTells(type.Assembly, skipped, read),
+            });
         }
         return gaps;
     }
@@ -409,7 +454,11 @@ public static partial class ReadModels
             if (handWritten != null && !forEnemy && !forPlayer) continue; // answered, or never acting there
             var why = first != null ? $"{type.Name} acts as your turn starts and isn't simulated there: {first}"
                 : $"{type.Name} isn't modelled, and its turn's-start hooks never act as your turn starts";
-            gaps.Add(new TurnStartGap(type.Name, why) { ActsForAnEnemy = forEnemy, ActsForAPlayer = forPlayer, ForecastIgnores = acting.Count > 0 && ForecastIgnores(type, acting, read) });
+            var skipped = acting.Count > 0 ? ForecastCommands(type, acting, read) : null;
+            gaps.Add(new TurnStartGap(type.Name, why)
+            {
+                ActsForAnEnemy = forEnemy, ActsForAPlayer = forPlayer, ForecastIgnores = skipped != null, Tells = skipped == null ? null : ForecastTells(type.Assembly, skipped, read),
+            });
         }
         return gaps;
     }

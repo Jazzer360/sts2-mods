@@ -2275,6 +2275,11 @@ public sealed class SimState
     /// </summary>
     internal bool Forecasting;
     /// <summary>
+    /// A projection where a listener on the board hearing what a command it goes past sets off makes the state unknown (decision #867: SimEngine.SkipHeard):
+    /// the forecast audit's (its checks count it as a gap); the Intent Forecast's own leaves it out, so what it shows doesn't change.
+    /// </summary>
+    internal bool ListenersOfSkipsUnknown;
+    /// <summary>
     /// A projection's first part, up to the enemy turn that follows ending yours now (decision #571): the enemies' HP is followed there, as Run does,
     /// so a stun on an HP threshold the turn's end or their turn's start crosses (Shriek at the enemy's own poison tick) comes, and their next moves
     /// are rolled on the HP it leaves. A loss that would kill isn't followed (a projection works out no death: decision #308), nor is your HP or a

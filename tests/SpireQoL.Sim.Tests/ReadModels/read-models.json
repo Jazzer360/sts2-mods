@@ -318,7 +318,13 @@
           {
             "$kind": "UnknownStep",
             "Why": "AeonglassDominionPower\u0027s BeforeHandDraw isn\u0027t read (gap: makes a Wither)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat",
+              "AfterCardGeneratedForCombat"
+            ]
           }
         ]
       }
@@ -2871,7 +2877,8 @@
           {
             "$kind": "UnknownStep",
             "Why": "Bellows\u0027s AfterPlayerTurnStart isn\u0027t read (gap: upgrades GetPile(2, this.Owner).Cards, not the card played)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": []
           }
         ]
       }
@@ -3297,7 +3304,13 @@
           {
             "$kind": "UnknownStep",
             "Why": "BizarreLamp\u0027s BeforeHandDraw isn\u0027t read (gap: makes a Joy)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat",
+              "AfterCardGeneratedForCombat"
+            ]
           }
         ]
       }
@@ -3458,7 +3471,13 @@
           {
             "$kind": "UnknownStep",
             "Why": "BlessedAntler\u0027s BeforeHandDraw isn\u0027t read (gap: makes a Dazed)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat",
+              "AfterCardGeneratedForCombat"
+            ]
           }
         ]
       }
@@ -3851,7 +3870,8 @@
           {
             "$kind": "UnknownStep",
             "Why": "BoneTea\u0027s AfterPlayerTurnStart isn\u0027t read (gap: a loop)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": []
           }
         ]
       }
@@ -3967,6 +3987,9 @@
             "$kind": "UnknownStep",
             "Why": "BoomingConch\u0027s AfterSideTurnStart isn\u0027t read (gap: tests combatState.RunState.CurrentRoom)",
             "ForecastIgnores": true,
+            "Tells": [
+              "AfterModifyingEnergyGain"
+            ],
             "When": {
               "$kind": "HookFactValue",
               "Fact": "TakesPart"
@@ -12330,7 +12353,13 @@
           {
             "$kind": "UnknownStep",
             "Why": "EcstasyPower\u0027s AfterPlayerTurnStart isn\u0027t read (gap: a loop)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat",
+              "AfterCardGeneratedForCombat"
+            ]
           }
         ]
       }
@@ -12606,7 +12635,10 @@
           {
             "$kind": "UnknownStep",
             "Why": "EnergyNextTurnPower\u0027s AfterEnergyReset isn\u0027t read (gap: energy for someone else)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterModifyingEnergyGain"
+            ]
           }
         ]
       }
@@ -12736,7 +12768,13 @@
           {
             "$kind": "UnknownStep",
             "Why": "EnnuiPower\u0027s BeforeHandDraw isn\u0027t read (gap: makes a Sadness)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat",
+              "AfterCardGeneratedForCombat"
+            ]
           }
         ]
       }
@@ -13014,7 +13052,13 @@
           {
             "$kind": "UnknownStep",
             "Why": "EntropyPower\u0027s AfterPlayerTurnStart isn\u0027t read (gap: a pick)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat",
+              "AfterCardGeneratedForCombat"
+            ]
           }
         ]
       }
@@ -14388,6 +14432,13 @@
             "$kind": "UnknownStep",
             "Why": "FencingManual\u0027s AfterSideTurnStart isn\u0027t read (gap: ForgeCmd.Forge isn\u0027t translated)",
             "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat",
+              "AfterCardGeneratedForCombat",
+              "AfterForge"
+            ],
             "When": {
               "$kind": "HookFactValue",
               "Fact": "TakesPart"
@@ -15595,7 +15646,13 @@
           {
             "$kind": "UnknownStep",
             "Why": "ForegoneConclusionPower\u0027s BeforeHandDraw isn\u0027t read (gap: CardPileCmd.ShuffleIfNecessary isn\u0027t translated)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat",
+              "AfterShuffle"
+            ]
           }
         ]
       }
@@ -16889,7 +16946,13 @@
           {
             "$kind": "UnknownStep",
             "Why": "FuneraryMask\u0027s BeforeHandDraw isn\u0027t read (gap: makes combatState.CreateCard(Card\u003CSoul\u003E(), this.Owner))",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat",
+              "AfterCardGeneratedForCombat"
+            ]
           }
         ]
       }
@@ -17193,7 +17256,18 @@
           {
             "$kind": "UnknownStep",
             "Why": "GamblingChip\u0027s AfterPlayerTurnStart isn\u0027t read (gap: a pick)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardDiscarded",
+              "AfterCardDrawn",
+              "AfterCardDrawnEarly",
+              "AfterCardEnteredCombat",
+              "AfterPreventingDraw",
+              "AfterShuffle",
+              "BeforeCardAutoPlayed"
+            ]
           }
         ]
       }
@@ -19880,7 +19954,13 @@
           {
             "$kind": "UnknownStep",
             "Why": "HibernatePower\u0027s AfterPlayerTurnStart isn\u0027t read (gap: compares the owner with player.Creature)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterModifyingPowerAmountGiven",
+              "AfterModifyingPowerAmountReceived",
+              "AfterPowerAmountChanged",
+              "BeforePowerAmountChanged"
+            ]
           }
         ]
       }
@@ -21279,7 +21359,13 @@
           {
             "$kind": "UnknownStep",
             "Why": "InfiniteBladesPower\u0027s BeforeHandDraw isn\u0027t read (gap: makes a Shiv)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat",
+              "AfterCardGeneratedForCombat"
+            ]
           }
         ]
       }
@@ -22344,7 +22430,12 @@
           {
             "$kind": "UnknownStep",
             "Why": "JeweledMask\u0027s BeforeHandDraw isn\u0027t read (gap: changes player.RunState.Rng.CombatCardSelection.NextItem\u003CCardModel\u003E({(player == this.Owner and this.Owner.PlayerCombatState.TurnNumber \u003C= 1 and not ToList(Where(GetPile(1, player).Cards, c =\u003E c.Type == Power)).Count) or (player == this.Owner and this.Owner.PlayerCombatState.TurnNumber \u003C= 1 and ToList(Where(ToList(Where(GetPile(1, player).Cards, c =\u003E c.Type == Power)), c =\u003E c.Keywords.Contains(3) == 0)).Count \u003C= 0): ToList(Where(GetPile(1, player).Cards, c =\u003E c.Type == Power)); player == this.Owner and this.Owner.PlayerCombatState.TurnNumber \u003C= 1 and ToList(Where(GetPile(1, player).Cards, c =\u003E c.Type == Power)).Count and ToList(Where(ToList(Where(GetPile(1, player).Cards, c =\u003E c.Type == Power)), c =\u003E c.Keywords.Contains(3) == 0)).Count \u003E 0: ToList(Where(ToList(Where(GetPile(1, player).Cards, c =\u003E c.Type == Power)), c =\u003E c.Keywords.Contains(3) == 0))}) (CardModel.SetToFreeThisCombat))",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat"
+            ]
           }
         ]
       }
@@ -28621,7 +28712,13 @@
           {
             "$kind": "UnknownStep",
             "Why": "NightmarePower\u0027s BeforeHandDraw isn\u0027t read (gap: makes card=this.GetInternalData\u003CData\u003E().selectedCard().CreateClone())",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat",
+              "AfterCardGeneratedForCombat"
+            ]
           }
         ]
       }
@@ -28639,7 +28736,13 @@
           {
             "$kind": "UnknownStep",
             "Why": "NinjaScroll\u0027s BeforeHandDraw isn\u0027t read (gap: makes a Shiv)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat",
+              "AfterCardGeneratedForCombat"
+            ]
           }
         ]
       }
@@ -32121,6 +32224,7 @@
             "$kind": "UnknownStep",
             "Why": "PaelsFlesh\u0027s AfterSideTurnStart isn\u0027t read (gap: the value this.Status)",
             "ForecastIgnores": true,
+            "Tells": [],
             "When": {
               "$kind": "HookFactValue",
               "Fact": "TakesPart"
@@ -36222,6 +36326,11 @@
             "$kind": "UnknownStep",
             "Why": "PowerCell\u0027s BeforeSideTurnStart isn\u0027t read (gap: CardPileCmd.Add isn\u0027t translated)",
             "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat"
+            ],
             "When": {
               "$kind": "HookFactValue",
               "Fact": "TakesPart"
@@ -36797,7 +36906,14 @@
           {
             "$kind": "UnknownStep",
             "Why": "RadiancePower\u0027s AfterEnergyReset isn\u0027t read (gap: energy for someone else)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterModifyingEnergyGain",
+              "AfterModifyingPowerAmountGiven",
+              "AfterModifyingPowerAmountReceived",
+              "AfterPowerAmountChanged",
+              "BeforePowerAmountChanged"
+            ]
           }
         ]
       }
@@ -36814,7 +36930,13 @@
           {
             "$kind": "UnknownStep",
             "Why": "RadiantPearl\u0027s BeforeHandDraw isn\u0027t read (gap: makes a Luminesce)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat",
+              "AfterCardGeneratedForCombat"
+            ]
           }
         ]
       }
@@ -40904,6 +41026,9 @@
             "$kind": "UnknownStep",
             "Why": "SealOfGold\u0027s AfterSideTurnStart isn\u0027t read (gap: the value this.Owner.Gold)",
             "ForecastIgnores": true,
+            "Tells": [
+              "AfterModifyingEnergyGain"
+            ],
             "When": {
               "$kind": "HookFactValue",
               "Fact": "TakesPart"
@@ -41032,7 +41157,13 @@
           {
             "$kind": "UnknownStep",
             "Why": "SentryModePower\u0027s BeforeHandDraw isn\u0027t read (gap: a SweepingGaze made into another pile)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat",
+              "AfterCardGeneratedForCombat"
+            ]
           }
         ]
       }
@@ -44430,7 +44561,10 @@
           {
             "$kind": "UnknownStep",
             "Why": "StarNextTurnPower\u0027s AfterEnergyReset isn\u0027t read (gap: stars for someone else)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterStarsGained"
+            ]
           }
         ]
       }
@@ -50202,6 +50336,12 @@
             "$kind": "UnknownStep",
             "Why": "ToastyMittens\u0027s pick of a card in its owner\u0027s hand, which only a projection reaches",
             "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat",
+              "AfterCardExhausted"
+            ],
             "When": {
               "$kind": "HookBound",
               "Name": "Test"
@@ -50326,7 +50466,18 @@
           {
             "$kind": "UnknownStep",
             "Why": "ToolsOfTheTradePower\u0027s AfterPlayerTurnStart isn\u0027t read (gap: a pick)",
-            "ForecastIgnores": true
+            "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardDiscarded",
+              "AfterCardDrawn",
+              "AfterCardDrawnEarly",
+              "AfterCardEnteredCombat",
+              "AfterPreventingDraw",
+              "AfterShuffle",
+              "BeforeCardAutoPlayed"
+            ]
           }
         ]
       }
@@ -51280,6 +51431,12 @@
             "$kind": "UnknownStep",
             "Why": "TyrannyPower\u0027s pick of a card in its owner\u0027s hand, which only a projection reaches",
             "ForecastIgnores": true,
+            "Tells": [
+              "AfterCardChangedPiles",
+              "AfterCardChangedPilesLate",
+              "AfterCardEnteredCombat",
+              "AfterCardExhausted"
+            ],
             "When": {
               "$kind": "HookTest",
               "At": "\u003CAfterPlayerTurnStart\u003Ed__7.MoveNext:0029",

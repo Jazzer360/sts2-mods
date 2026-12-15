@@ -56,6 +56,9 @@ public static partial class SimEngine
                     // SetupPlayerTurn does nothing for a dead player.
                     HookStep(branches, hook, (model, owner, branch) => branch.TakesPart(player) ? call(model, branch, owner, player) : new[] { branch });
                     DeathCheck(branches);
+                    // Its hand's draw comes after Hook.BeforeHandDraw: left out (decision #306), but what it sets off a listener may hear (decision #867).
+                    if (hook == nameof(SimModel.BeforeHandDrawLate))
+                        branches.Do(branch => { if (branch.TakesPart(player)) SkipHeard(branch, SimModels.DrawTells, player, "the hand's draw as a turn starts", sourceClass: null); });
                 });
         }
         Fighting(branches, () =>
@@ -107,6 +110,7 @@ public static partial class SimEngine
         }
         state.PowersAsTurnStarted = PowersAsTheyStand(state);
         YourTurnStartGaps(state);
+        TurnsSkippedCodeHeard(state, (name, enemyOwner) => SimModels.YourTurnStartSkipped(name, enemyOwner)?.Tells, "turn's-start code");
     }
 
     /// <summary>
@@ -157,6 +161,31 @@ public static partial class SimEngine
         HookStep(fighting, nameof(SimModel.AfterBlockCleared), (model, owner, branch) => model.AfterBlockCleared(branch, owner, creature));
         DeathCheck(fighting);
     };
+
+    /// <summary>
+    /// Each listener on the board whose code a projection goes past as a side's turn starts or ends (<paramref name="skipped"/>: its Tells, null where it
+    /// isn't gone past for an owner of that kind; decision #308): what its commands set off, a listener on the board may hear (SkipHeard, decision #867).
+    /// The players' powers, relics and pets' powers, and each living enemy's powers.
+    /// </summary>
+    private static void TurnsSkippedCodeHeard(SimState state, Func<string, bool, IReadOnlyList<string>?> skipped, string what)
+    {
+        if (!state.ListenersOfSkipsUnknown) return;
+        void Heard(string name, int owner)
+        {
+            if (skipped(name, Who.IsEnemy(owner)) is { } tells) SkipHeard(state, tells, owner, $"{name}'s {what}", name);
+        }
+        foreach (var id in state.PlayerIds)
+        {
+            var player = state.Player(id)!;
+            foreach (var entry in player.Powers.Items) Heard(entry.Name.Name, id);
+            foreach (var entry in player.Relics.Items) Heard(entry.Name.Name, id);
+            foreach (var kind in PetKinds)
+                foreach (var entry in player.PetPowers(kind).Items) Heard(entry.Name.Name, Who.PetOf(id, kind));
+        }
+        foreach (var enemy in state.Enemies)
+            if (enemy.Alive)
+                foreach (var entry in enemy.Powers.Items) Heard(entry.Name.Name, enemy.Id);
+    }
 
     /// <summary>
     /// A listener on the board with no model whose code acts as the players' next turn starts (SimModels.YourTurnStartGap, decision #306): the

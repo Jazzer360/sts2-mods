@@ -957,6 +957,12 @@ public static class SimModels
     /// <summary>Where the listeners the players' next turn's start doesn't follow come from (TurnStartGap: decision #306), set with <see cref="Read"/>. Null: none.</summary>
     public static Func<IEnumerable<TurnStartGap>>? ReadTurnStartGaps { get; set; }
 
+    /// <summary>
+    /// Where what a projection's skipped commands can set off comes from (SkipListening: decision #867), set with <see cref="Read"/>. Null: nothing
+    /// (no listener hears them).
+    /// </summary>
+    public static Func<SkipListening>? ReadSkipListening { get; set; }
+
     /// <summary>The read started on a worker (StartReading), or null: the models are read on the first ask, on its thread.</summary>
     private static volatile Task<LoadedModels>? _reading;
 
@@ -967,12 +973,13 @@ public static class SimModels
     /// </summary>
     /// <returns>The read, so the caller can say when it's done (the dev log's load times).</returns>
     public static Task StartReading(Func<IEnumerable<ModelSpec>> read, Func<IEnumerable<PowerRule>> readRules, Func<IEnumerable<TurnEndGap>>? readTurnEndGaps = null,
-        Func<IEnumerable<TurnStartGap>>? readTurnStartGaps = null)
+        Func<IEnumerable<TurnStartGap>>? readTurnStartGaps = null, Func<SkipListening>? readSkipListening = null)
     {
         Read = read;
         ReadRules = readRules;
         ReadTurnEndGaps = readTurnEndGaps;
         ReadTurnStartGaps = readTurnStartGaps;
+        ReadSkipListening = readSkipListening;
         var reading = Task.Run(Load);
         _reading = reading;
         return reading;
@@ -1006,6 +1013,12 @@ public static class SimModels
 
         /// <summary>The monster classes whose hooks read whole at the reviewed builds and don't now, and why (their enemies' simulations are unknown).</summary>
         public IReadOnlyDictionary<string, string> MonstersUnread { get; init; } = new Dictionary<string, string>();
+
+        /// <summary>The hooks a draw a projection leaves out sets off (SkipListening.DrawTells, decision #867).</summary>
+        public IReadOnlyList<string> DrawTells { get; init; } = Array.Empty<string>();
+
+        /// <summary>The listeners of each hook a projection's skipped command sets off, by the hook (SkipListening.Listeners, decision #867).</summary>
+        public IReadOnlyDictionary<string, SkipListener[]> SkipListeners { get; init; } = new Dictionary<string, SkipListener[]>();
     }
 
     /// <summary>A power class's rules as the engine asks them (PowerRule), its scaling compiled once.</summary>
@@ -1089,7 +1102,12 @@ public static class SimModels
         var turnStartGaps = new Dictionary<string, TurnStartGap>(StringComparer.Ordinal);
         foreach (var gap in ReadTurnStartGaps?.Invoke() ?? Enumerable.Empty<TurnStartGap>())
             if ((!byName.ContainsKey(gap.Name) || IsHandWritten(gap.Name)) && (gap.ActsForAnEnemy || gap.ActsForAPlayer)) turnStartGaps[gap.Name] = gap;
-        return new LoadedModels(byName, unread, orbs, enchantments, rules, turnEndGaps, turnStartGaps) { Monsters = monsters, MonstersUnread = monstersUnread };
+        var listening = ReadSkipListening?.Invoke() ?? SkipListening.None;
+        var skipListeners = listening.Listeners.GroupBy(listener => listener.Hook, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
+        return new LoadedModels(byName, unread, orbs, enchantments, rules, turnEndGaps, turnStartGaps)
+        {
+            Monsters = monsters, MonstersUnread = monstersUnread, DrawTells = listening.DrawTells, SkipListeners = skipListeners,
+        };
     }
 
     /// <summary>The power can go below 0 (PowerModel.AllowNegative, read from its code: decision #234): ShouldRemoveDueToAmount takes it at exactly 0.</summary>
@@ -1200,6 +1218,23 @@ public static class SimModels
     /// </summary>
     public static string? YourTurnStartGap(string name, bool enemyOwner) =>
         Models.Value.TurnStartGaps.GetValueOrDefault(name) is { } gap && (enemyOwner ? gap.ActsForAnEnemy : gap.ActsForAPlayer) && !gap.ForecastIgnores ? gap.Why : null;
+
+    /// <summary>The hooks a draw a projection leaves out sets off (decision #867: the players' hand's draw as their turn starts, and any draw then).</summary>
+    public static IReadOnlyList<string> DrawTells => Models.Value.DrawTells;
+
+    /// <summary>The listeners of <paramref name="hook"/> as a command a projection goes past sets it off (decision #867); none when no class answers it so.</summary>
+    public static SkipListener[] SkipListenersOf(string hook) => Models.Value.SkipListeners.GetValueOrDefault(hook) ?? Array.Empty<SkipListener>();
+
+    /// <summary>
+    /// The class's turn's-end gap where a projection goes past it (TurnEndGap.ForecastIgnores, decision #308): it acts for an owner of that kind as the
+    /// enemies' side's turn ends, and what its commands set off (its Tells) a listener may hear (decision #867). Null otherwise.
+    /// </summary>
+    public static TurnEndGap? TheirTurnEndSkipped(string name, bool enemyOwner) =>
+        Models.Value.TurnEndGaps.GetValueOrDefault(name) is { ForecastIgnores: true } gap && (enemyOwner ? gap.ActsForAnEnemy : gap.ActsForAPlayer) ? gap : null;
+
+    /// <summary>The class's turn's-start gap where a projection goes past it (TurnStartGap.ForecastIgnores), as <see cref="TheirTurnEndSkipped"/>.</summary>
+    public static TurnStartGap? YourTurnStartSkipped(string name, bool enemyOwner) =>
+        Models.Value.TurnStartGaps.GetValueOrDefault(name) is { ForecastIgnores: true } gap && (enemyOwner ? gap.ActsForAnEnemy : gap.ActsForAPlayer) ? gap : null;
 
     /// <summary>A monster class's own hooks read from its code (decision #427), or null: none it runs, or not read (MonsterUnreadReason).</summary>
     public static ReadModel? Monster(string monster) => monster.Length == 0 ? null : Models.Value.Monsters.GetValueOrDefault(monster);

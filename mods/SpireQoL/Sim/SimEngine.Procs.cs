@@ -272,7 +272,12 @@ public static partial class SimEngine
         SimCardPool? pool = null)
     {
         // A projection's later turn leaves your hand out (decision #304): a draw there gives nothing it follows, as the turn's own hand draw.
-        if (cardEvent == CardEvent.Drawn && state.HandLeftOut) return new[] { state };
+        // What the draw sets off, a listener may hear (decision #867).
+        if (cardEvent == CardEvent.Drawn && state.HandLeftOut)
+        {
+            SkipHeard(state, SimModels.DrawTells, player, "a draw a projection leaves out", sourceClass: null);
+            return new[] { state };
+        }
         // Your draws come from your draw pile (decision #90): which card matters.
         if (cardEvent == CardEvent.Drawn && DrawsStopped(state, player)) return DrawPrevented(state, player);
         if (cardEvent == CardEvent.Drawn && DrawsFromPile(state, player)) return DrawCards(state, player, count, indirect, onEach);
