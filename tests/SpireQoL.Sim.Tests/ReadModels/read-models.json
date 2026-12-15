@@ -12797,6 +12797,12 @@
               "AfterCardChangedPilesLate",
               "AfterCardEnteredCombat",
               "AfterCardGeneratedForCombat"
+            ],
+            "Keeps": [
+              {
+                "$kind": "HookField",
+                "Field": "Var.Cards"
+              }
             ]
           }
         ]

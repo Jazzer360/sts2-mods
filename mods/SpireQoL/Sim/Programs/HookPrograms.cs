@@ -1214,6 +1214,14 @@ public sealed record UnknownStep(string Why) : HookStep
     /// <summary>What it leaves unknown from where it runs (decision #515): the whole simulation (All), or only what reads what its code changes.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public UnknownScope Scope { get; init; }
+
+    /// <summary>
+    /// A body that reads but is held gone past for the owner's call (decision #870: HookReader.HeldForTheOwner): the model's own state its code reads
+    /// there (HookField: Ennui's Var.Cards, its Sadnesses to make, a value its own code stores outside its hooks), kept as its state while it's held
+    /// (decision #876), so a play that sets one (Ennui's card's IncrementSadnessAmount) is kept, as the body will read it once followed. Null for any other.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<HookValue>? Keeps { get; init; }
 }
 
 /// <summary>
@@ -2167,6 +2175,7 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
             LoseMaxHpStep maxHpLoss => Inside(maxHpLoss.Amount),
             ApplyPowerStep apply => Inside(apply.Amount),
             StoreFieldStep store => Inside(store.Value),
+            UnknownStep { Keeps: { } kept } => kept,
             KeepNumberStep keep => Inside(keep.Add),
             MonsterStateStep monsterState => Inside(monsterState.Value),
             BindStep bind => Inside(bind.Value),

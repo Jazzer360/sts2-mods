@@ -123,6 +123,24 @@ public class SkipListeningTests
     }
 
     /// <summary>
+    /// Ennui's BeforeHandDraw reads (its Cards' Sadnesses into its owner's hand) but is held gone past for the owner's call (decision #870); the Cards its
+    /// card's IncrementSadnessAmount sets, which that body reads, are still kept as its state (decision #876), from its canonical 0. Beta only (main has no
+    /// Ennui).
+    /// </summary>
+    [Fact]
+    public void EnnuisHeldBodyKeepsTheCardsItReads()
+    {
+        if (typeof(CacophonyPower).Assembly.GetType(typeof(CacophonyPower).Namespace + "." + PowerId.Ennui.Name) is not { } ennuiType) return;
+        var spec = ReadModels.Specs(new[] { ennuiType }, RuntimeCode.Read).Single();
+        var held = Assert.IsType<SpireQoL.Sim.UnknownStep>(Assert.Single(spec.Of(HookName.BeforeHandDraw)!.Steps));
+        Assert.Contains("held:", held.Why, StringComparison.Ordinal);
+        var kept = Assert.IsType<HookField>(Assert.Single(held.Keeps!));
+        Assert.Equal(HookField.VarPrefix + "Cards", kept.Field);
+        Assert.Equal(0m, kept.Canonical);
+        Assert.Contains(HookField.VarPrefix + "Cards", spec.Fields());
+    }
+
+    /// <summary>
     /// The simulator asks only the board's powers, relics and monsters whether they hear what a projection goes past (SimEngine.SkipHeard). Every other
     /// model of the installed game that does (a card in a pile, a potion, an orb, an enchantment, an affliction, a modifier) and whose code there may
     /// change what a projection follows is reviewed (ReadModels.OtherListenersReviewed, decision #872); a new one fails here until it's reviewed or modelled.

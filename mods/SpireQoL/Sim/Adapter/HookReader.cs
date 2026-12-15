@@ -977,6 +977,7 @@ public static partial class HookReader
             StoreFieldStep store => store with { Value = Map(store.Value)! },
             BindStep bind => bind with { Value = Map(bind.Value)! },
             RepeatStep repeat => repeat with { Times = Map(repeat.Times)!, Steps = repeat.Steps.Select(Step).ToList() },
+            UnknownStep { Keeps: { } kept } unknown => unknown with { Keeps = kept.Select(value => Map(value)!).ToList() },
             _ => step,
         }) with { When = Map(step.When) };
         return program with { Steps = program.Steps.Select(Step).ToList(), Returns = Map(program.Returns) };
@@ -1870,8 +1871,17 @@ public static partial class HookReader
             catch (Exception exception) { body = (null, new GapOf(ReaderCapability.NotRead, $"gap: not read ({exception.GetType().Name}: {exception.Message})")); }
             finally { _onlyAsThePlayersTurnStarts = false; }
             // A body that reads, held for the owner's call (decision #870): followed, what it sets off can take enemies' HP the projection doesn't follow,
-            // and so add a `?` to the Intent Forecast's later turns where it showed a number.
-            if (body.Gap == null && HeldForTheOwner.TryGetValue($"{_type.Name}.{hook.Name}", out var held)) body = (null, new GapOf(held.Capability, "held: " + held.Why));
+            // and so add a `?` to the Intent Forecast's later turns where it showed a number. The own fields it reads are kept as its state (decision #876).
+            IReadOnlyList<HookValue>? keeps = null;
+            if (body.Gap == null && HeldForTheOwner.TryGetValue($"{_type.Name}.{hook.Name}", out var held))
+            {
+                // Its own fields, and its own values its code stores outside its hooks (made state with the rest: VarsAsState).
+                var storedOutside = VarsStoredOutsideHooks().ToHashSet(StringComparer.Ordinal);
+                keeps = new ModelSpec(_type.Name, _kind, new[] { new HookProgram(name, body.Steps!) }).Values()
+                    .Where(value => value is HookField || value is HookVar variable && storedOutside.Contains(VarFieldPrefix + variable.Key))
+                    .DistinctBy(value => value is HookField field ? field.Field : VarFieldPrefix + ((HookVar)value).Key, StringComparer.Ordinal).ToList();
+                body = (null, new GapOf(held.Capability, "held: " + held.Why));
+            }
             if (body.Gap is { } bodyGap)
             {
                 UnknownWhereItRuns = bodyGap.Text;
@@ -1882,6 +1892,7 @@ public static partial class HookReader
                 var unknown = new UnknownStep($"{_type.Name}'s {hook.Name} isn't read ({bodyGap.Text})")
                 {
                     When = when, ForecastIgnores = skipped != null, Tells = skipped == null ? null : ReadModels.ForecastTells(_type.Assembly, skipped, _read),
+                    Keeps = keeps is { Count: > 0 } ? keeps : null,
                 };
                 return (new HookProgram(name, new HookStep[] { unknown }), null, null);
             }

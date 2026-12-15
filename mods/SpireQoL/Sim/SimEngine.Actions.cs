@@ -2784,7 +2784,8 @@ public static partial class SimEngine
     /// <summary>
     /// A play's value set on the power it just applied (SetAppliedPowerVarAction, decision #434: Monologue's Strength): on the newest copy, as its code keeps
     /// it. Where the power didn't land (the result its code tests first is null) nothing; where its model keeps no such state, unknown, unless its code
-    /// never reads the value where a simulation runs it (ReadModel.ReadsVar: Ennui's Cards), when it changes nothing followed.
+    /// never reads the value where a simulation runs it (ReadModel.ReadsVar), when it changes nothing followed. A body held gone past keeps what it reads (decision #876:
+    /// Ennui's Cards, UnknownStep.Keeps).
     /// </summary>
     private static void SetAppliedPowerVar(SimState state, SetAppliedPowerVarAction action)
     {

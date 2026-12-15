@@ -270,6 +270,29 @@ public class SkippedCommandListenerTests
     }
 
     [Fact]
+    public void EnnuisSadnessCountIsKeptWhileItsBodyIsHeld()
+    {
+        // Ennui.OnPlay: PowerCmd.Apply<EnnuiPower>, then its IncrementSadnessAmount(): DynamicVars.Cards.BaseValue++, the Sadnesses its BeforeHandDraw makes.
+        // That body stays gone past for the owner's call (decision #870), but its model keeps Cards as its state (decision #876): from its canonical 0, one
+        // more each play, and the play's outcome is known as before.
+        var ennui = Assert.IsType<ReadModel>(SimModels.Get(PowerId.Ennui.Name));
+        var held = Assert.IsType<UnknownStep>(Assert.Single(ennui.Spec.Of(HookName.BeforeHandDraw)!.Steps));
+        Assert.True(held.ForecastIgnores);
+        Assert.Contains("held:", held.Why, StringComparison.Ordinal);
+        var field = HookField.VarPrefix + "Cards";
+        Assert.Equal(0m, ennui.Spec.Values().OfType<HookField>().First(value => value.Field == field).Canonical);
+        var state = new SimState { Enemies = { new SimEnemy { Id = 1, Name = "E1", Hp = 50, Hits = new List<int> { 4 } } } };
+        var apply = new ApplyPowerAction(PowerId.Ennui, Amount: 1) { To = ApplyPowerAction.Where.You };
+        var increment = new SetAppliedPowerVarAction(PowerId.Ennui, Var: "Cards", Value: 1) { Adds = true };
+        var once = ScriptBuilder.After(state, ScriptBuilder.Play(ScriptBuilder.Card(CardId.Ennui.Name, SimCardType.Power), target: Who.None, plays: 1, apply, increment)).Single();
+        Assert.Equal(1, SimEngine.FieldsOf(once, Who.You)[ennui.FieldKey(field)]);
+        var twice = ScriptBuilder.After(once, ScriptBuilder.Play(ScriptBuilder.Card(CardId.Ennui.Name, SimCardType.Power), target: Who.None, plays: 1, apply, increment)).Single();
+        Assert.Equal(2, SimEngine.FieldsOf(twice, Who.You)[ennui.FieldKey(field)]);
+        Assert.Equal(2, twice.You.Powers[PowerId.Ennui]);
+        Assert.Null(twice.Unmodelled);
+    }
+
+    [Fact]
     public void ShivsMadeAsTheTurnStartsGiveArsenalsStrength()
     {
         // InfiniteBladesPower.BeforeHandDraw: Shiv.CreateInHand(owner, Amount) makes Amount Shivs into its owner's hand, each told to
