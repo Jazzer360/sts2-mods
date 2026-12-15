@@ -50,6 +50,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - The check of Intent Forecast's later turns counts a turn as not checked where something on the board reacts to what the forecast goes past (Charon's Ashes to the card Toasty Mittens has you exhaust, Arsenal to Infinite Blades' Shivs, Cacophony to your hand's draw), where it held the forecast to a turn it didn't follow.
 - The play check holds a play to the cards it auto-played, and to your picks inside it, even where working that out takes longer than a frame (The Devil playing seven cards), once it's done, where it counted the play's predicted tags, counts and state after it as not checked.
 - The play check no longer holds up the game for a moment after a long play (The Devil playing seven cards): the simulations it compares the board after the play with run in the background, as the card's own prediction does, and the play is checked once they're done.
+- The check of Intent Forecast's later turns no longer counts a turn as not checked for Hex on you at your hand's draw: the cards you draw are already in the fight, and Hex reacts only to a card entering it.
 
 #### Changed
 - Every play check report carries the simulator's start state and the card's play at the enemy it was played at, so a report about a missing or wrong tab can be replayed offline, as forecast reports can.

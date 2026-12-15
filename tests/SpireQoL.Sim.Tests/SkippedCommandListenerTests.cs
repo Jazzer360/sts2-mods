@@ -181,6 +181,23 @@ public class SkippedCommandListenerTests
     }
 
     [Fact]
+    public void TheHandsDrawIsntACardEnteringTheFight()
+    {
+        // CardPileCmd.Add tells AfterCardEnteredCombat only where the card had no pile (`oldPile == null`: a card made for the fight), and the hand's draw
+        // moves cards from the draw pile (decision #884), so Hex (HexPower.AfterCardEnteredCombat: afflicts its owner's card entering) doesn't hear it and
+        // the audit's projection is known. A card made for the fight that a projection goes past still tells it.
+        Assert.DoesNotContain("AfterCardEnteredCombat", SimModels.DrawTells);
+        var state = Fight();
+        state.You.Powers = PowerSet.Empty.With(PowerId.Hex, amount: 1);
+        var audited = SimEngine.Project(state, Jabs, listenersOfSkipsUnknown: true).Of(turn: 0, enemyId: 0, move: "JAB")!;
+        Assert.True(audited.Unknown == null, audited.Unknown);
+        var made = Board();
+        made.You.Powers = PowerSet.Empty.With(PowerId.Hex, amount: 1);
+        SimEngine.SkipHeard(made, new[] { "AfterCardEnteredCombat" }, Who.You, "a card made for the fight", powerTold: null);
+        Assert.Contains($"{PowerId.Hex.Name} hears AfterCardEnteredCombat", made.Unmodelled, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AListenerOfItsOwnersEventsDoesntHearTheOtherSide()
     {
         // Hellraiser tests card.Owner.Creature == base.Owner (HellraiserPower.AfterCardDrawnEarly: auto-plays a Strike drawn): on an enemy, your hand's draw isn't its owner's.

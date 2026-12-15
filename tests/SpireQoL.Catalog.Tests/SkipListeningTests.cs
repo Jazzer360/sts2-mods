@@ -110,6 +110,48 @@ public class SkipListeningTests
         Assert.Equal(nameof(HibernatePower), read[nameof(HibernatePower)]);
     }
 
+    /// <summary>
+    /// CardPileCmd.Add tells AfterCardEnteredCombat only under `oldPile == null` (a card with no pile: made for the fight), read from its code
+    /// (decision #884): the hand's draw, whose cards all come from the draw pile (CardPileCmd.Draw takes no card and gets its cards from a pile's
+    /// Cards), doesn't tell it; a command given cards (CardPileCmd.Add, CardCmd.Exhaust) or making them (CardPileCmd.AddGeneratedCardsToCombat)
+    /// still may. Both branches.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(HookProgramTests.Branches), MemberType = typeof(HookProgramTests))]
+    public void OnlyACardNewToTheFightTellsItEnteredTheFight(string branch)
+    {
+        var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
+        if (!File.Exists(path)) return; // no decompile here (docs/DEVELOPMENT.md "Decompiled game source")
+        var code = BranchCode.Of(path);
+        var listening = Listening(code);
+        Assert.Contains("AfterCardDrawn", listening.DrawTells);
+        Assert.DoesNotContain("AfterCardEnteredCombat", listening.DrawTells);
+        var commands = code.Assembly.GetTypes().Single(type => type is { Name: "CardPileCmd", IsNested: false });
+        var add = commands.GetMethods().First(method => method.Name == "Add" && method.GetParameters()[0].ParameterType.Name == "CardModel");
+        var made = commands.GetMethods().First(method => method.Name == "AddGeneratedCardsToCombat");
+        var exhaust = code.Assembly.GetTypes().Single(type => type is { Name: "CardCmd", IsNested: false }).GetMethods().First(method => method.Name == "Exhaust");
+        foreach (var command in new[] { add, made, exhaust })
+            Assert.Contains("AfterCardEnteredCombat", ReadModels.HooksTold(code.Assembly, command, code.Read)!);
+        var draw = commands.GetMethods().First(method => method.Name == "Draw" && method.GetParameters().Length == 4);
+        Assert.DoesNotContain("AfterCardEnteredCombat", ReadModels.HooksTold(code.Assembly, draw, code.Read)!);
+    }
+
+    /// <summary>Every member reviewed as giving only a card already in a pile (ReadModels.CardsFromAPileReviewed, decision #884) is still the game's, on both branches.</summary>
+    [Theory]
+    [MemberData(nameof(HookProgramTests.Branches), MemberType = typeof(HookProgramTests))]
+    public void EveryMemberReviewedAsGivingAPilesCardIsTheGames(string branch)
+    {
+        var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
+        if (!File.Exists(path)) return; // no decompile here (docs/DEVELOPMENT.md "Decompiled game source")
+        var types = BranchCode.Of(path).Assembly.GetTypes();
+        foreach (var reviewed in ReadModels.CardsFromAPileReviewed.Keys)
+        {
+            var dot = reviewed.IndexOf('.');
+            Assert.True(types.Any(type => type.Name == reviewed[..dot] && type.GetMember(reviewed[(dot + 1)..], System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static
+                | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly).Length > 0), $"{reviewed} isn't the game's any more: remove its review");
+        }
+    }
+
     /// <summary>Toasty Mittens' pick (decision #866) is gone past by a projection, with what its commands set off.</summary>
     [Fact]
     public void ASkippedBodyKeepsWhatItsCommandsSetOff()

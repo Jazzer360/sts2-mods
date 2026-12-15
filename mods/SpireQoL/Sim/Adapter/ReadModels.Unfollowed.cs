@@ -20,7 +20,9 @@ public static partial class ReadModels
     /// The listeners' hooks a command of the game's sets off (CardCmd.Exhaust: AfterCardExhausted, and AfterCardChangedPiles through CardPileCmd.Add),
     /// read from its code: each static method of the game's Hook class it awaits, by the model method that hook calls on every listener (read from the
     /// Hook method's own code), and the same for every command it calls in turn (its own helpers, lambdas and async bodies, and the game's other
-    /// commands). Null when some of that code can't be read: what it sets off isn't known.
+    /// commands). A hook told only for a card new to the fight (CardPileCmd.Add's AfterCardEnteredCombat, under `oldPile == null`) isn't told by a
+    /// command whose cards all come from the fight's piles (decision #884: MayMoveNewCards). Null when some of that code can't be read: what it sets
+    /// off isn't known.
     /// </summary>
     internal static IReadOnlyList<string>? HooksTold(Assembly game, CodeMember command, Func<MethodBase, List<CodeOp>> read) =>
         CommandTypes(game).TryGetValue(command.DeclaringType, out var declaring)
@@ -33,32 +35,131 @@ public static partial class ReadModels
     {
         var told = new SortedSet<string>(StringComparer.Ordinal);
         var readable = true;
-        var seen = new HashSet<MethodBase>();
+        // Each body with whether the cards it moves may be new to the fight (decision #884): a body given cards moves its caller's.
+        var seen = new HashSet<(MethodBase Body, bool NewCards)>();
         var commands = CommandTypes(game);
-        void Walk(MethodBase body, int depth)
+        void Walk(MethodBase body, int depth, bool newCards)
         {
-            if (!seen.Add(body)) return;
+            if (!seen.Add((body, newCards))) return;
             if (depth > 8) { readable = false; return; }
             List<CodeOp> code;
             try { code = read(ProgramReader.BodyOf(body)); }
             catch { readable = false; return; }
+            var forANewCardOnly = newCards ? null : ToldOnlyForANewCard(code);
             foreach (var instruction in code)
             {
                 if (instruction.Member is not { Kind: CodeMemberKind.Method } member) continue;
                 if (ProgramReader.IsHookTold(member))
                 {
+                    if (forANewCardOnly != null && forANewCardOnly.Contains(instruction.Offset)) continue;
                     if (ListenerHooks(game, member, read) is { } hooks) told.UnionWith(hooks);
                     else readable = false;
                     continue;
                 }
                 if (member.Namespace != CommandsNamespace || !commands.TryGetValue(member.DeclaringType, out var types)) continue;
-                if (ProgramReader.Called(types.SelectMany(type => type.GetMethods(AllMembers)).ToList(), member) is { } called) Walk(called, depth + 1);
+                if (ProgramReader.Called(types.SelectMany(type => type.GetMethods(AllMembers)).ToList(), member) is { } called)
+                    Walk(called, depth + 1, TakesCards(called) ? newCards : MayMoveNewCards(game, called, read));
                 else if (member.Name != ".ctor") readable = false;
             }
         }
-        Walk(start, depth: 0);
+        Walk(start, depth: 0, newCards: TakesCards(start) || MayMoveNewCards(game, start, read));
         return readable ? told.ToList() : null;
     });
+
+    /// <summary>
+    /// The hook calls of <paramref name="code"/> told only for a card that had no pile (decision #884): those inside an `if` whose test is that the
+    /// card's old pile (CardPileAddResult.oldPile, read straight or from a local or field only it is stored in) is null: CardPileCmd.Add's
+    /// `if (oldPile == null &amp;&amp; cardPile.IsCombatPile ...) await Hook.AfterCardEnteredCombat(...)`, a card made for the fight entering it. By
+    /// offset.
+    /// </summary>
+    internal static HashSet<int> ToldOnlyForANewCard(List<CodeOp> code)
+    {
+        static bool IsOldPile(CodeMember? member) => member is { Kind: CodeMemberKind.Field, DeclaringType: "CardPileAddResult", Name: "oldPile" };
+        static bool IsLocalLoad(CodeOp instruction) => instruction.OpCode.Name!.StartsWith("ldloc", StringComparison.Ordinal) && !instruction.OpCode.Name.StartsWith("ldloca", StringComparison.Ordinal);
+        static bool IsLocalStore(CodeOp instruction) => instruction.OpCode.Name!.StartsWith("stloc", StringComparison.Ordinal);
+        // Each local and field stored to, with whether every store is an old pile.
+        var locals = new Dictionary<int, bool>();
+        var fields = new Dictionary<string, bool>(StringComparer.Ordinal);
+        for (var i = 0; i < code.Count; i++)
+        {
+            var fromOldPile = i > 0 && IsOldPile(code[i - 1].Member);
+            if (IsLocalStore(code[i]) && code[i].Slot is { } slot) locals[slot] = locals.GetValueOrDefault(slot, true) && fromOldPile;
+            else if (code[i].OpCode == System.Reflection.Emit.OpCodes.Stfld && code[i].Member is { } field) fields[field.Name] = fields.GetValueOrDefault(field.Name, true) && fromOldPile;
+        }
+        var guarded = new HashSet<int>();
+        for (var i = 1; i < code.Count; i++)
+        {
+            if (code[i].OpCode != System.Reflection.Emit.OpCodes.Brtrue && code[i].OpCode != System.Reflection.Emit.OpCodes.Brtrue_S || code[i].Targets.Count != 1) continue;
+            var load = code[i - 1];
+            var testsOldPile = IsOldPile(load.Member) && load.OpCode == System.Reflection.Emit.OpCodes.Ldfld
+                || IsLocalLoad(load) && load.Slot is { } slot && locals.GetValueOrDefault(slot)
+                || load.OpCode == System.Reflection.Emit.OpCodes.Ldfld && load.Member is { } field && fields.GetValueOrDefault(field.Name);
+            var end = code[i].Targets[0];
+            if (!testsOldPile || end <= code[i].Offset) continue;
+            for (var j = i + 1; j < code.Count && code[j].Offset < end; j++) guarded.Add(code[j].Offset);
+        }
+        return guarded;
+    }
+
+    /// <summary>
+    /// Members of the game's that give a card a command moves only where the card is already in a pile it took the cards from, reviewed from the code
+    /// (decision #884); a catalog test fails one the game no longer has.
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, string> CardsFromAPileReviewed = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["CombatManager.get_DebugForcedTopCardOnNextShuffle"] = "CardPileCmd.Shuffle puts this debugging card on top only by taking it out of the cards it shuffles, all from your discard and draw piles (it throws where the card isn't among them)",
+        ["CardPileAddResult.cardAdded"] = "the card CardPileCmd.Add moved, one of the cards the code gave it (CardPileCmd.Shuffle reads it to animate the cards it moved)",
+    };
+
+    /// <summary>A command given cards by its caller (a parameter holding a card: CardModel, a list of them...): the cards it moves are its caller's.</summary>
+    private static bool TakesCards(MethodBase method) => method.GetParameters().Any(parameter => HoldsCards(parameter.ParameterType));
+
+    /// <summary>A type that is a card or holds cards (a list, an array, a task of them).</summary>
+    private static bool HoldsCards(Type type)
+    {
+        if (type.HasElementType) return HoldsCards(type.GetElementType()!);
+        if (type.IsGenericType && type.GetGenericArguments().Any(HoldsCards)) return true;
+        for (var each = type; each != null; each = each.BaseType)
+            if (each is { Name: "CardModel", Namespace: "MegaCrit.Sts2.Core.Models" }) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a command not given cards may move one new to the fight (decision #884): its code (and its lambdas') gets a card, or cards, from
+    /// anything of the game's but a pile's cards (CardPile.Cards): a method, property or constructor of the game's that gives a card or cards, or a
+    /// field of the game's holding them (not the compiler's own, its hoisted locals). A card taken from a pile has one. Code that can't be read, or a
+    /// member of the game's that can't be found, may.
+    /// </summary>
+    private static bool MayMoveNewCards(Assembly game, MethodBase method, Func<MethodBase, List<CodeOp>> read, int depth = 0)
+    {
+        if (depth > 4) return true;
+        List<CodeOp> code;
+        try { code = read(ProgramReader.BodyOf(method)); }
+        catch { return true; }
+        foreach (var instruction in code)
+        {
+            if (instruction.Member is not { Kind: CodeMemberKind.Method or CodeMemberKind.Field } member || !member.Namespace.StartsWith("MegaCrit", StringComparison.Ordinal)) continue;
+            if (member is { Kind: CodeMemberKind.Method, DeclaringType: "CardPile", Name: "get_Cards" } || CardsFromAPileReviewed.ContainsKey(member.FullName)) continue;
+            if (member.Kind == CodeMemberKind.Field && member.DeclaringType.StartsWith('<')) continue;
+            var declaring = TypesByName(game)[(member.Namespace, member.DeclaringType)].ToList();
+            if (declaring.Count == 0) return true;
+            if (member.Kind == CodeMemberKind.Field)
+            {
+                if (declaring.SelectMany(type => type.GetFields(AllMembers)).FirstOrDefault(field => field.Name == member.Name) is not { } field || HoldsCards(field.FieldType)) return true;
+                continue;
+            }
+            if (member.Name == ".ctor")
+            {
+                if (declaring.Any(HoldsCards)) return true;
+                continue;
+            }
+            if (ProgramReader.Called(declaring.SelectMany(type => type.GetMethods(AllMembers)).ToList(), member) is not { } called) return true;
+            if (HoldsCards(called.ReturnType)) return true;
+            // A lambda (ldftn): its code runs here.
+            if (instruction.OpCode == System.Reflection.Emit.OpCodes.Ldftn && MayMoveNewCards(game, called, read, depth + 1)) return true;
+        }
+        return false;
+    }
 
     private static readonly ConcurrentDictionary<Assembly, Dictionary<string, List<Type>>> CommandTypesCache = new();
 
@@ -73,6 +174,12 @@ public static partial class ReadModels
         }
         return byName;
     });
+
+    private static readonly ConcurrentDictionary<Assembly, ILookup<(string Namespace, string Name), Type>> TypesByNameCache = new();
+
+    /// <summary>The game's types by namespace and simple name (a nested type by its own name, in its outer type's namespace), as CodeMember names them.</summary>
+    private static ILookup<(string Namespace, string Name), Type> TypesByName(Assembly game) =>
+        TypesByNameCache.GetOrAdd(game, assembly => GameTypes(assembly).ToLookup(type => (type.Namespace ?? "", type.Name)));
 
     private static Type[] GameTypes(Assembly assembly)
     {

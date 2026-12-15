@@ -4,7 +4,6 @@
     "AfterCardChangedPilesLate",
     "AfterCardDrawn",
     "AfterCardDrawnEarly",
-    "AfterCardEnteredCombat",
     "AfterPreventingDraw",
     "AfterShuffle"
   ],
@@ -117,7 +116,6 @@
         "AfterCardChangedPilesLate",
         "AfterCardDrawn",
         "AfterCardDrawnEarly",
-        "AfterCardEnteredCombat",
         "AfterPreventingDraw",
         "AfterShuffle"
       ]
@@ -131,7 +129,6 @@
         "AfterCardChangedPilesLate",
         "AfterCardDrawn",
         "AfterCardDrawnEarly",
-        "AfterCardEnteredCombat",
         "AfterPreventingDraw",
         "AfterShuffle"
       ]
@@ -181,7 +178,6 @@
         "AfterCardChangedPilesLate",
         "AfterCardDrawn",
         "AfterCardDrawnEarly",
-        "AfterCardEnteredCombat",
         "AfterPreventingDraw",
         "AfterShuffle"
       ]
@@ -211,7 +207,6 @@
         "AfterCardChangedPilesLate",
         "AfterCardDrawn",
         "AfterCardDrawnEarly",
-        "AfterCardEnteredCombat",
         "AfterPreventingDraw",
         "AfterShuffle"
       ]
@@ -337,7 +332,6 @@
         "AfterCardChangedPilesLate",
         "AfterCardDrawn",
         "AfterCardDrawnEarly",
-        "AfterCardEnteredCombat",
         "AfterModifyingEnergyGain",
         "AfterPreventingDraw",
         "AfterShuffle"
@@ -607,7 +601,6 @@
         "AfterCardChangedPilesLate",
         "AfterCardDrawn",
         "AfterCardDrawnEarly",
-        "AfterCardEnteredCombat",
         "AfterPreventingDraw",
         "AfterShuffle"
       ]
