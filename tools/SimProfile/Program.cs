@@ -25,6 +25,9 @@ internal static class Program
           --forecasts-only   of your dev reports, only their forecasts, no key or copy timed (to trace the forecasts' allocations)
           --unknowns [DIR]   only: your dev reports' unknowns, each reason a simulation of theirs left unmodelled, ranked by the reports it's in
                              (their forecasts from sim_state and sim_state_after, and their play from sim_state; default DIR as --reports)
+          --reasons [DIR]    only: why your dev sessions' checks were skipped (sessions.jsonl) and their predictions unknown (stream-*.jsonl),
+                             each reason with the oldest and newest mod version it came from, most first (default DIR: %USERPROFILE%\SpireQoL-dev);
+                             the current versions only (the newest minor line there) unless --since VERSION or --all-versions; --top N rows (40)
         """;
 
     private static int Main(string[] args)
@@ -51,6 +54,8 @@ internal static class Program
                 case "--forecasts-only":
                     forecastsOnly = true;
                     break;
+                case "--reasons":
+                    return ReasonsFrom(args, i + 1);
                 case "--unknowns":
                     return Unknowns(i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[++i] : DefaultReports);
                 case "--reports":
@@ -87,6 +92,7 @@ internal static class Program
 
     /// <summary>Your dev reports' folder.</summary>
     private static string DefaultReports => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "SpireQoL-dev", "reports");
+    private static string DefaultDevFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "SpireQoL-dev");
 
     /// <summary>One measured run: its time, the bytes it allocated on this thread, and the most work any of its simulations did.</summary>
     private readonly record struct Run(double Ms, long Bytes, int Copies, int Stepped, int Steps, int Held)
@@ -310,6 +316,35 @@ internal static class Program
         public readonly HashSet<string> Reports = new(StringComparer.Ordinal);
         public int Simulations;
         public bool AtTheirTurnEnd = true;
+    }
+
+    /// <summary>--reasons [DIR] [--since VERSION | --all-versions] [--top N]: DevReasons over the dev folder (decision #868).</summary>
+    private static int ReasonsFrom(string[] args, int next)
+    {
+        var folder = next < args.Length && !args[next].StartsWith("--", StringComparison.Ordinal) ? args[next++] : DefaultDevFolder;
+        string? since = null;
+        var allVersions = false;
+        var top = 40;
+        for (var i = next; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--since" when i + 1 < args.Length:
+                    since = args[++i];
+                    break;
+                case "--all-versions":
+                    allVersions = true;
+                    break;
+                case "--top" when i + 1 < args.Length && int.TryParse(args[i + 1], out var rows) && rows > 0:
+                    top = rows;
+                    i++;
+                    break;
+                default:
+                    Console.Error.WriteLine(Usage);
+                    return 1;
+            }
+        }
+        return DevReasons.Run(folder, since, allVersions, top);
     }
 
     /// <summary>
