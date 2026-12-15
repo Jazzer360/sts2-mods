@@ -185,7 +185,7 @@ public static class ProgramEvaluator
 
     /// <summary>The condition asks about the play's target (cardPlay.Target): it can differ from one target to the next.</summary>
     public static bool AsksTarget(ProgramCondition condition) =>
-        condition.Literals.Any(literal => literal.Test.Parts().Any(part => part is QueryValue { Name: "Target", Of: NamedValue { Name: "cardPlay" } }));
+        condition.Literals.Any(literal => literal.Test.Parts().Any(part => part is QueryValue { Name: "Target", Of: var played } && StepValues.IsPlay(played)));
 
     /// <summary>
     /// Every test in it is one the evaluator translates (nothing the reader couldn't follow, no command's result, which only the play
@@ -256,6 +256,8 @@ public static class ProgramEvaluator
                 NullValue => null,
                 NamedValue { Name: "this" } => context.Board.Self ?? context.Board.Card,
                 NamedValue { Name: "cardPlay" } => ThePlay,
+                // A plain (not async) OnPlay's play, the parameter itself (decision #863), where nothing binds a parameter of that name.
+                ParameterValue { Name: "cardPlay" } played when !context.Parameters.ContainsKey(played.Name) => ThePlay,
                 // decimal's constants (Decimal.One, Zero, MinusOne: Resonance's -1 Strength).
                 NamedValue { Name: "Decimal.One" } => 1m,
                 NamedValue { Name: "Decimal.Zero" } => 0m,

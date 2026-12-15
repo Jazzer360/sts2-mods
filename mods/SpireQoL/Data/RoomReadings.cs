@@ -444,7 +444,7 @@ public static class RoomReadings
         if (identity is not { } known) return false;
         if (known.Parameter >= 0)
         {
-            var name = method.GetParameters()[known.Parameter].Name;
+            var name = ProgramReader.ParameterNames(method)[known.Parameter];
             return value is ParameterValue given && given.Name == name || value is NamedValue named && named.Name == name;
         }
         return Equals(value, known.Value) || known.Value != null && (IsZero(value) && IsZero(known.Value) || IsOne(value) && IsOne(known.Value));

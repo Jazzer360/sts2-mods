@@ -42,6 +42,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - The play check no longer reports a shot's Impaled as unexplained when Explosive Arrows kills the target it impaled (Impaled comes off the dead target in the same play).
 - With Proc Tags off, the play check no longer counts each play as not fully checked because no tabs were drawn in your hand: there are none to compare, and the play itself is still checked.
 - Cards from another mod whose code names a card play differently from the game's cards (a power applied to the card's target) get their tabs and Play Preview, where they showed `?`.
+- Cards, powers and relics from another mod whose code names a hook's parameters differently from the game's (who was hit and who hit, an amount, a card play in a card that isn't written as an async method or that uses it inside a lambda) are read as the game's own code is: their tabs, Play Preview and Incoming Damage show, where they showed `?`.
 
 #### Changed
 - Every play check report carries the simulator's start state and the card's play at the enemy it was played at, so a report about a missing or wrong tab can be replayed offline, as forecast reports can.

@@ -576,7 +576,7 @@ public static class ProgramReader
         {
             if (!AsksTheLog(ops) && !ops.Any(instruction => instruction.IsCall && instruction.Member is { } member
                     && (member.DeclaringType == owner.Name && helpers.Contains(member.Name) || reader.IsGameHelperAskingTheLog(member)))) continue;
-            var own = type == owner && helpers.Contains(method.Name) ? method.GetParameters().Select(parameter => parameter.Name).ToHashSet() : new HashSet<string?>();
+            var own = type == owner && helpers.Contains(method.Name) ? ParameterNames(method).ToHashSet() : new HashSet<string>();
             var queries = new Dictionary<string, QueryValue>();
             foreach (var value in reader.HistoryValues(method, ops))
                 foreach (var part in value.Parts())
@@ -1025,6 +1025,93 @@ public static class ProgramReader
     /// <summary>A step with the values in its conditions, its values and its inner steps mapped (a delegate's this by its target: decision #307).</summary>
     public static ProgramStep BoundStep(ProgramStep step, Func<ProgramValue, ProgramValue?> replace) => Reader.Bound(step, replace);
 
+    /// <summary>
+    /// The names a method's parameters are read by, in order (decision #863): an override's are those of the method it overrides at its root (the game's
+    /// hook: AbstractModel.AfterDamageReceived's target and dealer, CardModel.OnPlay's cardPlay), whatever the override names them (another mod's `victim`,
+    /// `attacker`, `play`), so every rule that asks for a hook's parameter by the game's name reads it; any other method's are its own. A call's arguments
+    /// are bound to a method's body by these names too.
+    /// </summary>
+    public static IReadOnlyList<string> ParameterNames(MethodBase method) => ReadNames.GetOrAdd(method, NamesOf);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<MethodBase, string[]> ReadNames = new();
+
+    private static string[] NamesOf(MethodBase method)
+    {
+        var own = method.GetParameters().Select(parameter => parameter.Name ?? "").ToArray();
+        if (OverriddenRoot(method) is not { } root) return own;
+        var rooted = root.GetParameters();
+        return rooted.Length == own.Length ? rooted.Select((parameter, index) => parameter.Name is { Length: > 0 } name ? name : own[index]).ToArray() : own;
+    }
+
+    /// <summary>
+    /// The method an override overrides at its root (the base class's virtual it goes back to), found by name and parameter types up the base classes, as
+    /// RoomReadings finds a hook's base: a branch's code read outside the game can't be asked for its base definition. Null for a method that overrides none.
+    /// </summary>
+    public static MethodInfo? OverriddenRoot(MethodBase method)
+    {
+        if (method is not MethodInfo { IsVirtual: true } info || info.Attributes.HasFlag(MethodAttributes.NewSlot)) return null;
+        try
+        {
+            var types = info.GetParameters().Select(parameter => parameter.ParameterType.FullName ?? parameter.ParameterType.Name).ToList();
+            MethodInfo? found = null;
+            for (var type = info.DeclaringType?.BaseType; type != null; type = type.BaseType)
+            {
+                var declared = type.GetMethods(All & ~BindingFlags.Static).FirstOrDefault(candidate => candidate.Name == info.Name && candidate.IsVirtual
+                    && candidate.GetParameters().Select(parameter => parameter.ParameterType.FullName ?? parameter.ParameterType.Name).SequenceEqual(types, StringComparer.Ordinal));
+                if (declared == null) continue;
+                found = declared;
+                if (declared.Attributes.HasFlag(MethodAttributes.NewSlot)) break;
+            }
+            return found;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// The name a parameter is read by where a state machine or a closure keeps it (decision #863): its field <paramref name="field"/> of the compiler's
+    /// type <paramref name="holder"/> (&lt;OnPlay&gt;d__5, &lt;&gt;c__DisplayClass5_0), the name the method it's a parameter of reads it by
+    /// (<see cref="ParameterNames"/>); null when that method can't be told (no parameter of that name, or methods that read it by different names).
+    /// <paramref name="reading"/> is the type of the method being read (the state machine, the closure, or the model itself).
+    /// </summary>
+    private static string? KeptParameterName(Type reading, string holder, string field) =>
+        KeptNames.GetOrAdd((reading, holder, field), key => KeptName(key.Reading, key.Holder, key.Field));
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Reading, string Holder, string Field), string?> KeptNames = new();
+
+    private static string? KeptName(Type reading, string holder, string field)
+    {
+        try
+        {
+            // The model the compiler's types are nested in.
+            var model = reading;
+            while (model.Name.StartsWith('<') && model.DeclaringType != null) model = model.DeclaringType;
+            if (KeepingMethod(model, holder) is not { } method) return null;
+            var names = model.GetMethods(All).Where(candidate => candidate.Name == method)
+                .Select(candidate => Array.FindIndex(candidate.GetParameters(), parameter => parameter.Name == field) is var index and >= 0 ? ParameterNames(candidate)[index] : null)
+                .Where(name => name != null).Distinct(StringComparer.Ordinal).ToList();
+            return names.Count == 1 ? names[0] : null;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// The method a compiler's type of <paramref name="model"/> keeps parameters for: a state machine's by its name (&lt;OnPlay&gt;d__5: OnPlay); a closure's by its
+    /// lambdas' and local functions' names (&lt;OnPlay&gt;b__0), or those of another closure of the same method (&lt;&gt;c__DisplayClass5_1 for &lt;&gt;c__DisplayClass5_0,
+    /// one scope inside it); null for any other.
+    /// </summary>
+    private static string? KeepingMethod(Type model, string holder)
+    {
+        if (holder.StartsWith('<') && holder.IndexOf(">d__", StringComparison.Ordinal) is var close and > 1 && !holder.StartsWith("<<", StringComparison.Ordinal)) return holder[1..close];
+        const string closure = "<>c__DisplayClass";
+        if (!holder.StartsWith(closure, StringComparison.Ordinal) || holder.IndexOf('_', closure.Length) is not (var scope and > 0)) return null;
+        var ofTheMethod = holder[..(scope + 1)];
+        var made = model.GetNestedTypes(All).Where(type => type.Name.StartsWith(ofTheMethod, StringComparison.Ordinal))
+            .SelectMany(type => type.GetMethods(All)).Select(method => method.Name)
+            .Where(name => name.StartsWith('<') && name.IndexOf('>') is var end and > 1 && name.Length > end + 1 && name[end + 1] is 'b' or 'g')
+            .Select(name => name[1..name.IndexOf('>')]).Distinct(StringComparer.Ordinal).ToList();
+        return made.Count == 1 ? made[0] : null;
+    }
+
     private sealed class Reader
     {
         private readonly Type _card;
@@ -1174,9 +1261,9 @@ public static class ProgramReader
                     if (_context.CutCount == cuts && !_context.ReadsEveryHelperAgain) _context.HelperReturns[key] = returned;
                 }
                 if (returned == null) return null;
-                var names = found.GetParameters();
+                var names = ParameterNames(found).ToList();
                 // A parameter, or a lambda's capture of it (a closure's field named after it: Spite's creature in its Any).
-                return returned.Map(value => value is ParameterValue or NamedValue && Array.FindIndex(names, name => name.Name == (value as ParameterValue)?.Name || name.Name == (value as NamedValue)?.Name) is var index and >= 0 && index < passed.Count
+                return returned.Map(value => value is ParameterValue or NamedValue && names.FindIndex(name => name == (value as ParameterValue)?.Name || name == (value as NamedValue)?.Name) is var index and >= 0 && index < passed.Count
                     ? passed[index] : null);
             }
             catch { return null; }
@@ -1731,9 +1818,9 @@ public static class ProgramReader
         private static Func<ProgramValue, ProgramValue?> PassedTo(MethodBase called, IReadOnlyList<ProgramValue> values)
         {
             var passed = new Dictionary<string, ProgramValue>();
-            var names = called.GetParameters();
-            for (var parameter = 0; parameter < names.Length && parameter < values.Count; parameter++)
-                if (names[parameter].Name is { } parameterName && values[parameter] is not UnknownValue) passed[parameterName] = values[parameter];
+            var names = ParameterNames(called);
+            for (var parameter = 0; parameter < names.Count && parameter < values.Count; parameter++)
+                if (names[parameter] is { Length: > 0 } parameterName && values[parameter] is not UnknownValue) passed[parameterName] = values[parameter];
             return value => value switch
             {
                 ParameterValue parameterValue when passed.TryGetValue(parameterValue.Name, out var given) => given,
@@ -2799,13 +2886,14 @@ public static class ProgramReader
             return new WaysValue(ways);
         }
 
-        /// <summary>The argument slot of the out (by reference) parameter named <paramref name="parameter"/>, or null.</summary>
+        /// <summary>The argument slot of the out (by reference) parameter read as <paramref name="parameter"/> (decision #863: ParameterNames), or null.</summary>
         private int? OutSlot(string parameter)
         {
             if (_method == null) return null;
             var parameters = _method.GetParameters();
+            var names = ParameterNames(_method);
             for (var i = 0; i < parameters.Length; i++)
-                if (parameters[i].Name == parameter && parameters[i].ParameterType.IsByRef) return _method.IsStatic ? i : i + 1;
+                if (names[i] == parameter && parameters[i].ParameterType.IsByRef) return _method.IsStatic ? i : i + 1;
             return null;
         }
 
@@ -3441,14 +3529,16 @@ public static class ProgramReader
         private ProgramValue Argument(int slot)
         {
             if (_method == null) return new UnknownValue("argument");
-            var parameters = _method.GetParameters();
-            if (_method.IsStatic) return slot < parameters.Length ? new ParameterValue(parameters[slot].Name ?? "x") : new UnknownValue("argument");
+            // Each by the name it's read by (decision #863: an override's by the name its root gives it).
+            var parameters = ParameterNames(_method);
+            if (_method.IsStatic) return slot < parameters.Count ? new ParameterValue(NameOr(parameters[slot])) : new UnknownValue("argument");
             if (slot == 0)
             {
                 var owner = _method.DeclaringType?.Name ?? "";
                 return owner.StartsWith('<') ? new NamedValue("closure") : NamedValue.This;
             }
-            return slot - 1 < parameters.Length ? new ParameterValue(parameters[slot - 1].Name ?? "x") : new UnknownValue("argument");
+            return slot - 1 < parameters.Count ? new ParameterValue(NameOr(parameters[slot - 1])) : new UnknownValue("argument");
+            static string NameOr(string name) => name.Length > 0 ? name : "x";
         }
 
         private void MarkMachinery()
@@ -4380,17 +4470,14 @@ public static class ProgramReader
         }
 
         /// <summary>
-        /// The name a state machine's field is read by: a parameter it keeps of the play (its CardPlay), by its type whatever the method names it (decision
-        /// #862: another mod's OnPlay(..., CardPlay play)), "cardPlay" as every game class names it, so what reads the play's target, player or card reads
-        /// it there too; any other field by its own name.
+        /// The name a state machine's or a closure's field is read by: a parameter it keeps, by the name the method it's a parameter of reads it by (decision
+        /// #863, after #862's CardPlay by its type: an override's parameter by its root's name, another mod's OnPlay(..., CardPlay play) as cardPlay, a
+        /// power's AfterDamageReceived(..., Creature? attacker, ...) as dealer); any other field by its own name.
         /// </summary>
-        private static string ParameterFieldName(CodeMember field) =>
-            field.DeclaringType.Contains(">d__", StringComparison.Ordinal) && !field.Name.StartsWith('<') && field.ValueType == nameof(MegaCrit.Sts2.Core.Entities.Cards.CardPlay)
-                ? PlayParameter
+        private string ParameterFieldName(CodeMember field) =>
+            !field.Name.StartsWith('<') && _method?.DeclaringType is { } reading && KeptParameterName(reading, field.DeclaringType, field.Name) is { } kept
+                ? kept
                 : FieldName(field.Name);
-
-        /// <summary>The game's name for a method's CardPlay parameter (decision #862: ParameterFieldName).</summary>
-        private const string PlayParameter = "cardPlay";
 
         /// <summary>"&lt;&gt;4__this" is the card; "&lt;target&gt;5__2" is the local "target"; a parameter keeps its name.</summary>
         private static string FieldName(string field)

@@ -9,7 +9,7 @@ using Xunit;
 namespace SpireQoL.Catalog.Tests;
 
 /// <summary>
-/// A play's CardPlay is read by its type, whatever the method names it (decision #862): another mod's card whose OnPlay names it `play` (`play.Target`)
+/// A play's CardPlay is read as the game's, whatever the method names it (decision #862; by the names of the method it overrides since #863: OverrideParameterNameTests): another mod's card whose OnPlay names it `play` (`play.Target`)
 /// applies its power to the play's target, as a game card's `cardPlay.Target` does, where its play was unknown ("applies PoisonPower to a creature its
 /// translation doesn't name (play.Target)"). Every game class names it `cardPlay`, so the game's cards read as they did.
 /// </summary>

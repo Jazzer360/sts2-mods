@@ -431,7 +431,7 @@ internal static class CardCoverage
         if (Names("IsOverOrEnding", "CombatState", "CurrentRoom", "_owner", "_mockGeneratedCard", "_mockSelectedCard", "DeckVersion", "_deckVersion")) return "the fight";
         if (parts.Any(part => part is Procs.Programs.ResultValue)) return "a command's result";
         if (Names("each")) return "a taken card";
-        if (parts.Any(part => part is Procs.Programs.QueryValue { Name: "Target", Of: Procs.Programs.NamedValue { Name: "cardPlay" } })) return "the target";
+        if (parts.Any(part => part is Procs.Programs.QueryValue { Name: "Target", Of: var played } && Procs.Programs.StepValues.IsPlay(played))) return "the target";
         if (Names("Orbs", "HittableEnemies", "GetCards", "Take") || parts.Any(part => part is Procs.Programs.QueryValue { Name: "GetPile" })) return "a count of the board";
         if (Names("Powers", "GetPowerAmount", "GetOwnerParryAmount")) return "your powers";
         if (parts.Any(part => part is Procs.Programs.UnknownValue) || Names("count", "creatures")) return "the reader";

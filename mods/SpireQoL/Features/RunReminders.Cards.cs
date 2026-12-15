@@ -554,11 +554,11 @@ public sealed partial class RunReminders
         /// <summary>A value of a method's program with its parameters what <paramref name="call"/> passes them.</summary>
         private static ProgramValue BoundTo(ProgramValue value, QueryValue call, MethodBase method)
         {
-            var parameters = method.GetParameters();
+            var parameters = ProgramReader.ParameterNames(method);
             return value.Map(part =>
             {
-                for (var i = 0; i < parameters.Length && i < call.Arguments.Count; i++)
-                    if (IsName(part, parameters[i].Name!)) return call.Arguments[i];
+                for (var i = 0; i < parameters.Count && i < call.Arguments.Count; i++)
+                    if (IsName(part, parameters[i])) return call.Arguments[i];
                 return null;
             });
         }

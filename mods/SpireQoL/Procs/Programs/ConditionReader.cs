@@ -581,7 +581,7 @@ public static class ConditionReader
 
     private static bool IsOwner(ProgramValue value) => Unstored(value) is QueryValue { Name: "Owner", Of: NamedValue { Name: "this" } };
 
-    private static bool IsTarget(ProgramValue value) => Unstored(value) is QueryValue { Name: "Target", Of: NamedValue { Name: "cardPlay" } };
+    private static bool IsTarget(ProgramValue value) => Unstored(value) is QueryValue { Name: "Target", Of: var played } && StepValues.IsPlay(played);
 
     /// <summary>The card owner's creature (this.Owner.Creature).</summary>
     private static bool IsYou(ProgramValue value) => Unstored(value) is QueryValue { Name: "Creature", Of: { } owner } && IsOwner(owner);

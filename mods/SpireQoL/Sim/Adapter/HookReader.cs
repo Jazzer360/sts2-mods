@@ -1777,7 +1777,7 @@ public static partial class HookReader
                 }
                 // A Try hook (TryModifyPowerAmountReceived): its answer each way (true: it changed the amount), and the amount its out parameter holds there.
                 if (name is HookName.TryModifyPowerAmountReceived && hook.ReturnType.Name == "Boolean"
-                    && hook.GetParameters().SingleOrDefault(parameter => parameter.IsOut) is { Name: { } outName })
+                    && OutName(hook) is { } outName)
                 {
                     var answers = Pruned(TestWays(ProgramReader.ReadReturnedWays(_type, hook, _read)));
                     var amounts = ProgramReader.ReadOutWays(_type, hook, outName, _read) ?? throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: no out parameter {outName}");
@@ -1787,7 +1787,7 @@ public static partial class HookReader
                 // (HookFact.CardPile its pile) and originalCost the cost so far (HookFact.CostSoFar); the engine runs the energy passes and the star cost
                 // pass wherever a simulation reads a hand card's cost (SimEngine.HandCost, HandStarCost).
                 if (name is HookName.TryModifyEnergyCostInCombat or HookName.TryModifyEnergyCostInCombatLate or HookName.TryModifyStarCost && hook.ReturnType.Name == "Boolean"
-                    && hook.GetParameters().SingleOrDefault(parameter => parameter.IsOut) is { Name: { } costName })
+                    && OutName(hook) is { } costName)
                 {
                     var answers = Pruned(TestWays(ProgramReader.ReadReturnedWays(_type, hook, _read)));
                     var costs = Pruned(Ways(ProgramReader.ReadOutWays(_type, hook, costName, _read) ?? throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: no out parameter {costName}")));
@@ -2351,7 +2351,7 @@ public static partial class HookReader
             if (found == null || !_inlining.Add("static:" + method)) return null;
             try
             {
-                var parameters = found.GetParameters().Select((parameter, index) => (parameter.Name!, arguments[index])).ToDictionary(pair => pair.Item1, pair => pair.Item2, StringComparer.Ordinal);
+                var parameters = ProgramReader.ParameterNames(found).Select((name, index) => (name, arguments[index])).ToDictionary(pair => pair.Item1, pair => pair.Item2, StringComparer.Ordinal);
                 return ProgramReader.ReadReturnedWays(_type, found, _read).Map(part => part switch
                 {
                     ParameterValue { Name: var name } when parameters.TryGetValue(name, out var argument) => argument,
@@ -2382,6 +2382,13 @@ public static partial class HookReader
         /// <summary>The card play the hook is given (its cardPlay: a play hook's, a Modify or AfterModifying hook's block's or damage's).</summary>
 
         private static bool IsHookPlay(ProgramValue value) => Unstored(value) is ParameterValue { Name: "cardPlay" } or NamedValue { Name: "cardPlay" };
+
+        /// <summary>A Try hook's one out parameter, by the name its body reads it by (decision #863: the game's hook's, whatever an override names it); null for none.</summary>
+        private static string? OutName(MethodInfo hook)
+        {
+            var outs = hook.GetParameters().Select((parameter, index) => (parameter, index)).Where(pair => pair.parameter.IsOut).ToList();
+            return outs.Count == 1 ? ProgramReader.ParameterNames(hook)[outs[0].index] : null;
+        }
 
         /// <summary>The hooks given a card play of their own beside the play hooks (a block's or damage's: cardPlay).</summary>
         private static readonly HashSet<string> GivenAPlay = new(StringComparer.Ordinal) { "ModifyBlockAdditive", "ModifyBlockMultiplicative", "AfterModifyingBlockAmount", "BeforeCardPlayed", "AfterCardPlayed", "AfterCardPlayedLate" };
@@ -6191,9 +6198,9 @@ public static partial class HookReader
                 // (decision #483: HandDrawSteps), never the draw itself, which no simulation makes.
                 case ParameterValue { Name: "count" } or NamedValue { Name: "count" } when _hook == "ModifyHandDraw": return new HookConstant(0m);
                 // Where the played card goes so far (ModifyCardPlayResultLocation's and AfterModifyingCardPlayResultLocation's location), and its pile.
-                case ParameterValue { Name: "location" } or NamedValue { Name: "location" } when _hook is "ModifyCardPlayResultLocation" or "AfterModifyingCardPlayResultLocation":
+                case ParameterValue { Name: "cardLocation" } or NamedValue { Name: "cardLocation" } when _hook is "ModifyCardPlayResultLocation" or "AfterModifyingCardPlayResultLocation":
                     return new HookFactValue(HookFact.ResultLocationSoFar);
-                case QueryValue { Name: "pileType", Of: ParameterValue { Name: "location" } or NamedValue { Name: "location" } } when _hook is "ModifyCardPlayResultLocation" or "AfterModifyingCardPlayResultLocation":
+                case QueryValue { Name: "pileType", Of: ParameterValue { Name: "cardLocation" } or NamedValue { Name: "cardLocation" } } when _hook is "ModifyCardPlayResultLocation" or "AfterModifyingCardPlayResultLocation":
                     return PileSoFar();
                 case QueryValue { Type: "Decimal", Name: ".ctor", Arguments: var parts } when parts.All(part => part is ConstantValue):
                 {
@@ -6499,7 +6506,7 @@ public static partial class HookReader
                 var cardMethod = cardType.GetMethods(Declared).FirstOrDefault(candidate => candidate.Name == call.Name && candidate.GetParameters().Length == call.Arguments.Count)
                     ?? throw new Gap(ReaderCapability.ModelCall, $"gap: {cardClass}.{call.Name} not found");
                 if (cardMethod.ReturnType.Name != "Decimal") throw new Gap(ReaderCapability.ModelCall, $"gap: {cardClass}.{call.Name} gives a {cardMethod.ReturnType.Name}");
-                var cardParameters = cardMethod.GetParameters().Select((parameter, index) => (parameter.Name!, call.Arguments[index])).ToDictionary(pair => pair.Item1, pair => pair.Item2, StringComparer.Ordinal);
+                var cardParameters = ProgramReader.ParameterNames(cardMethod).Select((name, index) => (name, call.Arguments[index])).ToDictionary(pair => pair.Item1, pair => pair.Item2, StringComparer.Ordinal);
                 var cardReturned = (WaysValue)ProgramReader.ReadReturnedWays(cardType, cardMethod, _read).Map(part => part switch
                 {
                     NamedValue { Name: "this" } => receiver,
@@ -6526,7 +6533,7 @@ public static partial class HookReader
                 if (method.ReturnType.Name != "Decimal") throw new Gap(ReaderCapability.ModelCall, $"gap: {model}.{call.Name} gives a {method.ReturnType.Name}");
                 var returned = ProgramReader.ReadReturnedWays(calleeType, method, _read);
                 // Its parameters are the caller's arguments, its own model (this) the one got from the creature: one map, so neither is read as the other.
-                var parameters = method.GetParameters().Select((parameter, index) => (parameter.Name!, call.Arguments[index])).ToDictionary(pair => pair.Item1, pair => pair.Item2, StringComparer.Ordinal);
+                var parameters = ProgramReader.ParameterNames(method).Select((name, index) => (name, call.Arguments[index])).ToDictionary(pair => pair.Item1, pair => pair.Item2, StringComparer.Ordinal);
                 var mapped = (WaysValue)returned.Map(part => part switch
                 {
                     NamedValue { Name: "this" } => getter,
@@ -6782,8 +6789,8 @@ public static partial class HookReader
             if (ways.Ways.Count == 0) throw new Gap(ReaderCapability.ResultLocation, "gap: no return read");
             HookValue LocationValue(ProgramValue value) => Unstored(value) switch
             {
-                ParameterValue { Name: "location" } or NamedValue { Name: "location" } => new HookFactValue(HookFact.ResultLocationSoFar),
-                FieldsSetValue { Of: ParameterValue { Name: "location" } or NamedValue { Name: "location" }, Fields: var fields } => new HookConstant((int)LocationOf(fields)),
+                ParameterValue { Name: "cardLocation" } or NamedValue { Name: "cardLocation" } => new HookFactValue(HookFact.ResultLocationSoFar),
+                FieldsSetValue { Of: ParameterValue { Name: "cardLocation" } or NamedValue { Name: "cardLocation" }, Fields: var fields } => new HookConstant((int)LocationOf(fields)),
                 var other => throw new Gap(ReaderCapability.ResultLocation, $"gap: returns a location the reader can't follow ({other})"),
             };
             return new HookWays(ways.Ways.Select(way => new HookWay(Condition(way.When) ?? new HookConstant(1m), LocationValue(way.Value))).ToList());
@@ -7649,7 +7656,7 @@ public static partial class HookReader
             if (found == null) return null;
             try
             {
-                var parameters = found.GetParameters().Select((parameter, index) => (parameter.Name!, arguments[index])).ToDictionary(pair => pair.Item1, pair => pair.Item2, StringComparer.Ordinal);
+                var parameters = ProgramReader.ParameterNames(found).Select((name, index) => (name, arguments[index])).ToDictionary(pair => pair.Item1, pair => pair.Item2, StringComparer.Ordinal);
                 return ProgramReader.ReadReturnedValue(owner, found, _read)?.Map(part => part switch
                 {
                     ParameterValue { Name: var name } when parameters.TryGetValue(name, out var argument) => argument,
@@ -7820,9 +7827,10 @@ public static partial class HookReader
             value is NamedValue { Name: "creator" or "shuffler" or "spender" } or ParameterValue { Name: "creator" or "shuffler" or "spender" }
             || value is QueryValue { Type: "Player", Name: "Creature", Of: { } player } && IsCreator(player);
 
-        /// <summary>AfterDeath's creature that died (its first Creature parameter, by the hook's own name for it).</summary>
+        /// <summary>AfterDeath's creature that died (its first Creature parameter, by the name the game's hook gives it: decision #863).</summary>
         private bool IsDead(ProgramValue value) => _hook == "AfterDeath" && (value is ParameterValue { Name: var name } ? name : value is NamedValue { Name: var named } ? named : null) is { } creature
-            && _type.GetMethods(Declared).FirstOrDefault(method => method.Name == "AfterDeath")?.GetParameters().FirstOrDefault(parameter => parameter.ParameterType.Name == "Creature")?.Name == creature;
+            && _type.GetMethods(Declared).FirstOrDefault(method => method.Name == "AfterDeath") is { } hook
+            && Array.FindIndex(hook.GetParameters(), parameter => parameter.ParameterType.Name == "Creature") is var dead and >= 0 && ProgramReader.ParameterNames(hook)[dead] == creature;
 
         /// <summary>The creature that applied this power (base.Applier).</summary>
         private static bool IsApplier(ProgramValue value) => (value is StoredValue stored ? stored.Value : value) is QueryValue { Name: "Applier", Of: NamedValue { Name: "this" }, Type: "PowerModel" };

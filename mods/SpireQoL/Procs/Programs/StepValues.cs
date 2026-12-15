@@ -20,6 +20,12 @@ public static class StepValues
 
     public static ProgramValue? ValueAt(CommandStep command, int index) => index < command.Values.Count ? Unstored(command.Values[index]) : null;
 
+    /// <summary>
+    /// The card's play (its OnPlay's CardPlay, read as cardPlay whatever the card names it: decision #863): a field of its state machine in an async OnPlay,
+    /// the parameter itself in a plain one.
+    /// </summary>
+    public static bool IsPlay(ProgramValue? value) => value is NamedValue { Name: "cardPlay" } or ParameterValue { Name: "cardPlay" };
+
     /// <summary>The loop goes over the enemies you can hit.</summary>
     public static bool OverEnemies(LoopStep loop) => loop.Items?.Parts().Any(part => part is QueryValue { Name: "HittableEnemies" }) == true;
 
@@ -32,7 +38,7 @@ public static class StepValues
         for (var depth = 0; depth < 3 && value != null; depth++)
         {
             value = Unstored(value);
-            if (value is QueryValue { Name: "Target", Of: NamedValue { Name: "cardPlay" } }) return true;
+            if (value is QueryValue { Name: "Target", Of: var played } && IsPlay(played)) return true;
             if (value is not QueryValue { Name: "Player" or "Creature" } inner) return false;
             value = inner.Of;
         }
