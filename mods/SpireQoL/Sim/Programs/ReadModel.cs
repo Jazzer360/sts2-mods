@@ -2149,6 +2149,81 @@ public sealed class ReadModel : SimModel
     }
 
     /// <summary>
+    /// The field its code for <paramref name="hook"/> counts down (decision #874: CacophonyPower.AfterCardDrawn's Cards, base.DynamicVars.Cards.BaseValue--
+    /// then its damage only where Cards.IntValue &lt;= 0): its first step lowers the field by one, whatever is told, and every other step waits on the field
+    /// then being 0 or below. Null where its code there is anything else. Worked out once for each hook.
+    /// </summary>
+    public HookField? CountdownOf(HookName hook)
+    {
+        var all = _countdowns ??= Enum.GetValues<HookName>().Select(name => Spec.Of(name) is { } program ? Countdown(program) : null).ToArray();
+        return (int)hook < all.Length ? all[(int)hook] : null;
+    }
+    private HookField?[]? _countdowns;
+
+    private static HookField? Countdown(HookProgram program)
+    {
+        if (program.Steps.Count < 2) return null;
+        var lower = program.Steps[0] as StoreFieldStep;
+        var lowered = lower is { When: null } ? HookBound.Through(lower.Value) as HookMath : null;
+        var counted = lowered is { Operation: HookOperation.Subtract } ? HookBound.Through(lowered.Left) as HookField : null;
+        if (counted == null || counted.Field != lower!.Field || HookBound.Through(lowered!.Right) is not HookConstant { Value: 1m }) return null;
+        for (var i = 1; i < program.Steps.Count; i++)
+        {
+            var when = program.Steps[i].When;
+            if (when == null || !AtMostZero(when, counted.Field)) return null;
+        }
+        return counted;
+    }
+
+    /// <summary>A test that holds only where <paramref name="field"/> is 0 or below (!(field &gt; 0), field &lt;= 0, or a conjunction with one).</summary>
+    private static bool AtMostZero(HookValue test, string field)
+    {
+        static bool IsField(HookValue value, string field) => HookBound.Through(value) is HookField { Field: var name } && name == field;
+        static bool IsZero(HookValue value) => HookBound.Through(value) is HookConstant { Value: 0m };
+        return HookBound.Through(test) switch
+        {
+            HookTest inner => AtMostZero(inner.Test, field),
+            HookMath { Operation: HookOperation.And } both => AtMostZero(both.Left, field) || AtMostZero(both.Right, field),
+            HookMath { Operation: HookOperation.LessOrEqual } atMost => IsField(atMost.Left, field) && IsZero(atMost.Right),
+            HookNot { Inner: var inner } => HookBound.Through(inner) is HookTest { Test: var negated } ? Above(negated, field) : Above(inner, field),
+            _ => false,
+        };
+
+        static bool Above(HookValue value, string field) =>
+            HookBound.Through(value) is HookMath { Operation: HookOperation.Greater } above && IsField(above.Left, field) && IsZero(above.Right);
+    }
+
+    /// <summary>
+    /// It hears <paramref name="hook"/> on <paramref name="owner"/> at most <paramref name="times"/> times, where a projection leaves out what tells it (decision
+    /// #874: the hand's draw as a turn starts, Cacophony's AfterCardDrawn once a card): where its code there counts down a field (CountdownOf) and every
+    /// instance's count is above <paramref name="times"/>, none can reach what it does at 0; each count is lowered by the most it may have heard, kept as the
+    /// least it can be (the entry's data: how much higher it may be, as how many it heard isn't known; a read of it is unknown), and true. False, changing
+    /// nothing, where one could reach it or its code there isn't a countdown.
+    /// </summary>
+    public bool CountsDownWithoutActing(SimState state, int owner, HookName hook, int times)
+    {
+        var counted = CountdownOf(hook);
+        if (counted == null || (Spec.Kind == ModelKind.Power && !SimEngine.PowersOf(state, owner).Has(ThisPower))) return false;
+        var copies = HasCopies ? CopiesOrOne(state, owner) : AsOne;
+        var fields = SimEngine.FieldsOf(state, owner);
+        foreach (var copy in copies)
+        {
+            var key = copy > 0 ? CopyFieldKey(copy, counted.Field) : FieldKey(counted.Field);
+            var count = fields.TryGet(key, out var stored, out _) ? stored : (int)counted.Canonical;
+            if (count - times <= 0) return false;
+        }
+        if (HasCopies) ListCopies(state, owner);
+        foreach (var copy in copies)
+        {
+            fields = SimEngine.FieldsOf(state, owner);
+            var key = copy > 0 ? CopyFieldKey(copy, counted.Field) : FieldKey(counted.Field);
+            var known = fields.TryGet(key, out var stored, out var higherBy);
+            SimEngine.SetFields(state, owner, fields.With(key, (known ? stored : (int)counted.Canonical) - times, higherBy + times));
+        }
+        return true;
+    }
+
+    /// <summary>
     /// Its code reads this value of its own somewhere a simulation runs it (a HookVar its programs ask, or its state: the field its stores keep for it).
     /// One it never reads (Ennui's Cards, read only by its BeforeHandDraw, which isn't read and changes nothing a projection follows) changes nothing a
     /// simulation follows when a play sets it. Worked out once.
@@ -4362,7 +4437,8 @@ public sealed class ReadModel : SimModel
             }
             case HookField field:
             {
-                // Its state, or a copy's; one never stored is where a new instance starts (0, or a value's canonical one).
+                // Its state, or a copy's; one never stored is where a new instance starts (0, or a value's canonical one). A count a projection lowered by
+                // draws it left out is the least it can be (its data how much higher: CountsDownWithoutActing, decision #874): read, it isn't known.
                 var key = FieldKey(field.Field);
                 var name = field.Field;
                 var canonical = field.Canonical;
@@ -4370,7 +4446,9 @@ public sealed class ReadModel : SimModel
                 {
                     var fields = SimEngine.FieldsOf(args.State, args.Owner);
                     var at = args.Copy > 0 ? CopyFieldKey(args.Copy, name) : key;
-                    return fields.Has(at) ? fields[at] : canonical;
+                    if (!fields.TryGet(at, out var stored, out var higherBy)) return canonical;
+                    if (higherBy != 0) args.State.Unmodelled ??= $"{Name}'s {name} counted draws a projection leaves out, and how many isn't known";
+                    return stored;
                 };
             }
             case HookHistory history:

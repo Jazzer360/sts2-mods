@@ -106,6 +106,23 @@ public class SkipListeningTests
     }
 
     /// <summary>
+    /// Cacophony's draws to its hit are read from its code (decision #874): CacophonyPower.AfterCardDrawn lowers its Cards by one, then deals damage only
+    /// where Cards.IntValue &lt;= 0 (resetting it to 33), so its read model counts that field down; a hand's draw it can't reach 0 in is followed. Speedster's
+    /// draw hook acts on every draw it hears (no count): not a countdown.
+    /// </summary>
+    [Fact]
+    public void CacophonysDrawsToItsHitAreReadFromItsCode()
+    {
+        var specs = ReadModels.Specs(new[] { typeof(CacophonyPower), typeof(SpeedsterPower) }, RuntimeCode.Read);
+        var cacophony = new ReadModel(specs.Single(spec => spec.Name == nameof(CacophonyPower)));
+        var counted = cacophony.CountdownOf(HookName.AfterCardDrawn);
+        Assert.NotNull(counted);
+        Assert.Equal(HookField.VarPrefix + "Cards", counted!.Field);
+        Assert.Equal(33m, counted.Canonical);
+        Assert.Null(new ReadModel(specs.Single(spec => spec.Name == nameof(SpeedsterPower))).CountdownOf(HookName.AfterCardDrawn));
+    }
+
+    /// <summary>
     /// The simulator asks only the board's powers, relics and monsters whether they hear what a projection goes past (SimEngine.SkipHeard). Every other
     /// model of the installed game that does (a card in a pile, a potion, an orb, an enchantment, an affliction, a modifier) and whose code there may
     /// change what a projection follows is reviewed (ReadModels.OtherListenersReviewed, decision #872); a new one fails here until it's reviewed or modelled.

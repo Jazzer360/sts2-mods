@@ -107,12 +107,23 @@ public class SkippedCommandListenerTests
         Assert.NotNull(SimEngine.Project(state, Jabs, listenersOfSkipsUnknown: true).Of(turn: 0, enemyId: 0, move: "JAB")!.Unknown);
     }
 
+    /// <summary>Cacophony on you with <paramref name="cardsLeft"/> draws to its hit (its one copy's Cards), or none stored (a new one's 33).</summary>
+    private static SimState WithCacophony(SimState state, int? cardsLeft, int copy = 1)
+    {
+        state.You.Powers = state.You.Powers.With(PowerId.Cacophony, state.You.Powers[PowerId.Cacophony] + 4);
+        state.You.Fields = state.You.Fields.With($"{PowerId.Cacophony.Name}@{copy}", 4);
+        if (cardsLeft is { } left) state.You.Fields = state.You.Fields.With($"{PowerId.Cacophony.Name}@{copy}.Var.Cards", left);
+        return state;
+    }
+
+    private static ProjectedChoice[][] JabsFor(int turns) => Enumerable.Repeat(Jabs[0], turns).ToArray();
+
     [Fact]
     public void TheHandsDrawAProjectionLeavesOutIsHeard()
     {
-        // Cacophony counts every card drawn and deals damage every 33rd (CacophonyPower.AfterCardDrawn): the hand's draw as your next turn starts tells it.
-        var state = Fight();
-        state.You.Powers = PowerSet.Empty.With(PowerId.Cacophony, amount: 4);
+        // Cacophony counts every card drawn and deals damage every 33rd (CacophonyPower.AfterCardDrawn): the hand's draw as your next turn starts tells it,
+        // and with 6 draws to go its hit may come in it (a hand draws up to 10: CardPile.MaxCardsInHand).
+        var state = WithCacophony(Fight(), cardsLeft: 6);
         var turns = Jabs;
         var audited = SimEngine.Project(state, turns, listenersOfSkipsUnknown: true).Of(turn: 0, enemyId: 0, move: "JAB")!;
         Assert.NotNull(audited.Unknown);
@@ -120,6 +131,70 @@ public class SkippedCommandListenerTests
         var shown = SimEngine.Project(state, turns).Of(turn: 0, enemyId: 0, move: "JAB")!;
         Assert.True(shown.Unknown == null, shown.Unknown);
         Assert.Equal(new[] { 6 }, shown.Lands);
+    }
+
+    [Fact]
+    public void CacophonyFarFromItsHitIsFollowedThroughTheHandsDraw()
+    {
+        // Its code lowers Cards by one a card drawn and deals damage only once it's at 0 (decision #874: ReadModel.CountdownOf): a hand draws at most 10, so
+        // with 11 to go (or a new one's 33) the hand's draw can't reach its hit, and the audit's projection is known.
+        foreach (int? left in new int?[] { 11, null })
+        {
+            var audited = SimEngine.Project(WithCacophony(Fight(), left), Jabs, listenersOfSkipsUnknown: true).Of(turn: 0, enemyId: 0, move: "JAB")!;
+            Assert.True(audited.Unknown == null, audited.Unknown);
+            Assert.Equal(new[] { 6 }, audited.Lands);
+        }
+        // At 10 to go the hand's draw may be its hit.
+        Assert.NotNull(SimEngine.Project(WithCacophony(Fight(), cardsLeft: 10), Jabs, listenersOfSkipsUnknown: true).Of(turn: 0, enemyId: 0, move: "JAB")!.Unknown);
+    }
+
+    [Fact]
+    public void CacophonysCountIsLoweredByEachHandsDraw()
+    {
+        // 25 to go: each turn's hand draw may draw 10, so it's past the first (15 at the least) and the second (5), and the third may be its hit.
+        var projection = SimEngine.Project(WithCacophony(Fight(), cardsLeft: 25), JabsFor(turns: 3), listenersOfSkipsUnknown: true);
+        Assert.True(projection.Of(turn: 0, enemyId: 0, move: "JAB")!.Unknown == null);
+        Assert.True(projection.Of(turn: 1, enemyId: 0, move: "JAB")!.Unknown == null);
+        Assert.Contains(PowerId.Cacophony.Name, projection.Of(turn: 2, enemyId: 0, move: "JAB")!.Unknown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EachCopyOfCacophonyCountsOnItsOwn()
+    {
+        // Instanced (decision #196): each copy keeps its own Cards. One far from its hit and one near: the near one may hit.
+        var state = WithCacophony(WithCacophony(Fight(), cardsLeft: 30), cardsLeft: 4, copy: 2);
+        Assert.NotNull(SimEngine.Project(state, Jabs, listenersOfSkipsUnknown: true).Of(turn: 0, enemyId: 0, move: "JAB")!.Unknown);
+        state = WithCacophony(WithCacophony(Fight(), cardsLeft: 30), cardsLeft: 12, copy: 2);
+        Assert.True(SimEngine.Project(state, Jabs, listenersOfSkipsUnknown: true).Of(turn: 0, enemyId: 0, move: "JAB")!.Unknown == null);
+    }
+
+    [Fact]
+    public void ADrawAListenerMakesInTurnIsntCounted()
+    {
+        // Iteration draws more as a Status is drawn (IterationPower.AfterCardDrawn: CardPileCmd.Draw, a draw of its own, not the hand's): how many draws
+        // Cacophony hears then isn't bounded by the hand's draw, so even far from its hit the audit's projection stays unknown.
+        var state = WithCacophony(Fight(), cardsLeft: null);
+        state.You.Powers = state.You.Powers.With(PowerId.Iteration, amount: 2);
+        var audited = SimEngine.Project(state, Jabs, listenersOfSkipsUnknown: true).Of(turn: 0, enemyId: 0, move: "JAB")!;
+        Assert.Contains(PowerId.Cacophony.Name, audited.Unknown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACountLoweredByADrawLeftOutIsTheLeastItCanBe()
+    {
+        // A draw of 3 a projection leaves out (a proc's, in a later turn) lowers 20 to 17 at the least; Cacophony's own code reading it then isn't known.
+        var later = Board();
+        later.You.Relics = RelicSet.Empty;
+        later = WithCacophony(later, cardsLeft: 20);
+        later.HandLeftOut = true;
+        var drawn = Assert.Single(SimEngine.ProcCardEvent(later, CardEvent.Drawn, count: 3, Who.You));
+        Assert.Null(drawn.Unmodelled);
+        var key = $"{PowerId.Cacophony.Name}@1.Var.Cards";
+        Assert.Equal(17, drawn.You.Fields[key]);
+        Assert.Equal(3, drawn.You.Fields.DataOf(key));
+        drawn.HandLeftOut = false;
+        var counted = Assert.Single(SimModels.Get(PowerId.Cacophony.Name)!.AfterCardEvent(drawn, owner: Who.You, CardEvent.Drawn, player: Who.You));
+        Assert.Contains("counted draws a projection leaves out", counted.Unmodelled, StringComparison.Ordinal);
     }
 
     [Fact]

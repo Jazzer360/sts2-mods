@@ -45,6 +45,14 @@ public sealed class NamedSet<TName> where TName : IEquatable<TName>
 
     public int DataOf(TName name) => IndexOf(name) is var index and >= 0 ? _items[index].Data : 0;
 
+    /// <summary>Its amount and data, found once; false (both 0) when absent.</summary>
+    public bool TryGet(TName name, out int amount, out int data)
+    {
+        var index = IndexOf(name);
+        (amount, data) = index >= 0 ? (_items[index].Amount, _items[index].Data) : (0, 0);
+        return index >= 0;
+    }
+
     private int IndexOf(TName name)
     {
         for (var i = 0; i < _items.Length; i++)

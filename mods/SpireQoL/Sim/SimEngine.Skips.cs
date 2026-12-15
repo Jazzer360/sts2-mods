@@ -14,9 +14,11 @@ public static partial class SimEngine
     /// that hears one of them, in turn what each sets off, and the first whose code there may change what a projection follows (or can't be read)
     /// leaves the state unknown. A listener that hears only its owner's events (SkipListener.OwnersOnly) hears only what its owner's side went past; one
     /// that hears only its own changes (OnlyItsOwn), only its own class's; one that doesn't hear the hand's draw (NotOnTheHandDraw), nothing of
-    /// <paramref name="handDraw"/>'s (the players' hand's draw as their turn starts, decision #871).
+    /// <paramref name="handDraw"/>'s (the players' hand's draw as their turn starts, decision #871). Where the source is a draw of at most
+    /// <paramref name="draws"/> cards, a listener whose code there counts down a field once a card drawn (ReadModel.CountdownOf: Cacophony's Cards) and can't
+    /// reach 0 in that many is followed: its count lowered, and the state known (decision #874).
     /// </summary>
-    internal static void SkipHeard(SimState state, IReadOnlyList<string>? tells, int owner, string source, string? sourceClass, bool handDraw = false)
+    internal static void SkipHeard(SimState state, IReadOnlyList<string>? tells, int owner, string source, string? sourceClass, bool handDraw = false, int draws = 0)
     {
         if (!state.ListenersOfSkipsUnknown || state.Unmodelled != null || tells is not { Count: > 0 }) return;
         if (tells.Contains(SkipListening.NotRead))
@@ -36,9 +38,11 @@ public static partial class SimEngine
             {
                 if (listener.OnlyItsOwn && listener.Name != sourceClass) continue;
                 if (listener.NotOnTheHandDraw && handDraw && fromSource) continue;
-                if (!board.Any(each => each.Name == listener.Name && (!listener.OwnersOnly || each.EnemySide == enemySide))) continue;
+                var owners = board.Where(each => each.Name == listener.Name && (!listener.OwnersOnly || Who.IsEnemy(each.Owner) == enemySide)).Select(each => each.Owner).ToList();
+                if (owners.Count == 0) continue;
                 if (listener.Follows || listener.Tells?.Contains(SkipListening.NotRead) == true)
                 {
+                    if (fromSource && draws > 0 && listener.Tells == null && CountsDownPastTheDraw(state, listener.Name, hook, owners, draws)) continue;
                     state.Unmodelled = $"{listener.Name} hears {hook}, which {source} sets off where a projection goes past it";
                     return;
                 }
@@ -47,23 +51,42 @@ public static partial class SimEngine
         }
     }
 
-    /// <summary>The board's listeners a projection's skipped commands may tell (Hook's listeners as the simulator holds them): each power, relic and monster class, by its side.</summary>
-    private static List<(string Name, bool EnemySide)> ListenersOnBoard(SimState state)
+    /// <summary>The hooks Hook.AfterCardDrawn tells once for each card a draw draws (CardPileCmd.Draw's loop, decompile v0.115.0, main the same).</summary>
+    private static readonly HashSet<string> OncePerCardDrawn = new(StringComparer.Ordinal) { nameof(HookName.AfterCardDrawnEarly), nameof(HookName.AfterCardDrawn) };
+
+    /// <summary>
+    /// A draw a projection leaves out, of at most <paramref name="draws"/> cards, told <paramref name="hook"/> once a card to <paramref name="listener"/> on
+    /// each of <paramref name="owners"/> (decision #874): where its code there counts down a field (Cacophony's Cards) that no instance's can bring to 0 in
+    /// that many, each count is lowered (ReadModel.CountsDownWithoutActing) and the draw sets off nothing of its: true.
+    /// </summary>
+    private static bool CountsDownPastTheDraw(SimState state, string listener, string hook, List<int> owners, int draws)
     {
-        var board = new List<(string Name, bool EnemySide)>();
+        if (!OncePerCardDrawn.Contains(hook)) return false;
+        var model = SimModels.Get(listener) as ReadModel;
+        var name = EnumNames.Parse<HookName>(hook);
+        if (model == null) return false;
+        foreach (var owner in owners)
+            if (!model.CountsDownWithoutActing(state, owner, name, draws)) return false;
+        return true;
+    }
+
+    /// <summary>The board's listeners a projection's skipped commands may tell (Hook's listeners as the simulator holds them): each power, relic and monster class, by its owner.</summary>
+    private static List<(string Name, int Owner)> ListenersOnBoard(SimState state)
+    {
+        var board = new List<(string Name, int Owner)>();
         foreach (var id in state.PlayerIds)
         {
             var player = state.Player(id)!;
-            foreach (var entry in player.Powers.Items) board.Add((entry.Name.Name, false));
-            foreach (var entry in player.Relics.Items) board.Add((entry.Name.Name, false));
+            foreach (var entry in player.Powers.Items) board.Add((entry.Name.Name, id));
+            foreach (var entry in player.Relics.Items) board.Add((entry.Name.Name, id));
             foreach (var kind in PetKinds)
-                foreach (var entry in player.PetPowers(kind).Items) board.Add((entry.Name.Name, false));
+                foreach (var entry in player.PetPowers(kind).Items) board.Add((entry.Name.Name, Who.PetOf(id, kind)));
         }
         foreach (var enemy in state.Enemies)
         {
             if (!enemy.Alive) continue;
-            foreach (var entry in enemy.Powers.Items) board.Add((entry.Name.Name, true));
-            if (enemy.Monster.Length > 0) board.Add((enemy.Monster, true));
+            foreach (var entry in enemy.Powers.Items) board.Add((entry.Name.Name, enemy.Id));
+            if (enemy.Monster.Length > 0) board.Add((enemy.Monster, enemy.Id));
         }
         return board;
     }
