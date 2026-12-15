@@ -4627,6 +4627,8 @@ public sealed class ReadModel : SimModel
             case HookFact.CausedByEthereal: return (in HookArgs args) => args.Hook == HookName.AfterCardExhausted && args.State.EtherealNow ? 1m : 0m;
             // No simulation makes the hand's draw as a turn starts (decision #306): a simulated draw is never it (decision #871).
             case HookFact.HandDraw: return (in HookArgs args) => 0m;
+            // A pile change no simulation runs the hooks of (they act outside fights, decision #878): never one into the deck where one is asked.
+            case HookFact.MovedIntoTheDeck: return (in HookArgs args) => 0m;
             case HookFact.CardTag:
             {
                 var tag = EnumNames.Parse<SimCardTag>(named!);

@@ -51,6 +51,10 @@ public class SkipListeningTests
         Assert.Contains(listening.Listeners, listener => listener.Name == nameof(JuggernautPower) && listener.Hook == "AfterBlockGained" && listener.Follows);
         // A temporary power's AfterPowerAmountChanged acts only on its own change (power == this).
         Assert.Contains(listening.Listeners, listener => listener.Name == nameof(AnticipatePower) && listener.Hook == "AfterPowerAmountChanged" && listener.OnlyItsOwn);
+        // A relic acting only on a card moved into its owner's deck (card.Pile.Type == PileType.Deck, under an early return or not: decision #878).
+        foreach (var deckOnly in new[] { nameof(BookOfFiveRings), nameof(LuckyFysh), nameof(BingBong), nameof(DarkstonePeriapt) })
+            Assert.Contains(listening.Listeners, listener => listener.Name == deckOnly && listener.Hook == "AfterCardChangedPiles" && listener.OnlyIntoTheDeck && listener.OwnersOnly);
+        Assert.DoesNotContain(listening.Listeners, listener => listener.Name == nameof(SpeedsterPower) && listener.OnlyIntoTheDeck);
         // The players' hand's draw (CombatManager.SetupPlayerTurn's CardPileCmd.Draw) tells the draw's listeners.
         Assert.Contains("AfterCardDrawn", listening.DrawTells);
         Assert.DoesNotContain(SkipListening.NotRead, listening.DrawTells);

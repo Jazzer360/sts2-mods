@@ -12,7 +12,8 @@
     {
       "Name": "BurrowedPower",
       "Hook": "AfterBlockBroken",
-      "Follows": true
+      "Follows": true,
+      "OwnersOnly": true
     },
     {
       "Name": "HandDrill",
@@ -37,6 +38,7 @@
       "Name": "BingBong",
       "Hook": "AfterCardChangedPiles",
       "OwnersOnly": true,
+      "OnlyIntoTheDeck": true,
       "Tells": [
         "AfterCardChangedPiles",
         "AfterCardChangedPilesLate",
@@ -47,6 +49,7 @@
       "Name": "BookOfFiveRings",
       "Hook": "AfterCardChangedPiles",
       "OwnersOnly": true,
+      "OnlyIntoTheDeck": true,
       "Tells": [
         "AfterCurrentHpChanged"
       ]
@@ -55,6 +58,7 @@
       "Name": "DarkstonePeriapt",
       "Hook": "AfterCardChangedPiles",
       "OwnersOnly": true,
+      "OnlyIntoTheDeck": true,
       "Tells": [
         "(not read)"
       ]
@@ -63,6 +67,7 @@
       "Name": "LuckyFysh",
       "Hook": "AfterCardChangedPiles",
       "OwnersOnly": true,
+      "OnlyIntoTheDeck": true,
       "Tells": [
         "AfterGoldGained",
         "AfterModifyingGoldGained"

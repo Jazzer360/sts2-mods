@@ -18,10 +18,11 @@ public static partial class SimEngine
     /// <paramref name="handDraw"/>'s (the players' hand's draw as their turn starts, decision #871). Where the source is a draw of at most
     /// <paramref name="draws"/> cards, a listener whose code there counts down a field once a card drawn (ReadModel.CountdownOf: Cacophony's Cards) and can't
     /// reach 0 in that many is followed: its count lowered, and the state known (decision #874). <paramref name="listenersOf"/>: each hook's listeners
-    /// (SimModels.SkipListenersOf, the game's code read: skip-listeners.json).
+    /// (SimModels.SkipListenersOf, the game's code read: skip-listeners.json). Where the source is a draw (<paramref name="aDraw"/>, the hand's included), a
+    /// listener that hears only a card moved into the run's deck (SkipListener.OnlyIntoTheDeck: Book of Five Rings', decision #878) hears none of it.
     /// </summary>
     internal static void SkipHeard(SimState state, IReadOnlyList<string>? tells, int owner, string source, string? sourceClass, bool handDraw = false, int draws = 0,
-        Func<string, IReadOnlyList<SkipListener>>? listenersOf = null)
+        Func<string, IReadOnlyList<SkipListener>>? listenersOf = null, bool aDraw = false)
     {
         if (!state.ListenersOfSkipsUnknown || state.Unmodelled != null || tells is not { Count: > 0 }) return;
         if (tells.Contains(SkipListening.NotRead))
@@ -43,6 +44,7 @@ public static partial class SimEngine
             {
                 if (listener.OnlyItsOwn && listener.Name != teller) continue;
                 if (listener.NotOnTheHandDraw && handDraw && fromSource) continue;
+                if (listener.OnlyIntoTheDeck && (aDraw || handDraw) && fromSource) continue;
                 var owners = board.Where(each => each.Name == listener.Name && (!listener.OwnersOnly || Who.IsEnemy(each.Owner) == enemySide)).Select(each => each.Owner).ToList();
                 if (owners.Count == 0) continue;
                 if (listener.Follows || listener.Tells?.Contains(SkipListening.NotRead) == true)

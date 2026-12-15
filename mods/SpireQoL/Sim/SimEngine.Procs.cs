@@ -275,7 +275,7 @@ public static partial class SimEngine
         // What the draw sets off, a listener may hear (decision #867).
         if (cardEvent == CardEvent.Drawn && state.HandLeftOut)
         {
-            SkipHeard(state, SimModels.DrawTells, player, "a draw a projection leaves out", sourceClass: null, draws: state.Player(player) is { } drawer ? Math.Min(count, RoomIn(drawer)) : 0);
+            SkipHeard(state, SimModels.DrawTells, player, "a draw a projection leaves out", sourceClass: null, draws: state.Player(player) is { } drawer ? Math.Min(count, RoomIn(drawer)) : 0, aDraw: true);
             return new[] { state };
         }
         // Your draws come from your draw pile (decision #90): which card matters.

@@ -230,6 +230,7 @@ public static partial class ReadModels
             OwnersOnly = facts.Overlaps(OwnersFacts),
             OnlyItsOwn = facts.Contains(HookFact.PowerIsThis),
             NotOnTheHandDraw = refused.Contains(HookFact.HandDraw),
+            OnlyIntoTheDeck = facts.Contains(HookFact.MovedIntoTheDeck),
             Tells = commands == null ? null : ForecastTells(type.Assembly, commands, read),
         };
     }
@@ -239,30 +240,52 @@ public static partial class ReadModels
 
     /// <summary>
     /// The facts a guard needs to hold (<paramref name="facts"/>: each one tested as it stands in the conjunction of its tests) and the ones it needs not to
-    /// (<paramref name="refused"/>: each one tested negated there, Speedster's !fromHandDraw).
+    /// (<paramref name="refused"/>: each one tested negated there, Speedster's !fromHandDraw). A negation is followed through (decision #878: Lucky Fysh's
+    /// !(pile == null || pile.Type != Deck), its pile the deck): what a negated test needs is the other way, a negated or's each part, and a negated and of
+    /// tests the guard needs already and one more (Book of Five Rings' early return read into its deck test: !(alive, its owner's and not into the deck)) that
+    /// one negated.
     /// </summary>
     private static void RequiredFacts(HookValue guard, HashSet<HookFact> facts, HashSet<HookFact> refused)
     {
+        var conjuncts = Conjuncts(guard).ToList();
+        foreach (var conjunct in conjuncts)
+        {
+            var rest = HookBound.Through(Unwrapped(conjunct)) is HookNot { Inner: var inner } ? Conjuncts(inner).Where(part => !conjuncts.Contains(part)).ToList() : null;
+            if (rest is [var only]) RequiredFacts(only, holds: false, facts, refused);
+            else RequiredFacts(conjunct, holds: true, facts, refused);
+        }
+    }
+
+    /// <summary>The tests a value's and is made of, its own HookTest wrappers taken off (the value itself where it isn't an and).</summary>
+    private static IEnumerable<HookValue> Conjuncts(HookValue value) =>
+        HookBound.Through(Unwrapped(value)) is HookMath { Operation: HookOperation.And } both ? Conjuncts(both.Left).Concat(Conjuncts(both.Right)) : new[] { value };
+
+    /// <summary>A value with its binding and its HookTest wrappers taken off.</summary>
+    private static HookValue Unwrapped(HookValue value) => HookBound.Through(value) is HookTest test ? Unwrapped(test.Test) : HookBound.Through(value);
+
+    private static void RequiredFacts(HookValue guard, bool holds, HashSet<HookFact> facts, HashSet<HookFact> refused)
+    {
         switch (HookBound.Through(guard))
         {
-            case HookMath { Operation: HookOperation.And } both:
-                RequiredFacts(both.Left, facts, refused);
-                RequiredFacts(both.Right, facts, refused);
+            case HookMath { Operation: HookOperation.And } both when holds:
+                RequiredFacts(both.Left, holds, facts, refused);
+                RequiredFacts(both.Right, holds, facts, refused);
+                break;
+            case HookMath { Operation: HookOperation.Or } either when !holds:
+                RequiredFacts(either.Left, holds, facts, refused);
+                RequiredFacts(either.Right, holds, facts, refused);
                 break;
             case HookTest test:
-                RequiredFacts(test.Test, facts, refused);
+                RequiredFacts(test.Test, holds, facts, refused);
                 break;
-            case HookNot { Inner: var inner } when HookBound.Through(inner) is HookFactValue negated:
-                refused.Add(negated.Fact);
+            case HookNot { Inner: var inner }:
+                RequiredFacts(inner, !holds, facts, refused);
                 break;
-            case HookNot { Inner: var inner } when HookBound.Through(inner) is HookTest { Test: var negatedTest } && HookBound.Through(negatedTest) is HookFactValue negatedFact:
-                refused.Add(negatedFact.Fact);
-                break;
-            case HookMath { Operation: HookOperation.Equal, Left: var left, Right: HookConstant { Value: 0m } } when HookBound.Through(left) is HookFactValue zero:
-                refused.Add(zero.Fact);
+            case HookMath { Operation: HookOperation.Equal, Left: var left, Right: HookConstant { Value: 0m } } when HookBound.Through(left) is HookFactValue:
+                RequiredFacts(left, !holds, facts, refused);
                 break;
             case HookFactValue fact:
-                facts.Add(fact.Fact);
+                (holds ? facts : refused).Add(fact.Fact);
                 break;
         }
     }

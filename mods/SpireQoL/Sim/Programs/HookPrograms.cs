@@ -828,6 +828,12 @@ public enum HookFact
     /// projection goes past can't set off (SkipListener.NotOnTheHandDraw).
     /// </summary>
     HandDraw,
+    /// <summary>
+    /// The card a pile change moved is now in its owner's run deck (AfterCardChangedPiles' card.Pile.Type == PileType.Deck: Book of Five Rings', Lucky Fysh's,
+    /// Bing Bong's, Darkstone Periapt's, decision #878). Those hooks run in no simulation (they act outside fights: Diagnostics/OutOfCombatHooks.txt); what
+    /// reads it says which listeners a draw a projection leaves out can't set off (SkipListener.OnlyIntoTheDeck): a draw moves cards between the fight's piles.
+    /// </summary>
+    MovedIntoTheDeck,
 }
 
 /// <summary>A creature a hook's code names: its model's owner, or one of what the hook was given (the dealer, the target, the dead...).</summary>
@@ -2446,6 +2452,14 @@ public sealed record SkipListener(string Name, string Hook)
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool NotOnTheHandDraw { get; init; }
+
+    /// <summary>
+    /// Every way into its code there tests that the card moved is now in its owner's run deck (HookFact.MovedIntoTheDeck: Book of Five Rings', Lucky Fysh's,
+    /// Bing Bong's, Darkstone Periapt's AfterCardChangedPiles, decision #878): a draw a projection leaves out, which moves cards between the fight's piles
+    /// (CardPileCmd.Draw: the draw pile to the hand, the discard pile shuffled into the draw pile), never sets it off.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OnlyIntoTheDeck { get; init; }
 
     /// <summary>Where it doesn't follow: the hooks the commands its code there calls set off in turn (Feel No Pain's block: AfterBlockGained).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

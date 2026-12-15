@@ -45,6 +45,27 @@ public class SkippedCommandListenerTests
     }
 
     [Fact]
+    public void ADrawIsntHeardByAListenerOfCardsMovedIntoTheDeck()
+    {
+        // DarkstonePeriapt.AfterCardChangedPiles acts only where the card moved is now in its owner's deck (card.Pile.Type == PileType.Deck), as Book of Five
+        // Rings', Lucky Fysh's and Bing Bong's do (decision #878). The hand's draw a projection leaves out moves cards from the draw pile into the hand: none of
+        // them hears it, and the audit's projection is known. Darkstone Periapt's own code there isn't read, so a command a projection goes past that isn't a
+        // draw (Toasty Mittens' exhaust, which tells AfterCardChangedPiles too) still leaves it unknown.
+        var state = Fight();
+        state.You.Relics = RelicSet.Empty.With(RelicId.DarkstonePeriapt, 0).With(RelicId.BookOfFiveRings, 0).With(RelicId.LuckyFysh, 0).With(RelicId.BingBong, 0);
+        var audited = SimEngine.Project(state, Jabs, listenersOfSkipsUnknown: true).Of(turn: 0, enemyId: 0, move: "JAB")!;
+        Assert.True(audited.Unknown == null, audited.Unknown);
+        Assert.Equal(new[] { 6 }, audited.Lands);
+        var drawn = Board();
+        drawn.You.Relics = drawn.You.Relics.With(RelicId.DarkstonePeriapt, 0);
+        SimEngine.SkipHeard(drawn, SimModels.DrawTells, Who.You, "a draw a projection leaves out", sourceClass: null, draws: 2, aDraw: true);
+        Assert.Null(drawn.Unmodelled);
+        var exhausted = Board();
+        exhausted.You.Relics = exhausted.You.Relics.With(RelicId.DarkstonePeriapt, 0);
+        Assert.Contains(RelicId.DarkstonePeriapt.Name, ToastyMittensActs(exhausted).Unmodelled, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheIntentForecastsOwnProjectionDoesntAsk()
     {
         var state = Board(audit: false);

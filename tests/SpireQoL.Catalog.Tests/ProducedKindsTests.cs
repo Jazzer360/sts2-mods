@@ -20,6 +20,8 @@ public class ProducedKindsTests
     private static readonly Dictionary<string, string> ProducedElsewhere = new(StringComparer.Ordinal)
     {
         // Facts the reader translates for code only the hand-written models hold today (their conversions are queued: decision #195).
+        // Facts only a listener's guard reads (ReadModels.Listener), in hooks no simulation runs.
+        ["fact MovedIntoTheDeck"] = "ReadModels.Listener: a pile change's guard (AfterCardChangedPiles acts outside fights), read into SkipListener.OnlyIntoTheDeck (decision #878)",
         // Conditions of a monster's move rules (MoveConditions), not of a card's steps.
         ["condition KnownCondition"] = "MoveConditions: a monster move rule's condition the adapter settles on the board (always, never, or worked out)",
         // Actions the engine or the adapter makes, not a card's program.

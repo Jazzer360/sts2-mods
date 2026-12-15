@@ -5175,6 +5175,13 @@ public static partial class HookReader
         private ProgramValue AsTheFights(ProgramValue value) => value.Map(part =>
             part is QueryValue { Name: "CombatState", IsProperty: true, Of: { } creatureOf } && CreatureOf(creatureOf) != null ? new NamedValue(ProgramEvaluator.TheFight) : null);
 
+        /// <summary>A hook the game calls as a card changes piles (Hook.AfterCardChangedPiles, then its Late pass).</summary>
+        private static bool IsPileChange(string? hook) => hook is "AfterCardChangedPiles" or "AfterCardChangedPilesLate";
+
+        /// <summary>The pile a pile change's card is in now (its card parameter's Pile, kept in a local or not).</summary>
+        private static bool IsMovedCardsPile(ProgramValue value) =>
+            Unstored(value) is QueryValue { Name: "Pile", Of: { } movedCard } && Unstored(movedCard) is ParameterValue { Name: "card" } or NamedValue { Name: "card" };
+
         /// <summary>A method that only asks by its name (Get, Is, Has, Can), as the adapter's evaluator calls one.</summary>
         private static bool AsksOnly(string name) =>
             name.StartsWith("Get", StringComparison.Ordinal) || name.StartsWith("Is", StringComparison.Ordinal) || name.StartsWith("Has", StringComparison.Ordinal)
@@ -5195,6 +5202,16 @@ public static partial class HookReader
                     when _drawnCostTestHolds && Unstored(inHand.Left) is QueryValue { Name: "Type", Of: { } pileOf } && Unstored(pileOf) is QueryValue { Name: "Pile", Of: { } pileCard }
                          && (IsEventCard(Unstored(pileCard)) || _kind == ModelKind.Enchantment && IsModelCard(pileCard)) && EnumName(_game, "PileType", pile.Value) == "Hand":
                     return new HookConstant(inHand.Operator == Comparison.Equal ? 1m : 0m);
+                // The card a pile change moved now in its owner's run deck, or not (AfterCardChangedPiles' card.Pile.Type == PileType.Deck: Book of Five Rings',
+                // Lucky Fysh's, decision #878): HookFact.MovedIntoTheDeck.
+                case CompareValue { Operator: Comparison.Equal or Comparison.NotEqual, Right: ConstantValue deck } intoTheDeck
+                    when IsPileChange(_hook) && Unstored(intoTheDeck.Left) is QueryValue { Name: "Type", Of: { } deckOf } && IsMovedCardsPile(deckOf)
+                         && EnumName(_game, "PileType", deck.Value) == "Deck":
+                    return intoTheDeck.Operator == Comparison.Equal ? new HookFactValue(HookFact.MovedIntoTheDeck) : Not(new HookFactValue(HookFact.MovedIntoTheDeck));
+                // The pile it moved to tested as there (pile != null before its type is tested): one into the deck is in one (decision #878), and a test of its
+                // type follows it.
+                case var movedPile when IsPileChange(_hook) && IsMovedCardsPile(movedPile):
+                    return new HookConstant(1m);
                 // A monster's next move compared with a move a property of its own holds (Queen's base.NextMove == BurnBrightForMeState: decision #427).
                 case CompareValue { Operator: Comparison.Equal or Comparison.NotEqual } sameMove when _kind == ModelKind.Monster && NextMoveProperty(sameMove.Left, sameMove.Right) is { } moveProperty:
                 {
