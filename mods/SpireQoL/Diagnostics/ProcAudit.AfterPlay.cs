@@ -51,9 +51,9 @@ public sealed partial class ProcAudit
             return;
         }
         // What's shown leaves teammates' hands out when the setting is off (decisions #25, #94): the same here (PostPlay).
-        if (PostPlay(window, sim) is not { } post)
+        if (PostPlay(window, out var postSkipped) is not { } post)
         {
-            model.Skip("lethal", SkipReason.BoardAfterCapOrUnmodelled);
+            model.Skip("lethal", postSkipped);
             return;
         }
         // Your pick inside the play took a card the simulation follows (decision #167: the pick is yours): the board it left isn't the play's to
@@ -115,46 +115,88 @@ public sealed partial class ProcAudit
     }
 
     /// <summary>
+    /// The searches the play check's snapshot checks read (decision #881), each on a worker (SimJob), never on the game's thread: the play alone as it went
+    /// (<see cref="AfterPlay"/>: AfterPlayIssues) and the end of the turn from the board it left (<see cref="PostPlay"/>: the lethal and preview checks).
+    /// Null where its check stops before it (AfterPlayStart, NeedsPostPlay). The play waits among the plays waiting for their searches until
+    /// <see cref="Batch"/> is over (ReadyToCheck), as for its prediction's (decisions #298, #880); still running at the last ask, it's stopped, and each
+    /// check whose search wasn't over is counted as pending.
+    /// </summary>
+    private sealed record CheckSearches(SimJob? AfterPlay, SimJob? PostPlay)
+    {
+        public SimBatch Batch { get; } = new(new[] { AfterPlay, PostPlay }.OfType<SimJob>().ToArray());
+
+        /// <summary>
+        /// A search's outcome once it's over (null where it wasn't started, or was stopped before it was over); a search that threw throws its failure
+        /// here, inside the check, which reports it as the inline search's did.
+        /// </summary>
+        public static SimOutcome? OutcomeOf(SimJob? job)
+        {
+            if (job?.Ready.Exception?.GetBaseException() is { } failure) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
+            return job?.Latest;
+        }
+    }
+
+    /// <summary>
+    /// Starts the searches <paramref name="window"/>'s snapshot checks will read (CheckSearches), from what the window holds: the same inputs the checks
+    /// would have searched inline, labelled as a card's play (a cap's report groups with its prediction's).
+    /// </summary>
+    private static CheckSearches StartSearches(Window window, List<CombatHistoryEntry> entries)
+    {
+        var name = window.Card.GetType().Name;
+        var aim = window.Prediction?.Sim?.AimFor(window.Target);
+        var afterPlay = AfterPlayStart(window, entries, out _) is { } run
+            ? SimJob.Start(SimSearch.PlayOnly(run.Start, run.Play), $"{name} (target {aim}, the state after the play)")
+            : null;
+        var postPlay = NeedsPostPlay(window, entries)
+            ? SimJob.Start(SimSearch.Of(PostPlayStart(window, window.Prediction!.Sim!)), $"{name} (target {aim}, the turn from the board it left)")
+            : null;
+        return new CheckSearches(afterPlay, postPlay);
+    }
+
+    /// <summary>
+    /// What AfterPlayIssues holds the board after the play to: the play at the aim it was played at, from its start state with teammates' hands (decision
+    /// #25: the check uses everything that isn't a roll), as you picked inside it (decision #438) and as the cards it auto-played went (decision #738).
+    /// Null, with why it isn't checked (<paramref name="skipped"/>), where the check stops before that search.
+    /// </summary>
+    private static (SimState Start, SimPlay Play)? AfterPlayStart(Window window, List<CombatHistoryEntry> entries, out SkipReason? skipped)
+    {
+        var sim = window.Prediction?.Sim;
+        skipped = sim == null ? SkipReason.NoSimulation
+            : window.After == null || window.AfterIds == null ? window.AfterSkipped ?? SkipReason.NotCaptured
+            : AutoPlayedUnheld(window, entries) ? AutoPlayReason(window, entries, SkipReason.AutoPlayedCards)
+            : window.Chosen != null && window.Chosen.TargetType == TargetType.AnyEnemy && window.Target == null ? SkipReason.PickAutoPlaysHitOtherEnemies
+            : window.Chosen != null ? SkipReason.PickApart
+            : null;
+        if (skipped != null) return null;
+        var aim = sim!.AimFor(window.Target);
+        if (aim == null || !sim.PlayByTarget.TryGetValue(aim.Value, out var play))
+        {
+            skipped = SkipReason.NoSimulatedPlayForTarget;
+            return null;
+        }
+        return ((sim.FullStart ?? sim.Start).WithMadePicks(window.MadePicks).WithMadeAutoPlays(window.MadeAutoPlays), play);
+    }
+
+    /// <summary>
     /// The state the play left against the simulator's prediction of it (see the class summary).
     /// Each difference from the closest branch is one issue.
     /// </summary>
     private static void AfterPlayIssues(Window window, List<CombatHistoryEntry> entries, List<string> issues, ModelLines model)
     {
-        var sim = window.Prediction?.Sim;
-        if (sim == null)
+        if (AfterPlayStart(window, entries, out var skipped) is not { Play: var play })
         {
-            model.Skip("state after the play", SkipReason.NoSimulation);
+            model.Skip("state after the play", skipped!);
             return;
         }
-        if (window.After == null || window.AfterIds == null)
+        var sim = window.Prediction!.Sim!;
+        // Searched on a worker as the play was first checked (decision #881: CheckSearches); stopped before it was over, it's pending.
+        if (CheckSearches.OutcomeOf(window.AfterPlayRun) is not { } searched)
         {
-            model.Skip("state after the play", window.AfterSkipped ?? SkipReason.NotCaptured);
+            model.Skip("state after the play", SkipReason.SimulationPending);
             return;
         }
-        if (AutoPlayedUnheld(window, entries))
-        {
-            model.Skip("state after the play", AutoPlayReason(window, entries, SkipReason.AutoPlayedCards));
-            return;
-        }
-        if (window.Chosen != null && window.Chosen.TargetType == TargetType.AnyEnemy && window.Target == null)
-        {
-            model.Skip("state after the play", SkipReason.PickAutoPlaysHitOtherEnemies);
-            return;
-        }
-        if (window.Chosen != null)
-        {
-            model.Skip("state after the play", SkipReason.PickApart);
-            return;
-        }
-        if (sim.AimFor(window.Target) is not { } aim || !sim.PlayByTarget.TryGetValue(aim, out var play))
-        {
-            model.Skip("state after the play", SkipReason.NoSimulatedPlayForTarget);
-            return;
-        }
-        // Teammates' hands included (decision #25: the check uses everything that isn't a roll), the play as you picked inside it (decision #438), and as the
-        // cards it auto-played went (decision #738).
-        SimEngine.ApplyPlayTo((sim.FullStart ?? sim.Start).WithMadePicks(window.MadePicks).WithMadeAutoPlays(window.MadeAutoPlays), play, out var branches, out var truncated);
-        if (truncated || branches.Count == 0)
+        var branches = searched.Branches;
+        if (searched.Truncated || branches.Count == 0)
         {
             model.Skip("state after the play", SkipReason.SearchStoppedAtCap);
             return;
@@ -176,8 +218,8 @@ public sealed partial class ProcAudit
             model.Skip("state after the play", SkipReason.PickExhaustedActingCard);
             return;
         }
-        var after = window.After;
-        var afterIds = window.AfterIds;
+        var after = window.After!;
+        var afterIds = window.AfterIds!;
         // Cards drawn during the play (decision #132: the draw tabs' numbers are part of it, with the card's own draws), when the
         // simulator drew from your pile: the history's draws of yours, not your turn's hand draw.
         var startP = (sim.FullStart ?? sim.Start).You;

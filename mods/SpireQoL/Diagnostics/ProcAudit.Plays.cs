@@ -88,6 +88,11 @@ public sealed partial class ProcAudit
         /// finish in the background (decision #880); null until it's made.
         /// </summary>
         public (List<TabSpec> Tabs, CardPrediction Prediction)? Held;
+        /// <summary>
+        /// The searches its snapshot checks read, started on workers as it's first checked (decision #881: CheckSearches), kept while they finish in the
+        /// background; null until then.
+        /// </summary>
+        public CheckSearches? Searches;
         /// <summary>Your turn's end inside the play's action (Void Form: decision #569): what it does isn't the play's.</summary>
         public required TurnEndInPlay TurnEnd;
     }
@@ -291,6 +296,7 @@ public sealed partial class ProcAudit
             else if (!last && rec.Prediction.FinishLater != null) return false;
         }
         if (!HeldReady(ref rec.Held, last)) return false;
+        if (rec.Searches is { } searches && searches.Batch.Ask(last) == SimBatch.LateAsk.Running) return false;
         if (rec.ShownWaiting is not { } shown) return true;
         if (!shown.TryFinish(AtPlay(rec.Prediction, rec.Predicted), last, out var differences, out var skip)) return false;
         (rec.ShownDiff, rec.ShownSkip, rec.ShownWaiting) = (differences, skip, null);
@@ -714,6 +720,7 @@ public sealed partial class ProcAudit
         // The fight's state went back (decision #852): the play's window and what it held from its start aren't the restored fight's.
         if (FightRestore.WentBack)
         {
+            rec.Searches?.Batch.Cancel();
             NotCheckedAfterARestore(rec.Card is { } played ? SafeTitle(played) : null);
             return;
         }
@@ -793,6 +800,30 @@ public sealed partial class ProcAudit
             MadePicks = madePicks, PicksUnread = picksUnread,
             MadeAutoPlays = madeAutoPlays ?? Array.Empty<SimMadeAutoPlay>(), AutoPlaysHeld = madeAutoPlays != null, AutoPlaysUnread = autoPlaysUnread,
         };
+        // The searches its snapshot checks read run on workers, never on the game's thread (decision #881: the play alone as it went took half a second there
+        // for The Devil's held play): waited for on the audit's own budget once, as its prediction is (SimWait), then in the background past it, the play
+        // waiting among the plays waiting for their searches (ReadyToCheck) and checked once they're over.
+        if (rec.Searches == null)
+        {
+            try
+            {
+                rec.Searches = StartSearches(window, indices.Select(index => hist[index]).ToList());
+            }
+            catch (Exception ex)
+            {
+                // Reported as the check's own failure is (Report), and the play checked without them: their checks counted as pending.
+                ModEntry.Log.Warn($"[audit] couldn't start the searches checking {window.CardName}: {ex.Message}");
+                Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Exception(ex, "audit-check");
+                rec.Searches = new CheckSearches(AfterPlay: null, PostPlay: null);
+            }
+            if (!SimWait.All(rec.Searches.Batch.Jobs, ownBudget: true))
+            {
+                _waiting.Add((rec, hist, 0));
+                return;
+            }
+        }
+        window.AfterPlayRun = rec.Searches.AfterPlay;
+        window.PostPlayRun = rec.Searches.PostPlay;
         Report(window, me, hist);
     }
 }

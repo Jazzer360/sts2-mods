@@ -41,9 +41,9 @@ public sealed partial class ProcAudit
             model.Skip("preview", window.AfterSkipped ?? SkipReason.BoardAfterNotCaptured);
             return;
         }
-        if (PostPlay(window, sim) is not { } post)
+        if (PostPlay(window, out var postSkipped) is not { } post)
         {
-            model.Skip("preview", SkipReason.BoardAfterCapOrUnmodelled);
+            model.Skip("preview", postSkipped);
             return;
         }
         if (PickTookAFollowedCard(window) is { } picked)
@@ -124,13 +124,25 @@ public sealed partial class ProcAudit
     }
 
     /// <summary>
-    /// The end of turn from the board the play left (as shown: teammates' hands left out when the setting is off), searched once for
-    /// the lethal and preview checks; null when that search stopped at a cap or met something not modelled.
+    /// The end of turn from the board the play left, searched once for the lethal and preview checks on a worker (decision #881: CheckSearches); null,
+    /// with why (<paramref name="skipped"/>), when that search stopped at a cap or met something not modelled, or was stopped before it was over.
     /// </summary>
-    private static SimOutcome? PostPlay(Window window, Combat.SimInputs sim)
+    private static SimOutcome? PostPlay(Window window, out SkipReason skipped)
     {
-        if (window.PostPlay == null && window.After != null)
-            window.PostPlay = SimEngine.Run(sim.FullStart != null ? window.After.WithoutTeammateHands() : window.After);
-        return window.PostPlay is { Truncated: false, AnyUnmodelled: false, Branches.Count: > 0 } post ? post : null;
+        var searched = CheckSearches.OutcomeOf(window.PostPlayRun);
+        skipped = searched == null ? SkipReason.SimulationPending : SkipReason.BoardAfterCapOrUnmodelled;
+        return searched is { Truncated: false, AnyUnmodelled: false, Branches.Count: > 0 } post ? post : null;
     }
+
+    /// <summary>
+    /// The board the play left as shown (teammates' hands left out when the setting is off: decisions #25, #94), the end of turn from it what PostPlay reads.
+    /// </summary>
+    private static SimState PostPlayStart(Window window, Combat.SimInputs sim) => sim.FullStart != null ? window.After!.WithoutTeammateHands() : window.After!;
+
+    /// <summary>
+    /// The lethal or the preview check may read the end of turn from the board the play left (PostPlay): a simulation, the board read, the fight going on,
+    /// and no auto-play the check can't hold the play to, the tests both make before it (their other tests, a cheap read of the prediction, after it).
+    /// </summary>
+    private static bool NeedsPostPlay(Window window, List<CombatHistoryEntry> entries) =>
+        window.Prediction?.Sim != null && !window.FightEnded && window.After != null && window.AfterIds != null && !AutoPlayedUnheld(window, entries);
 }

@@ -119,8 +119,10 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
         public Creature? Target;
         /// <summary>The simulator's state rebuilt from the game when the play's action finished.</summary>
         public SimState? After;
-        /// <summary>The end of turn searched from <see cref="After"/>, once, for the lethal and preview checks (ProcAudit.PostPlay).</summary>
-        public SimOutcome? PostPlay;
+        /// <summary>The end of turn from <see cref="After"/>, searched once on a worker for the lethal and preview checks (ProcAudit.PostPlay, decision #881: CheckSearches); null where it wasn't searched.</summary>
+        public SimJob? PostPlayRun;
+        /// <summary>The play alone as it went, searched on a worker for the after-play check (decision #881: CheckSearches); null where it wasn't searched.</summary>
+        public SimJob? AfterPlayRun;
         public Dictionary<Creature, int>? AfterIds;
         /// <summary>Why the after-play state wasn't captured.</summary>
         public SkipReason? AfterSkipped;
