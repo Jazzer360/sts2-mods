@@ -521,7 +521,9 @@ public sealed class CardPredictions
     /// The play check's prediction made again as you picked inside the play (decision #438: CardPrediction.AsPicked) and as its auto-plays went (decision
     /// #738): each aim's simulation run again, inline, from its start state with the picks the game shows (<paramref name="made"/>) and the cards it shows
     /// auto-played (<paramref name="autoPlays"/>), and finished on the board the prediction was made on, into a copy of the prediction, its free-card tabs
-    /// the ones <paramref name="asPlayed"/> had. Null where it had no simulation.
+    /// the ones <paramref name="asPlayed"/> had. Null where it had no simulation. Its searches still running past the frame's wait go on in the background
+    /// (decision #880), as the play's own prediction's do (decision #298): the copy is pending, and its FinishLater reads them once they're over, never
+    /// waiting for them (decision #677), on the same board.
     /// </summary>
     private (List<TabSpec> Tabs, CardPrediction Prediction)? FinishAsPicked(CardModel card, Prepared prepared,
         (Player Me, ICombatState Combat, TurnEndModel Model, TurnEndModel.ForecastStart Start) board, IReadOnlyList<IReadOnlyList<SimPickedCard>> made,
@@ -531,20 +533,54 @@ public sealed class CardPredictions
         var start = inputs.Start.WithMadePicks(made).WithMadeAutoPlays(autoPlays);
         var name = card.GetType().Name;
         var batch = new SimBatch(inputs.PlayByTarget.Select(aimed => SimJob.Start(SimSearch.Of(start, aimed.Value), $"{name} (target {aimed.Key}, as picked)")).ToArray());
-        var saved = (_me, _cs, _turnEnd, _start, _turnEndFrame, _startFrame);
+        var copy = prepared.Prediction.Copy();
+        var held = prepared with { Prediction = copy, Sim = batch };
+        var runsOn = false;
+        try
+        {
+            var tabs = FinishOn(board, () => WithFreeCardTabsOf(Finish(card, held), asPlayed), wait: batch);
+            if (copy.SimPending && !batch.IsCompleted)
+            {
+                runsOn = true;
+                copy.FinishLater = last =>
+                {
+                    switch (batch.Ask(last))
+                    {
+                        case SimBatch.LateAsk.Running: return null;
+                        case SimBatch.LateAsk.Stopped:
+                            copy.FinishLater = null;
+                            return null;
+                    }
+                    copy.SimPending = false;
+                    copy.FinishLater = null;
+                    return FinishOn(board, () => WithFreeCardTabsOf(Finish(card, held), asPlayed), wait: null);
+                };
+            }
+            return (tabs, copy);
+        }
+        finally
+        {
+            if (!runsOn) batch.Cancel();
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="finish"/> run on <paramref name="board"/>, the board a prediction was made on (its player, fight, forecast and start), uncached, after
+    /// the frame's wait for <paramref name="wait"/>'s searches where given; this instance's own board put back after.
+    /// </summary>
+    private List<TabSpec> FinishOn((Player Me, ICombatState Combat, TurnEndModel Model, TurnEndModel.ForecastStart Start) board, Func<List<TabSpec>> finish, SimBatch? wait)
+    {
+        var saved = (_me, _cs, _turnEnd, _start, _turnEndFrame, _startFrame, _noCache);
         (_me, _cs, _turnEnd, _start, _turnEndFrame, _startFrame) = (board.Me, board.Combat, board.Model, board.Start, _ctx.Decor.Frame, _ctx.Decor.Frame);
         _noCache = true;
         try
         {
-            SimWait.All(batch.Jobs, ownBudget: true);
-            var copy = prepared.Prediction.Copy();
-            return (WithFreeCardTabsOf(Finish(card, prepared with { Prediction = copy, Sim = batch }), asPlayed), copy);
+            if (wait != null) SimWait.All(wait.Jobs, ownBudget: true);
+            return finish();
         }
         finally
         {
-            batch.Cancel();
-            _noCache = false;
-            (_me, _cs, _turnEnd, _start, _turnEndFrame, _startFrame) = saved;
+            (_me, _cs, _turnEnd, _start, _turnEndFrame, _startFrame, _noCache) = saved;
         }
     }
 

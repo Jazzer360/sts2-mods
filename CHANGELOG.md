@@ -48,6 +48,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Cards, powers and relics from another mod whose code names a hook's parameters differently from the game's (who was hit and who hit, an amount, a card play in a card that isn't written as an async method or that uses it inside a lambda) are read as the game's own code is: their tabs, Play Preview and Incoming Damage show, where they showed `?`.
 - With Toasty Mittens, Intent Forecast's later turns go on past your next turn's start, with the Strength it gives you, where they ended at the card it has you exhaust.
 - The check of Intent Forecast's later turns counts a turn as not checked where something on the board reacts to what the forecast goes past (Charon's Ashes to the card Toasty Mittens has you exhaust, Arsenal to Infinite Blades' Shivs, Cacophony to your hand's draw), where it held the forecast to a turn it didn't follow.
+- The play check holds a play to the cards it auto-played, and to your picks inside it, even where working that out takes longer than a frame (The Devil playing seven cards), once it's done, where it counted the play's predicted tags, counts and state after it as not checked.
 
 #### Changed
 - Every play check report carries the simulator's start state and the card's play at the enemy it was played at, so a report about a missing or wrong tab can be replayed offline, as forecast reports can.

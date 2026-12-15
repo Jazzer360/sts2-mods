@@ -83,6 +83,11 @@ public sealed partial class ProcAudit
         public ShownTabsWait? ShownWaiting;
         /// <summary>The cards each choice inside the play took, in order (CardSelectCmd.LogChoice: decision #438).</summary>
         public readonly List<List<CardModel>> Picks = new();
+        /// <summary>
+        /// Its prediction made again as you picked and as its auto-plays went (decisions #438, #738: CardPrediction.AsPicked), kept while that run's searches
+        /// finish in the background (decision #880); null until it's made.
+        /// </summary>
+        public (List<TabSpec> Tabs, CardPrediction Prediction)? Held;
         /// <summary>Your turn's end inside the play's action (Void Form: decision #569): what it does isn't the play's.</summary>
         public required TurnEndInPlay TurnEnd;
     }
@@ -285,10 +290,27 @@ public sealed partial class ProcAudit
             if (finish(last) is { } finished) rec.Predicted = finished;
             else if (!last && rec.Prediction.FinishLater != null) return false;
         }
+        if (!HeldReady(ref rec.Held, last)) return false;
         if (rec.ShownWaiting is not { } shown) return true;
         if (!shown.TryFinish(AtPlay(rec.Prediction, rec.Predicted), last, out var differences, out var skip)) return false;
         (rec.ShownDiff, rec.ShownSkip, rec.ShownWaiting) = (differences, skip, null);
         return true;
+    }
+
+    /// <summary>
+    /// The play's prediction made again as it went (<paramref name="held"/>: your picks, its auto-plays) is ready to check (decision #880): none made, or its
+    /// run over (its tabs read into it), or stopped (still pending: checked as such). False while its run's searches are still going, unless
+    /// <paramref name="last"/>: that ask stops them (decision #677).
+    /// </summary>
+    internal static bool HeldReady(ref (List<TabSpec> Tabs, CardPrediction Prediction)? held, bool last)
+    {
+        if (held is not { Prediction.FinishLater: { } finish } running) return true;
+        if (finish(last) is { } finished)
+        {
+            held = (finished, running.Prediction);
+            return true;
+        }
+        return last || running.Prediction.FinishLater == null;
     }
 
     /// <summary>
@@ -735,8 +757,18 @@ public sealed partial class ProcAudit
         if (picksUnread == null && (hasPicks || madeAutoPlays != null))
         {
             var picked = hasPicks ? madePicks : Array.Empty<IReadOnlyList<SimPickedCard>>();
-            if (captured && prediction!.AsPicked?.Invoke(picked, madeAutoPlays ?? Array.Empty<SimMadeAutoPlay>()) is { } asPicked)
+            if (captured && (rec.Held ?? prediction!.AsPicked?.Invoke(picked, madeAutoPlays ?? Array.Empty<SimMadeAutoPlay>())) is { } asPicked)
+            {
+                // Its run's searches still going past the frame's wait (decision #880): the play waits for them, as for its own prediction's (decision #298),
+                // and is checked once they're over (ReadyToCheck), or as pending at the last ask.
+                if (rec.Held == null && asPicked.Prediction.FinishLater != null)
+                {
+                    rec.Held = asPicked;
+                    _waiting.Add((rec, hist, 0));
+                    return;
+                }
                 (predicted, prediction) = (asPicked.Tabs, asPicked.Prediction);
+            }
             else
             {
                 if (hasPicks) picksUnread = SkipReason.PicksNotMadeAgain;

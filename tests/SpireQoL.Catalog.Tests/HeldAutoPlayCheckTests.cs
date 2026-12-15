@@ -1,5 +1,6 @@
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using SpireQoL.Sim;
 using Xunit;
@@ -89,6 +90,58 @@ public class HeldAutoPlayCheckTests
         Assert.NotEmpty(held);
         Assert.All(held, branch => Assert.Equal(SimEngine.AutoPlayNotFollowed, branch.Unmodelled));
         Assert.Equal(Telemetry.SkipReason.AutoPlayNotFollowed, Diagnostics.ProcAudit.Unmodelled(SimEngine.AutoPlayNotFollowed));
+    }
+
+    /// <summary>
+    /// A held prediction whose run's searches outlived the frame's wait (decision #880): its finisher, as CardPredictions.FinishAsPicked makes it, answers null
+    /// while they run, its tabs once they're over (the prediction no longer pending), and at the last ask stops them and removes itself (still pending).
+    /// </summary>
+    private static (List<Cards.TabSpec> Tabs, Combat.CardPrediction Prediction) Running(CardModel card, Func<bool> over)
+    {
+        var prediction = new Combat.CardPrediction { Card = card, SimPending = true };
+        var tabs = new List<Cards.TabSpec>();
+        prediction.FinishLater = last =>
+        {
+            if (!over())
+            {
+                if (last) prediction.FinishLater = null;
+                return null;
+            }
+            prediction.SimPending = false;
+            prediction.FinishLater = null;
+            return tabs;
+        };
+        return (new List<Cards.TabSpec>(), prediction);
+    }
+
+    [Fact]
+    public void AHeldRunStillGoingIsWaitedForAndReadOnceItsOver()
+    {
+        GameModels.EnsureLoaded();
+        var gameFight = new GameFight();
+        var over = false;
+        (List<Cards.TabSpec> Tabs, Combat.CardPrediction Prediction)? held = Running(gameFight.Add<Havoc>(), () => over);
+        var before = held.Value.Tabs;
+        Assert.False(Diagnostics.ProcAudit.HeldReady(ref held, last: false));
+        over = true;
+        Assert.True(Diagnostics.ProcAudit.HeldReady(ref held, last: false));
+        Assert.NotSame(before, held!.Value.Tabs);
+        Assert.False(held.Value.Prediction.SimPending);
+        Assert.Null(held.Value.Prediction.FinishLater);
+    }
+
+    [Fact]
+    public void AHeldRunStillGoingAtTheLastAskIsCheckedAsPending()
+    {
+        GameModels.EnsureLoaded();
+        var gameFight = new GameFight();
+        (List<Cards.TabSpec> Tabs, Combat.CardPrediction Prediction)? held = Running(gameFight.Add<Havoc>(), () => false);
+        Assert.True(Diagnostics.ProcAudit.HeldReady(ref held, last: true));
+        Assert.True(held!.Value.Prediction.SimPending);
+        Assert.Null(held.Value.Prediction.FinishLater);
+        // None made, or one finished at once: ready.
+        (List<Cards.TabSpec> Tabs, Combat.CardPrediction Prediction)? none = null;
+        Assert.True(Diagnostics.ProcAudit.HeldReady(ref none, last: false));
     }
 
     [Fact]
