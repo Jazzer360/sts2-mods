@@ -2912,10 +2912,10 @@ public sealed class ReadModel : SimModel
             {
                 var tells = skipped.Tells;
                 var source = skipped.Why;
-                var name = Name;
+                var powerTold = skipped.PowerTold;
                 return args =>
                 {
-                    SimEngine.SkipHeard(args.State, tells, args.Owner, source, name);
+                    SimEngine.SkipHeard(args.State, tells, args.Owner, source, powerTold);
                     return One(args.State);
                 };
             }

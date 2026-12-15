@@ -1217,6 +1217,13 @@ public sealed record UnknownStep(string Why) : HookStep
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Tells { get; init; }
 
+    /// <summary>
+    /// The power class whose change the power hooks among its Tells are about (SkipListening.PowerToldOf, decision #882: Hibernate's decrement of itself);
+    /// SkipListening.AnyPower where a command may tell one about another power; null where it tells none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PowerTold { get; init; }
+
     /// <summary>What it leaves unknown from where it runs (decision #515): the whole simulation (All), or only what reads what its code changes.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public UnknownScope Scope { get; init; }
@@ -2389,6 +2396,13 @@ public sealed record TurnEndGap(string Name, string Why)
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Tells { get; init; }
+
+    /// <summary>
+    /// The power class whose change the power hooks among its Tells are about (SkipListening.PowerToldOf, decision #882: Hibernate's decrement of itself);
+    /// SkipListening.AnyPower where a command may tell one about another power; null where it tells none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PowerTold { get; init; }
 }
 
 /// <summary>
@@ -2421,6 +2435,13 @@ public sealed record TurnStartGap(string Name, string Why)
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Tells { get; init; }
+
+    /// <summary>
+    /// The power class whose change the power hooks among its Tells are about (SkipListening.PowerToldOf, decision #882: Hibernate's decrement of itself);
+    /// SkipListening.AnyPower where a command may tell one about another power; null where it tells none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PowerTold { get; init; }
 }
 
 /// <summary>
@@ -2464,6 +2485,13 @@ public sealed record SkipListener(string Name, string Hook)
     /// <summary>Where it doesn't follow: the hooks the commands its code there calls set off in turn (Feel No Pain's block: AfterBlockGained).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Tells { get; init; }
+
+    /// <summary>
+    /// The power class whose change the power hooks among its Tells are about (decision #882: Artifact's decrement of itself); SkipListening.AnyPower where a
+    /// command may tell one about another power; null where it tells none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PowerTold { get; init; }
 }
 
 /// <summary>
@@ -2477,6 +2505,12 @@ public sealed record SkipListening(IReadOnlyList<string> DrawTells, IReadOnlyLis
 
     /// <summary>A hook in a Tells list where what a command sets off couldn't be read from its code: any listener may hear it.</summary>
     public const string NotRead = "(not read)";
+
+    /// <summary>
+    /// A PowerTold where a command may tell a power's hook about a power other than its teller's own (decision #882): every listener that hears only its own
+    /// changes (SkipListener.OnlyItsOwn) may hear it.
+    /// </summary>
+    public const string AnyPower = "(any power)";
 }
 
 /// <summary>How hook programs are written as JSON (the simulator tests' read models: Cases/read-models.json).</summary>

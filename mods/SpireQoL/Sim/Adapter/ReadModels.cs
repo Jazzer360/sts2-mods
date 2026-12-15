@@ -309,6 +309,40 @@ public static partial class ReadModels
         return tells.ToList();
     }
 
+    /// <summary>
+    /// The power class whose change the power hooks <paramref name="commands"/> tell are about (decision #882), for SkipListener.OnlyItsOwn: a listener
+    /// whose guard tests the power told is itself hears only that class's. A one-parameter PowerCmd command in a body a projection goes past acts on its
+    /// teller's own power (ForecastCommands keeps one only where it's given the model itself: PowerCmd.Decrement(this)), so what it tells is
+    /// <paramref name="teller"/>'s; any other command that tells a power's hook (another command's power command in turn) may be about any power
+    /// (SkipListening.AnyPower). Null where none tells a power's hook (PowerHooks).
+    /// </summary>
+    internal static string? ForecastPowerTold(Type teller, IEnumerable<CodeMember> commands, Func<MethodBase, List<CodeOp>> read)
+    {
+        var powerHooks = PowerHooks(teller.Assembly);
+        string? told = null;
+        foreach (var command in commands)
+        {
+            if (HooksTold(teller.Assembly, command, read) is not { } hooks || !hooks.Any(powerHooks.Contains)) continue;
+            if (command is not { DeclaringType: "PowerCmd", ParameterCount: 1 }) return Sim.SkipListening.AnyPower;
+            told = teller.Name;
+        }
+        return told;
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Assembly, IReadOnlySet<string>> PowerHooksCache = new();
+
+    /// <summary>
+    /// The listeners' hooks about a power (decision #882): AbstractModel's virtual methods that take a PowerModel (AfterPowerAmountChanged,
+    /// BeforePowerAmountChanged, AfterModifyingPowerAmountReceived...), read from the game's model class.
+    /// </summary>
+    internal static IReadOnlySet<string> PowerHooks(Assembly game) => PowerHooksCache.GetOrAdd(game, assembly =>
+    {
+        var model = assembly.GetType("MegaCrit.Sts2.Core.Models.AbstractModel");
+        if (model == null) return new HashSet<string>(StringComparer.Ordinal);
+        return model.GetMethods(AllMembers).Where(method => method.IsVirtual && method.GetParameters().Any(parameter => parameter.ParameterType.Name == "PowerModel"))
+            .Select(method => method.Name).ToHashSet(StringComparer.Ordinal);
+    });
+
     /// <summary>An instruction that loads the model itself: this (ldarg.0), an async body's &lt;&gt;4__this, or a local holding it.</summary>
     private static bool IsThis(CodeOp instruction, HashSet<int> thisLocals) =>
         instruction.OpCode == System.Reflection.Emit.OpCodes.Ldarg_0 && instruction.Member == null
@@ -384,6 +418,7 @@ public static partial class ReadModels
             gaps.Add(new TurnEndGap(type.Name, why)
             {
                 ActsForAnEnemy = forEnemy, ActsForAPlayer = forPlayer, ForecastIgnores = skipped != null, Tells = skipped == null ? null : ForecastTells(type.Assembly, skipped, read),
+                PowerTold = skipped == null ? null : ForecastPowerTold(type, skipped, read),
             });
         }
         return gaps;
@@ -458,6 +493,7 @@ public static partial class ReadModels
             gaps.Add(new TurnStartGap(type.Name, why)
             {
                 ActsForAnEnemy = forEnemy, ActsForAPlayer = forPlayer, ForecastIgnores = skipped != null, Tells = skipped == null ? null : ForecastTells(type.Assembly, skipped, read),
+                PowerTold = skipped == null ? null : ForecastPowerTold(type, skipped, read),
             });
         }
         return gaps;

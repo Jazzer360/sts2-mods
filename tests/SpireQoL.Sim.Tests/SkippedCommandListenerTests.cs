@@ -58,7 +58,7 @@ public class SkippedCommandListenerTests
         Assert.Equal(new[] { 6 }, audited.Lands);
         var drawn = Board();
         drawn.You.Relics = drawn.You.Relics.With(RelicId.DarkstonePeriapt, 0);
-        SimEngine.SkipHeard(drawn, SimModels.DrawTells, Who.You, "a draw a projection leaves out", sourceClass: null, draws: 2, aDraw: true);
+        SimEngine.SkipHeard(drawn, SimModels.DrawTells, Who.You, "a draw a projection leaves out", powerTold: null, draws: 2, aDraw: true);
         Assert.Null(drawn.Unmodelled);
         var exhausted = Board();
         exhausted.You.Relics = exhausted.You.Relics.With(RelicId.DarkstonePeriapt, 0);
@@ -99,22 +99,23 @@ public class SkippedCommandListenerTests
 
     /// <summary>
     /// A chain of listeners of the tests' own (the game's classes, what each hears and tells written here): Feel No Pain hears the exhaust and, in turn, a
-    /// command on itself tells AfterPowerAmountChanged; <paramref name="ownChange"/> hears only a change of its own (OnlyItsOwn, decision #875) and may
-    /// change what a projection follows.
+    /// command tells AfterPowerAmountChanged about <paramref name="powerTold"/> (its PowerTold, decision #882: its own class for a command on itself);
+    /// <paramref name="ownChange"/> hears only a change of its own (OnlyItsOwn, decision #875) and may change what a projection follows.
     /// </summary>
-    private static Func<string, IReadOnlyList<SkipListener>> OwnChangeChain(PowerId ownChange) => hook => hook switch
+    private static Func<string, IReadOnlyList<SkipListener>> OwnChangeChain(PowerId ownChange, string powerTold) => hook => hook switch
     {
-        "AfterCardExhausted" => new[] { new SkipListener(PowerId.FeelNoPain.Name, hook) { OwnersOnly = true, Tells = new[] { "AfterPowerAmountChanged" } } },
+        "AfterCardExhausted" => new[] { new SkipListener(PowerId.FeelNoPain.Name, hook) { OwnersOnly = true, Tells = new[] { "AfterPowerAmountChanged" }, PowerTold = powerTold } },
         "AfterPowerAmountChanged" => new[] { new SkipListener(ownChange.Name, hook) { Follows = true, OnlyItsOwn = true } },
         _ => Array.Empty<SkipListener>(),
     };
 
-    private static SimState ExhaustHeardBy(PowerId ownChange, string sourceClass)
+    private static SimState ExhaustHeardBy(PowerId ownChange, string? powerTold, string? toldInTurn = null)
     {
         var state = Board();
         state.You.Relics = RelicSet.Empty;
         state.You.Powers = PowerSet.Empty.With(PowerId.FeelNoPain, amount: 3).With(ownChange, amount: 1);
-        SimEngine.SkipHeard(state, new[] { "AfterCardExhausted" }, Who.You, "a skipped exhaust", sourceClass, listenersOf: OwnChangeChain(ownChange));
+        SimEngine.SkipHeard(state, new[] { "AfterCardExhausted" }, Who.You, "a skipped exhaust", powerTold,
+            listenersOf: OwnChangeChain(ownChange, toldInTurn ?? PowerId.FeelNoPain.Name));
         return state;
     }
 
@@ -122,7 +123,7 @@ public class SkippedCommandListenerTests
     public void ALaterHopsOwnChangeIsHeardByItsOwnClass()
     {
         // Feel No Pain's own command tells AfterPowerAmountChanged of Feel No Pain: a listener of its own changes that is Feel No Pain hears it, whatever the source was.
-        var state = ExhaustHeardBy(PowerId.FeelNoPain, sourceClass: RelicId.ToastyMittens.Name);
+        var state = ExhaustHeardBy(PowerId.FeelNoPain, powerTold: null);
         Assert.Contains($"{PowerId.FeelNoPain.Name} hears AfterPowerAmountChanged", state.Unmodelled, StringComparison.Ordinal);
     }
 
@@ -130,8 +131,35 @@ public class SkippedCommandListenerTests
     public void ALaterHopsChangeIsntHeardByAnotherClassEvenTheSources()
     {
         // Anticipate hears only its own change; the one at the second hop is Feel No Pain's, so it isn't Anticipate's even where Anticipate's own code was the source.
-        Assert.Null(ExhaustHeardBy(PowerId.Anticipate, sourceClass: RelicId.ToastyMittens.Name).Unmodelled);
-        Assert.Null(ExhaustHeardBy(PowerId.Anticipate, sourceClass: PowerId.Anticipate.Name).Unmodelled);
+        Assert.Null(ExhaustHeardBy(PowerId.Anticipate, powerTold: null).Unmodelled);
+        Assert.Null(ExhaustHeardBy(PowerId.Anticipate, powerTold: PowerId.Anticipate.Name).Unmodelled);
+    }
+
+    [Fact]
+    public void AChangeOfAnotherPowerIsHeardByAListenerOfItsOwnChanges()
+    {
+        // Decision #882: a teller whose command may change a power other than its own (SkipListening.AnyPower) is heard by Anticipate at that hop, and a
+        // change the second hop's command makes to Anticipate itself is too; one it makes to Feel No Pain isn't.
+        Assert.Contains($"{PowerId.Anticipate.Name} hears AfterPowerAmountChanged", ExhaustHeardBy(PowerId.Anticipate, powerTold: null, toldInTurn: SkipListening.AnyPower).Unmodelled, StringComparison.Ordinal);
+        Assert.Contains($"{PowerId.Anticipate.Name} hears AfterPowerAmountChanged", ExhaustHeardBy(PowerId.Anticipate, powerTold: null, toldInTurn: PowerId.Anticipate.Name).Unmodelled, StringComparison.Ordinal);
+        Assert.Null(ExhaustHeardBy(PowerId.Anticipate, powerTold: null, toldInTurn: PowerId.FeelNoPain.Name).Unmodelled);
+    }
+
+    [Fact]
+    public void ASkippedBodysOwnPowerToldIsWhatAListenerOfItsOwnChangesHears()
+    {
+        // The source's own command (its PowerTold) tells AfterPowerAmountChanged at the first hop: Anticipate hears its own, and any power's, never another's.
+        static SimState Told(string powerTold)
+        {
+            var state = Board();
+            state.You.Relics = RelicSet.Empty;
+            state.You.Powers = PowerSet.Empty.With(PowerId.Anticipate, amount: 1);
+            SimEngine.SkipHeard(state, new[] { "AfterPowerAmountChanged" }, Who.You, "a skipped decrement", powerTold, listenersOf: OwnChangeChain(PowerId.Anticipate, PowerId.FeelNoPain.Name));
+            return state;
+        }
+        Assert.NotNull(Told(PowerId.Anticipate.Name).Unmodelled);
+        Assert.NotNull(Told(SkipListening.AnyPower).Unmodelled);
+        Assert.Null(Told(PowerId.Hibernate.Name).Unmodelled);
     }
 
     private static readonly ProjectedChoice[][] Jabs =

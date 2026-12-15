@@ -1892,6 +1892,7 @@ public static partial class HookReader
                 var unknown = new UnknownStep($"{_type.Name}'s {hook.Name} isn't read ({bodyGap.Text})")
                 {
                     When = when, ForecastIgnores = skipped != null, Tells = skipped == null ? null : ReadModels.ForecastTells(_type.Assembly, skipped, _read),
+                    PowerTold = skipped == null ? null : ReadModels.ForecastPowerTold(_type, skipped, _read),
                     Keeps = keeps is { Count: > 0 } ? keeps : null,
                 };
                 return (new HookProgram(name, new HookStep[] { unknown }), null, null);
@@ -3402,6 +3403,7 @@ public static partial class HookReader
                         new UnknownStep($"{_type.Name}'s pick of a card in its owner's hand, which only a projection reaches")
                         {
                             When = Condition(step.Condition), ForecastIgnores = true, Tells = ReadModels.ForecastTells(_type.Assembly, PickCommands(handPick), _read),
+                            PowerTold = ReadModels.ForecastPowerTold(_type, PickCommands(handPick), _read),
                         },
                     };
                 case ChoiceStep:

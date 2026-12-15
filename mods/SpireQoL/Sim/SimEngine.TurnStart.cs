@@ -58,7 +58,7 @@ public static partial class SimEngine
                     DeathCheck(branches);
                     // Its hand's draw comes after Hook.BeforeHandDraw: left out (decision #306), but what it sets off a listener may hear (decision #867).
                     if (hook == nameof(SimModel.BeforeHandDrawLate))
-                        branches.Do(branch => { if (branch.TakesPart(player)) SkipHeard(branch, SimModels.DrawTells, player, "the hand's draw as a turn starts", sourceClass: null, handDraw: true, draws: branch.Player(player) is { } drawer ? RoomIn(drawer) : 0, aDraw: true); });
+                        branches.Do(branch => { if (branch.TakesPart(player)) SkipHeard(branch, SimModels.DrawTells, player, "the hand's draw as a turn starts", powerTold: null, handDraw: true, draws: branch.Player(player) is { } drawer ? RoomIn(drawer) : 0, aDraw: true); });
                 });
         }
         Fighting(branches, () =>
@@ -110,7 +110,7 @@ public static partial class SimEngine
         }
         state.PowersAsTurnStarted = PowersAsTheyStand(state);
         YourTurnStartGaps(state);
-        TurnsSkippedCodeHeard(state, (name, enemyOwner) => SimModels.YourTurnStartSkipped(name, enemyOwner)?.Tells, "turn's-start code");
+        TurnsSkippedCodeHeard(state, (name, enemyOwner) => SimModels.YourTurnStartSkipped(name, enemyOwner) is { } gap ? (gap.Tells, gap.PowerTold) : null, "turn's-start code");
     }
 
     /// <summary>
@@ -167,12 +167,12 @@ public static partial class SimEngine
     /// isn't gone past for an owner of that kind; decision #308): what its commands set off, a listener on the board may hear (SkipHeard, decision #867).
     /// The players' powers, relics and pets' powers, and each living enemy's powers.
     /// </summary>
-    private static void TurnsSkippedCodeHeard(SimState state, Func<string, bool, IReadOnlyList<string>?> skipped, string what)
+    private static void TurnsSkippedCodeHeard(SimState state, Func<string, bool, (IReadOnlyList<string>? Tells, string? PowerTold)?> skipped, string what)
     {
         if (!state.ListenersOfSkipsUnknown) return;
         void Heard(string name, int owner)
         {
-            if (skipped(name, Who.IsEnemy(owner)) is { } tells) SkipHeard(state, tells, owner, $"{name}'s {what}", name);
+            if (skipped(name, Who.IsEnemy(owner)) is { Tells: { } tells } gap) SkipHeard(state, tells, owner, $"{name}'s {what}", gap.PowerTold);
         }
         foreach (var id in state.PlayerIds)
         {

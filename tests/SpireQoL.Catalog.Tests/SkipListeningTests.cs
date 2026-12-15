@@ -60,6 +60,56 @@ public class SkipListeningTests
         Assert.DoesNotContain(SkipListening.NotRead, listening.DrawTells);
     }
 
+    /// <summary>
+    /// Every body a projection goes past that tells a power's hook (a read model's skipped step, a turn's-start or turn's-end gap gone past, a listener's
+    /// answer) has the power that hook is about read (its PowerTold, decision #882): never SkipListening.AnyPower, a command whose power isn't its teller's
+    /// own. A command that acts on another power fails here until the class it acts on is read from it. Hibernate's decrement of itself and Artifact's
+    /// are their own; a body that tells no power's hook has none.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(HookProgramTests.Branches), MemberType = typeof(HookProgramTests))]
+    public void EveryPowerHookASkippedBodyTellsHasItsPowerRead(string branch)
+    {
+        var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
+        if (!File.Exists(path)) return; // no decompile here (docs/DEVELOPMENT.md "Decompiled game source")
+        var code = BranchCode.Of(path);
+        var powerHooks = ReadModels.PowerHooks(code.Assembly);
+        Assert.Contains(nameof(HookName.AfterPowerAmountChanged), powerHooks);
+        var bodies = new[]
+        {
+            HookProgramJson.Write(code.Specs()),
+            HookProgramJson.WriteTurnStartGaps(code.Reading("turn-start gaps", branchCode => ReadModels.TurnStartGaps(branchCode.Assembly.GetTypes(), branchCode.Read))),
+            HookProgramJson.WriteTurnEndGaps(code.Reading("turn-end gaps", branchCode => ReadModels.TurnEndGaps(branchCode.Assembly.GetTypes(), branchCode.Read))),
+            HookProgramJson.WriteSkipListening(Listening(code)),
+        };
+        var unread = new List<string>();
+        var read = new Dictionary<string, string>(StringComparer.Ordinal);
+        void Walk(System.Text.Json.Nodes.JsonNode? node, string within)
+        {
+            switch (node)
+            {
+                case System.Text.Json.Nodes.JsonArray array:
+                    foreach (var item in array) Walk(item, within);
+                    break;
+                case System.Text.Json.Nodes.JsonObject body:
+                    var name = body["Name"]?.GetValueKind() == System.Text.Json.JsonValueKind.String ? body["Name"]!.GetValue<string>() : within;
+                    if (body["Tells"] is System.Text.Json.Nodes.JsonArray tells && tells.Any(hook => powerHooks.Contains(hook!.GetValue<string>())))
+                    {
+                        var told = body["PowerTold"]?.GetValue<string>();
+                        if (told is null or SkipListening.AnyPower) unread.Add($"{name}: tells {string.Join(", ", tells.Select(hook => hook!.GetValue<string>()).Where(powerHooks.Contains))}, about {told ?? "no power read"}");
+                        else read[name] = told;
+                    }
+                    else Assert.Null(body["PowerTold"]);
+                    foreach (var (_, child) in body) Walk(child, name);
+                    break;
+            }
+        }
+        foreach (var json in bodies) Walk(System.Text.Json.Nodes.JsonNode.Parse(json), within: "");
+        Assert.True(unread.Count == 0, "Bodies a projection goes past that tell a power's hook about a power not read (read the class each command acts on):\n" + string.Join("\n", unread));
+        Assert.Equal(nameof(ArtifactPower), read[nameof(ArtifactPower)]);
+        Assert.Equal(nameof(HibernatePower), read[nameof(HibernatePower)]);
+    }
+
     /// <summary>Toasty Mittens' pick (decision #866) is gone past by a projection, with what its commands set off.</summary>
     [Fact]
     public void ASkippedBodyKeepsWhatItsCommandsSetOff()

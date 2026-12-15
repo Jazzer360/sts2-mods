@@ -232,6 +232,7 @@ public static partial class ReadModels
             NotOnTheHandDraw = refused.Contains(HookFact.HandDraw),
             OnlyIntoTheDeck = facts.Contains(HookFact.MovedIntoTheDeck),
             Tells = commands == null ? null : ForecastTells(type.Assembly, commands, read),
+            PowerTold = commands == null ? null : ForecastPowerTold(type, commands, read),
         };
     }
 

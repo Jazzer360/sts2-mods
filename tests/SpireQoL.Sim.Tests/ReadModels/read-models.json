@@ -20116,7 +20116,8 @@
               "AfterModifyingPowerAmountReceived",
               "AfterPowerAmountChanged",
               "BeforePowerAmountChanged"
-            ]
+            ],
+            "PowerTold": "HibernatePower"
           }
         ]
       }
