@@ -77,6 +77,28 @@ public class WholeHandSlyTests
     }
 
     [Fact]
+    public void HeldToTheGamesPlayItIsTheEnemyTheGameAimedItAt()
+    {
+        // The play check's run (decision #738): the game logged the Sly card's play at the second enemy, so the branch where it hit the first is left out.
+        var board = Board(handCount: 1 + 1, drawPile: 3, enemies: 2);
+        var play = Gamble(new SimDrawGroup(Sly(enemyIds: [1, 2]), Count: 1));
+        var held = board.WithMadeAutoPlays(new[] { new SimMadeAutoPlay(HandId: 0, new[] { "sly" }, Target: 2) });
+        var branch = Assert.Single(ThePlay.Leaves(held, play));
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal((50, 46), (branch.Enemy(id: 1)!.Hp, branch.Enemy(id: 2)!.Hp));
+    }
+
+    [Fact]
+    public void HeldToAPlayNoBranchMakesItIsUnknown()
+    {
+        // The game logged a play of a card the discard didn't take (made during the play, say): no branch plays it, so the play is unknown, never passed.
+        var board = Board(handCount: 1 + 1, drawPile: 3, enemies: 2);
+        var play = Gamble(new SimDrawGroup(Sly(enemyIds: [1, 2]), Count: 1));
+        var held = board.WithMadeAutoPlays(new[] { new SimMadeAutoPlay(HandId: 0, new[] { "another" }, Target: 2) });
+        Assert.All(ThePlay.Leaves(held, play), branch => Assert.Equal(SimEngine.AutoPlayNotFollowed, branch.Unmodelled));
+    }
+
+    [Fact]
     public void ItsDrawsComeFirstSoTheSlyCardsOwnPlayFindsTheDrawPileAsTheyLeftIt()
     {
         // A Sly card that draws 2 as it plays (Reflex), 2 cards in your draw pile: the Gamble draws both, then the Sly card's draws shuffle your discard pile

@@ -88,6 +88,34 @@ public class PickFromHandTests
     }
 
     [Fact]
+    public void ASlyCardYourPickDiscardedIsHeldToTheGamesPlayOfIt()
+    {
+        // The play check's run (decisions #438, #738): Survivor's pick held to the Sly card the game shows you picked, and its play to the enemy the game aimed
+        // it at: one branch, the second enemy hit. Held to the plain card picked instead, nothing plays itself.
+        var sly = new SimDrawCard("sly") { Sly = true, FromPile = new SimHandCard { Name = "Flick", IsAttack = true, Plays = { SlyHit(enemyId: 1), SlyHit(enemyId: 2) } } };
+        var board = Board(handCount: 1 + 2);
+        board.Enemies.Add(new SimEnemy { Id = 2, Name = "E2", Hp = 50 });
+        var play = Picks(CardEvent.Discarded, new SimDrawGroup(Plain, Count: 1), new SimDrawGroup(sly, Count: 1));
+        Assert.Equal(3, SimEngine.Run(board, play).Branches.Count);
+        var picked = new IReadOnlyList<SimPickedCard>[] { new[] { new SimPickedCard(HandId: 0, Profile: "sly") } };
+        var held = board.WithMadePicks(picked).WithMadeAutoPlays(new[] { new SimMadeAutoPlay(HandId: 0, new[] { "sly" }, Target: 2) });
+        var branch = Assert.Single(ThePlay.Leaves(held, play));
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal((50, 46), (branch.Enemy(id: 1)!.Hp, branch.Enemy(id: 2)!.Hp));
+        var plain = board.WithMadePicks(new IReadOnlyList<SimPickedCard>[] { new[] { new SimPickedCard(HandId: 0, Profile: "plain") } });
+        var none = Assert.Single(ThePlay.Leaves(plain, play));
+        Assert.Equal((50, 50), (none.Enemy(id: 1)!.Hp, none.Enemy(id: 2)!.Hp));
+    }
+
+    /// <summary>A Sly card's play from your discard pile that deals 4 to <paramref name="enemyId"/>.</summary>
+    private static SimPlay SlyHit(int enemyId) => new()
+    {
+        Name = "Flick", IsAttack = true, AutoPlay = true, HandDelta = 0, TargetId = enemyId,
+        Card = new SimCardPlay(new SimCard("Flick", SimCardType.Attack), Who.You, Target: enemyId, PlayIndex: 0, PlayCount: 1, AutoPlay: true),
+        Body = { new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 0m, SimProps.Move) { BaseOn = new Dictionary<int, decimal> { [enemyId] = 4 }, Fixed = true }) { TargetId = enemyId } },
+    };
+
+    [Fact]
     public void ASlyCardWhosePlayIsntBuiltIsUnknownInItsWayOfPicking()
     {
         // The Sly card's play isn't built: the way that discards it is unknown, never silently a card that does nothing.

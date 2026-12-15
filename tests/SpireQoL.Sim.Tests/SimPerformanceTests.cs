@@ -539,6 +539,32 @@ public class SimPerformanceTests
         Assert.Equal("the work cap", outcome.CapHit);
         Assert.Equal(20_001, outcome.Steps);
     }
+
+    /// <summary>
+    /// The same play as the play check makes it again, held to the cards the game auto-played (decision #738; decision #879): seven of its draw pile's cards
+    /// in turn (your hand's seven other cards exhausted, as many played off the top; its three unplayable cards not among them), each auto-play following
+    /// only the card the game played next. Where the
+    /// shown search stops at the work cap, the held one finishes with nothing unknown, so the play is checked. Measured: 4,475 steps, 1,161 copies, 186
+    /// states held at most, 11 branches (rolls inside the cards' own plays); its limits about 25% over.
+    /// </summary>
+    [Fact]
+    public void TheDevilsPlayHeldToTheCardsTheGamePlayedFinishes()
+    {
+        var (state, play) = CapCase("the-devil-work-cap.json");
+        var made = new[] { "StrikeFool", "KiWhip", "WahBlast", "ChoBarbs", "KiRest", "RainShot", "Jest" }.Select(name =>
+        {
+            var card = state.You.Draw!.Rest.First(group => group.Card.Key.StartsWith(name + "+", StringComparison.Ordinal)).Card;
+            var aimed = card.FromPile!.Plays.FirstOrDefault(cardPlay => cardPlay.TargetId >= 0);
+            return new SimMadeAutoPlay(HandId: 0, new[] { card.Key }, aimed?.TargetId ?? Who.None);
+        }).ToList();
+        var outcome = SimEngine.Run(state.WithMadeAutoPlays(made), SimScript.Of(play), new SimWork());
+        _out.WriteLine($"The Devil held: {outcome.CapHit ?? "finished"}, steps {outcome.Steps}, copies {outcome.Copies}, most held {outcome.PeakHeld}, branches {outcome.Branches.Count}");
+        Assert.False(outcome.Truncated);
+        Assert.Empty(outcome.UnmodelledReasons);
+        Assert.InRange(outcome.Steps, 1, 5_600);
+        Assert.InRange(outcome.Copies, 1, 1_450);
+        Assert.InRange(outcome.PeakHeld, 1, 235);
+    }
 }
 
 /// <summary>SimPerformanceTests' collection: run after the suite's other tests, with none of them beside it (decision #705).</summary>
