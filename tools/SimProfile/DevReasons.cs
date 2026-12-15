@@ -6,7 +6,8 @@ namespace SimProfile;
 /// <summary>
 /// Why your own play's checks went unchecked and its predictions unknown (decision #868), from the dev folder: every session's skip reasons
 /// (sessions.jsonl: each check's totals, by audit) and every stream's predictions' unknown reasons (stream-*.jsonl: a check's `unknown`, SimState.Unmodelled
-/// over its branches; read a line at a time, as a stream runs to 140 MB). Only the current versions by default (the newest minor line the data has:
+/// over its branches; read a line at a time, as a stream runs to 140 MB), each check once (a play's at its done line: its skip lines carry the same
+/// reasons) with the cards a play's were met on (decision #873). Only the current versions by default (the newest minor line the data has:
 /// 2.2.0 on when its newest is 2.2.1), from a version on with --since, every one with --all-versions; each reason with the oldest and newest version it
 /// came from, so a reason only older builds gave reads as likely fixed. A session's skip is grouped as today's build declares its reason
 /// (Telemetry/SkipReasons.cs, read from the repo): a gap, held by something else, or nothing to check; a reason today's build no longer gives is apart.
@@ -20,6 +21,9 @@ internal static class DevReasons
         public int Count;
         public Version Oldest = new(int.MaxValue, 0);
         public Version Newest = new(0, 0);
+
+        /// <summary>The cards a play check's reason was met on, with how often (empty for the other audits).</summary>
+        public readonly Dictionary<string, int> Cards = new(StringComparer.Ordinal);
 
         public void Add(Version version, int count)
         {
@@ -88,18 +92,33 @@ internal static class DevReasons
         {
             if (!Kept(version)) continue;
             streamsKept++;
+            // A play's skip lines come before its done line, at its time, each with its card (ProcAudit.Report): the card its done line's reasons are counted on.
+            var playCard = (Time: double.NaN, Card: (string?)null);
             foreach (var line in Lines(file))
             {
                 if (!line.Contains("\"unknown\":[", StringComparison.Ordinal) || Parse(line) is not { } check) continue;
                 if (!check.TryGetProperty("unknown", out var reasons) || reasons.ValueKind != JsonValueKind.Array || reasons.GetArrayLength() == 0) continue;
-                checksCarrying++;
                 var audit = Text(check, "audit") ?? "?";
+                var kind = Text(check, "kind");
+                var time = check.TryGetProperty("t", out var at) && at.ValueKind == JsonValueKind.Number ? at.GetDouble() : double.NaN;
+                // A play is one check, counted at its done line; its skip lines only say its card.
+                if (audit == "play" && kind == "check-skipped")
+                {
+                    playCard = (time, Text(check, "detail"));
+                    continue;
+                }
+                checksCarrying++;
+                // A play's done line names its card where it matched, the first issue's kind where it didn't: then its skip lines' card.
+                var card = audit != "play" ? null
+                    : check.TryGetProperty("matched", out var matched) && matched.ValueKind == JsonValueKind.True ? Text(check, "detail")
+                    : playCard.Time.Equals(time) ? playCard.Card : null;
                 foreach (var reason in reasons.EnumerateArray())
                 {
                     if (reason.GetString() is not { } why) continue;
                     var key = $"{audit}\t{why}";
                     if (!unknown.TryGetValue(key, out var counted)) unknown[key] = counted = new Counted();
                     counted.Add(version!, count: 1);
+                    if (card != null) counted.Cards[card] = counted.Cards.GetValueOrDefault(card) + 1;
                 }
             }
         }
@@ -109,7 +128,7 @@ internal static class DevReasons
         Console.WriteLine($"  checks: {string.Join(", ", checkedBy.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key} {pair.Value.Checked} checked, {pair.Value.Skipped} skipped"))}");
         Console.WriteLine($"  skips by group: {string.Join(", ", groups.OrderByDescending(pair => pair.Value).Select(pair => $"{pair.Key} {pair.Value}"))}");
         Print("Gap skips by reason (sessions; each skip counted; versions: the oldest and newest it came from):", gaps, top);
-        Print("Predictions unknown by reason (streams' checks; each check once; a check can have several reasons):", unknown, top,
+        Print("Predictions unknown by reason (streams' checks; each check once; a check can have several reasons; a play's with the cards it was met on):", unknown, top,
             checksCarrying == 0 ? "  none: no check in these streams carried a reason" : $"  checks with a reason: {checksCarrying}");
         if (retired.Count > 0) Print("Gap skips whose reason today's build no longer gives as a gap (fixed, regrouped or reworded since):", retired, top);
         return 0;
@@ -125,7 +144,8 @@ internal static class DevReasons
         {
             var parts = key.Split('\t', 2);
             var versions = counted.Oldest == counted.Newest ? $"{counted.Oldest}" : $"{counted.Oldest}-{counted.Newest}";
-            Console.WriteLine($"  {counted.Count,6}  {versions,-13} {parts[0],-9} {parts[1]}");
+            var cards = string.Join(", ", counted.Cards.OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key, StringComparer.Ordinal).Take(5).Select(pair => $"{pair.Key} {pair.Value}"));
+            Console.WriteLine($"  {counted.Count,6}  {versions,-13} {parts[0],-9} {parts[1]}{(cards.Length > 0 ? $"  [{cards}]" : "")}");
         }
     }
 
@@ -140,8 +160,8 @@ internal static class DevReasons
     }
 
     /// <summary>
-    /// Today's skip reasons and their groups, read from the repo's Telemetry/SkipReasons.cs (decision #578: NothingToCheck, HeldBy, Gap), as
-    /// scripts/unknown-reasons.mjs reads them; empty where the repo isn't found (then every reason counts as a gap).
+    /// Today's skip reasons and their groups, read from the repo's Telemetry/SkipReasons.cs (decision #578: NothingToCheck, HeldBy, Gap);
+    /// empty where the repo isn't found (then every reason counts as a gap).
     /// </summary>
     private static Dictionary<string, string> Declared()
     {

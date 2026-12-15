@@ -71,7 +71,7 @@ public sealed class DevSinkTests : IDisposable
     [Fact]
     public void ACheckSaysWhyItsPredictionWasUnknownAndLeavesItOutWhereItWasKnown()
     {
-        // Decision #687: a play or enemy-turn check carries its prediction's SimState.Unmodelled reasons, so scripts/unknown-reasons.mjs can rank them.
+        // Decision #687: a play or enemy-turn check carries its prediction's SimState.Unmodelled reasons, so SimProfile --reasons can rank them (decision #873).
         var reasons = new[] { "CreativeAiPower's BeforeHandDraw isn't read", "not modelled: Apotheosis upgrades cards in hand" };
         using (var doc = JsonDocument.Parse(DevSink.Line(seconds: 1, new CheckDone(Audits.Play, Turn: 2, Matched: true, "Strike") { Unknown = CheckSkipped.UnknownOf(reasons) })))
             Assert.Equal(reasons, doc.RootElement.GetProperty("unknown").EnumerateArray().Select(reason => reason.GetString()).ToArray());

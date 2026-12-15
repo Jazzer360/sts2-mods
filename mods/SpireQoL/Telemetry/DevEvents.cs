@@ -70,7 +70,7 @@ public sealed record CheckSkipped(string Audit, int Turn, [property: System.Text
     /// <summary>
     /// Why the prediction this check is about was unknown, where it was (decision #687): its simulation's <c>SimState.Unmodelled</c> reasons over
     /// every branch (a hook the reader stops before is one: its UnknownStep's reason), the play's every target for a play check, the forecast's for
-    /// the enemy turn's; null (left out of the line) where it was known. Diagnostics only: <c>scripts/unknown-reasons.mjs</c> ranks them across the
+    /// the enemy turn's; null (left out of the line) where it was known. Diagnostics only: SimProfile's <c>--reasons</c> ranks them across the
     /// streams, so the gaps players meet most are the next to close.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

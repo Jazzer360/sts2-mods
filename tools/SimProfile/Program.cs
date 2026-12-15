@@ -26,7 +26,8 @@ internal static class Program
           --unknowns [DIR]   only: your dev reports' unknowns, each reason a simulation of theirs left unmodelled, ranked by the reports it's in
                              (their forecasts from sim_state and sim_state_after, and their play from sim_state; default DIR as --reports)
           --reasons [DIR]    only: why your dev sessions' checks were skipped (sessions.jsonl) and their predictions unknown (stream-*.jsonl),
-                             each reason with the oldest and newest mod version it came from, most first (default DIR: %USERPROFILE%\SpireQoL-dev);
+                             each reason with the oldest and newest mod version it came from and a play's with its cards, most first
+                             (default DIR: %USERPROFILE%\SpireQoL-dev);
                              the current versions only (the newest minor line there) unless --since VERSION or --all-versions; --top N rows (40)
         """;
 
