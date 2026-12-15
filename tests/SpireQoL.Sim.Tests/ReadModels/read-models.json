@@ -3984,15 +3984,128 @@
         "Hook": "AfterSideTurnStart",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "BoomingConch\u0027s AfterSideTurnStart isn\u0027t read (gap: tests combatState.RunState.CurrentRoom)",
-            "ForecastIgnores": true,
-            "Tells": [
-              "AfterModifyingEnergyGain"
-            ],
+            "$kind": "FlashStep",
             "When": {
-              "$kind": "HookFactValue",
-              "Fact": "TakesPart"
+              "$kind": "HookBound",
+              "Name": "Math#2"
+            }
+          },
+          {
+            "$kind": "GainEnergyStep",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "Energy",
+              "Canonical": 1
+            },
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Math#2"
+            }
+          }
+        ],
+        "Bound": [
+          {
+            "Name": "Math",
+            "Value": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterSideTurnStart\u003Ed__7.MoveNext:002A",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "TakesPart"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterSideTurnStart\u003Ed__7.MoveNext:0042",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "LessOrEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "Name": "Math#2",
+            "Value": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookBound",
+                "Name": "Math"
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterSideTurnStart\u003Ed__7.MoveNext:006B",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "Or",
+                    "Left": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookBound",
+                        "Name": "Math"
+                      },
+                      "Right": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "\u003CAfterSideTurnStart\u003Ed__7.MoveNext:005A",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookField",
+                              "Field": "Board.combatState.RunState.CurrentRoom"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Right": {
+                      "$kind": "HookMath",
+                      "Operation": "And",
+                      "Left": {
+                        "$kind": "HookBound",
+                        "Name": "Math"
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "\u003CAfterSideTurnStart\u003Ed__7.MoveNext:0069:value",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "NotEqual",
+                          "Left": {
+                            "$kind": "HookField",
+                            "Field": "Board.combatState.RunState.CurrentRoom.RoomType != Elite"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         ]
@@ -50866,11 +50979,109 @@
         "Hook": "BeforeSideTurnStart",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "TormentousCollar\u0027s BeforeSideTurnStart isn\u0027t read (gap: tests this.Owner.RunState.CurrentRoom)",
+            "$kind": "FlashStep",
             "When": {
-              "$kind": "HookFactValue",
-              "Fact": "TakesPart"
+              "$kind": "HookBound",
+              "Name": "Math"
+            }
+          },
+          {
+            "$kind": "ApplyPowerStep",
+            "Power": "WeakPower",
+            "Target": "AllEnemies",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "WeakPower",
+              "Canonical": 2
+            },
+            "GoesAtZero": false,
+            "Debuff": true,
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Math"
+            }
+          }
+        ],
+        "Bound": [
+          {
+            "Name": "Math",
+            "Value": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CBeforeSideTurnStart\u003Ed__6.MoveNext:0036",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Or",
+                      "Left": {
+                        "$kind": "HookNot",
+                        "Inner": {
+                          "$kind": "HookTest",
+                          "At": "\u003CBeforeSideTurnStart\u003Ed__6.MoveNext:0025",
+                          "Test": {
+                            "$kind": "HookMath",
+                            "Operation": "NotEqual",
+                            "Left": {
+                              "$kind": "HookField",
+                              "Field": "Board.this.Owner.RunState.CurrentRoom"
+                            },
+                            "Right": {
+                              "$kind": "HookConstant",
+                              "Value": 0
+                            }
+                          }
+                        }
+                      },
+                      "Right": {
+                        "$kind": "HookTest",
+                        "At": "\u003CBeforeSideTurnStart\u003Ed__6.MoveNext:0034:value",
+                        "Test": {
+                          "$kind": "HookMath",
+                          "Operation": "NotEqual",
+                          "Left": {
+                            "$kind": "HookField",
+                            "Field": "Board.this.Owner.RunState.CurrentRoom.RoomType != Elite"
+                          },
+                          "Right": {
+                            "$kind": "HookConstant",
+                            "Value": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CBeforeSideTurnStart\u003Ed__6.MoveNext:0053",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TakesPart"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeSideTurnStart\u003Ed__6.MoveNext:006B",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "LessOrEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
             }
           }
         ]

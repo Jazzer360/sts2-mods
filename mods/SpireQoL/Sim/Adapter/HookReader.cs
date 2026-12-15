@@ -5075,7 +5075,7 @@ public static partial class HookReader
         /// <summary>
         /// A test of the run and the model's own state alone (decision #594), fixed for the fight: built of constants, its own questions (a method of its
         /// class that only asks, Get/Is/Has/Can, with such arguments: Fur Coat's GetMarkedCoords(), whose marks only its hooks outside fights set) and the
-        /// room its owner's run is in (base.Owner.RunState.CurrentMapPoint: the one thing of the run the adapter's evaluator reads), and what they're asked
+        /// room its owner's run is in (base.Owner.RunState.CurrentMapPoint, or its CurrentRoom: the one thing of the run the adapter's evaluator reads), and what they're asked
         /// (Contains, a property, a field). Never a hook's parameter, the fight, a creature, anything else of the run, or its own plain state (a field its
         /// fight hooks may store).
         /// </summary>
@@ -5090,8 +5090,14 @@ public static partial class HookReader
                         return true;
                     case CompareValue compare:
                         return Fixed(compare.Left) && Fixed(compare.Right);
-                    // The room the run is in, the one thing of the run the evaluator reads.
-                    case QueryValue { Name: "CurrentMapPoint", IsProperty: true, Of: QueryValue { Name: "RunState", IsProperty: true, Of: QueryValue { Name: "Owner", IsProperty: true, Of: NamedValue { Name: "this" } } } }:
+                    // The room the run is in, the one thing of the run the evaluator reads: where the map shows you, or the room itself (decision #877:
+                    // Tormentous Collar's base.Owner.RunState.CurrentRoom, tested for an elite's), which a fight never leaves.
+                    case QueryValue { Name: "CurrentMapPoint" or "CurrentRoom", IsProperty: true, Of: QueryValue { Name: "RunState", IsProperty: true, Of: QueryValue { Name: "Owner", IsProperty: true, Of: NamedValue { Name: "this" } } } }:
+                        reaches = true;
+                        return true;
+                    // The fight's run's room (decision #877: Booming Conch's combatState.RunState.CurrentRoom): a relic's owner's run is the fight's, so it's
+                    // that room, asked through its owner's run where the adapter decides it (TheOwnersRun).
+                    case QueryValue { Name: "CurrentRoom", IsProperty: true, Of: QueryValue { Name: "RunState", IsProperty: true, Of: { } fight } } when IsTheFight(fight):
                         reaches = true;
                         return true;
                     case QueryValue { Of: NamedValue { Name: "this" }, IsProperty: false, Name: var asked } own when own.Type == _type.Name && AsksOnly(asked):
@@ -5105,6 +5111,17 @@ public static partial class HookReader
             }
             return Fixed(test) && reaches;
         }
+
+        /// <summary>
+        /// A relic's test of the fight's run (FixedForTheFight) asked through its owner's run, the same run (decision #877: Booming Conch's
+        /// combatState.RunState.CurrentRoom as base.Owner.RunState.CurrentRoom), as the adapter's evaluator reads a run's room only through a player or the
+        /// fight, and binds no hook parameter where it decides the board.
+        /// </summary>
+        private static ProgramValue TheOwnersRun(ProgramValue test) => test.Map(part =>
+            part is QueryValue { Name: "RunState", IsProperty: true, Of: { } fight } run && IsTheFight(fight) ? run with { Of = OwnerOfThis } : null);
+
+        /// <summary>The model's owner (base.Owner): a relic's player.</summary>
+        private static readonly QueryValue OwnerOfThis = new("RelicModel", "Owner", NamedValue.This, Array.Empty<ProgramValue>(), "Player") { IsProperty = true };
 
         /// <summary>
         /// A model of the fight itself, on no creature and no card, read as a power is (decision #695: a Dread act's dominion, the run's modifiers): its
@@ -5192,7 +5209,7 @@ public static partial class HookReader
                 case QueryValue or CompareValue when _kind == ModelKind.Relic && FixedForTheFight(test):
                 {
                     var field = HookField.BoardPrefix + test;
-                    BoardTests[(_type.Name, field)] = test;
+                    BoardTests[(_type.Name, field)] = TheOwnersRun(test);
                     return new HookMath(HookOperation.NotEqual, new HookField(field), new HookConstant(0m));
                 }
                 // A test of the room the fight is in alone (decision #701: Waterfall Giant's dominion's array[0].CombatState?.RunState.CurrentRoom is CombatRoom), by a

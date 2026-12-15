@@ -292,6 +292,60 @@ public class SkippedCommandListenerTests
         Assert.Null(twice.Unmodelled);
     }
 
+    /// <summary>
+    /// You with <paramref name="relic"/> (Tormentous Collar, Booming Conch) in a fight whose room is (<paramref name="elite"/>) an elite's or not: its two
+    /// tests of the run's room (there; its RoomType isn't Elite) decided as the adapter decides them (decision #877), on the fight's first turn (the turn number 1: a simulation's board starts on it at the earliest).
+    /// </summary>
+    private static SimState WithRoomRelic(SimState state, RelicId relic, bool elite)
+    {
+        state.TurnNumber = 1;
+        var read = Assert.IsType<ReadModel>(SimModels.Get(relic.Name));
+        state.You.Relics = state.You.Relics.With(relic, 0);
+        var boardTests = read.OwnFields.Where(field => field.Field.StartsWith(HookField.BoardPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, boardTests.Count);
+        foreach (var (field, key) in boardTests) state.You.Fields = state.You.Fields.With(key, field.EndsWith("!= Elite", StringComparison.Ordinal) == elite ? 0 : 1);
+        return state;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TormentousCollarsWeakIsTheFightsFirstTurnsOnly(bool elite)
+    {
+        // TormentousCollar.BeforeSideTurnStart: Weak 2 on every hittable enemy where the run's room is an elite's, its owner takes part and its turn number is
+        // 1 at most. The room is the fight's for the whole fight (decision #877: a board test), and a projection's next turn is the second at the earliest, so
+        // it's followed there and does nothing: the forecast's projection and the audit's are known, the Jab landing its 6 on turn 2.
+        foreach (var audit in new[] { false, true })
+        {
+            var projected = SimEngine.Project(WithRoomRelic(Fight(), RelicId.TormentousCollar, elite), Jabs, listenersOfSkipsUnknown: audit).Of(turn: 0, enemyId: 0, move: "JAB")!;
+            Assert.True(projected.Unknown == null, projected.Unknown);
+            Assert.Equal(new[] { 6 }, projected.Lands);
+        }
+        // As the fight's first turn starts (its turn number 1, before any board a simulation starts from), its Weak goes on in an elite fight only.
+        var first = WithRoomRelic(Fight(), RelicId.TormentousCollar, elite);
+        var started = Assert.Single(SimModels.Get(RelicId.TormentousCollar.Name)!.BeforeSideTurnStart(first, owner: Who.You));
+        Assert.Equal(elite ? 2 : 0, started.Enemies[0].Powers[PowerId.Weak]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BoomingConchsEnergyIsTheFightsFirstTurnsOnly(bool elite)
+    {
+        // BoomingConch.AfterSideTurnStart: 1 energy where its owner takes part, its turn number is 1 at most and the fight's room (combatState.RunState.CurrentRoom,
+        // its owner's run's: decision #877) is an elite's. Followed in a projection's next turn, the second at the earliest: no energy, the forecast known.
+        foreach (var audit in new[] { false, true })
+        {
+            var projected = SimEngine.Project(WithRoomRelic(Fight(), RelicId.BoomingConch, elite), Jabs, listenersOfSkipsUnknown: audit).Of(turn: 0, enemyId: 0, move: "JAB")!;
+            Assert.True(projected.Unknown == null, projected.Unknown);
+            Assert.Equal(new[] { 6 }, projected.Lands);
+        }
+        var first = WithRoomRelic(Fight(), RelicId.BoomingConch, elite);
+        first.You.Energy = 3;
+        var started = Assert.Single(SimModels.Get(RelicId.BoomingConch.Name)!.AfterSideTurnStart(first, owner: Who.You));
+        Assert.Equal(elite ? 4 : 3, started.You.Energy);
+    }
+
     [Fact]
     public void ShivsMadeAsTheTurnStartsGiveArsenalsStrength()
     {

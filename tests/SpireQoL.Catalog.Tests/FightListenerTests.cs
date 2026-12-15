@@ -92,6 +92,39 @@ public class FightListenerTests
     }
 
     /// <summary>
+    /// A relic's tests of the room its run is in (decision #877): Tormentous Collar's base.Owner.RunState.CurrentRoom and Booming Conch's
+    /// combatState.RunState.CurrentRoom (asked through its owner's run, the fight's), each there and its RoomType Elite or not, decided on the board as the
+    /// adapter reads it (SimReaders.Fields): 1 or 0, never undecided, in an elite fight and a normal one.
+    /// </summary>
+    [Fact]
+    public void ARelicsTestsOfItsRunsRoomAreDecidedOnTheBoard()
+    {
+        GameModels.EnsureLoaded();
+        foreach (var elite in new[] { true, false })
+        {
+            var fight = new GameFight();
+            var encounter = elite ? (EncounterModel)ModelDb.Encounter<MegaCrit.Sts2.Core.Models.Encounters.ByrdonisElite>().ToMutable()
+                : (EncounterModel)ModelDb.Encounter<MegaCrit.Sts2.Core.Models.Encounters.CultistsNormal>().ToMutable();
+            encounter.GenerateMonstersWithSlots(fight.Run);
+            fight.Run.PushRoom(new MegaCrit.Sts2.Core.Rooms.CombatRoom(encounter, fight.Run));
+            var relics = new RelicModel[]
+            {
+                ModelDb.Relic<MegaCrit.Sts2.Core.Models.Relics.TormentousCollar>().ToMutable(), ModelDb.Relic<MegaCrit.Sts2.Core.Models.Relics.BoomingConch>().ToMutable(),
+            };
+            foreach (var relic in relics) fight.Me.AddRelicInternal(relic);
+            var fields = SimReaders.Fields(relics);
+            foreach (var relic in relics)
+            {
+                var read = Assert.IsType<ReadModel>(SimModels.Get(relic.GetType().Name));
+                var boardTests = read.OwnFields.Where(own => own.Field.StartsWith(HookField.BoardPrefix, StringComparison.Ordinal)).ToList();
+                Assert.Equal(2, boardTests.Count);
+                foreach (var (field, key) in boardTests)
+                    Assert.True(fields[key] == (field.EndsWith("!= Elite", StringComparison.Ordinal) && elite ? 0 : 1), $"{relic.GetType().Name} {field}: {fields[key]}");
+            }
+        }
+    }
+
+    /// <summary>
     /// The call's dispatch is found by name and parameters, so a branch's assembly read from its file (a MetadataLoadContext, which can't answer
     /// GetBaseDefinition) reads it too: Vantom's dominion's base call (DominionModel's, whose AfterEnemiesEnteredCombat it doesn't override) then its Slippery.
     /// </summary>

@@ -274,7 +274,7 @@ relic BoneTea: AfterPlayerTurnStart: unknown where it runs: gap: a loop
 relic BookOfFiveRings: AfterCardChangedPiles: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
 relic BookRepairKnife: AfterDiedToDoom: read
 relic Bookmark: AfterFlush: gap: the simulator runs no read model's AfterFlush
-relic BoomingConch: AfterSideTurnStart: unknown where it runs: gap: tests combatState.RunState.CurrentRoom | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
+relic BoomingConch: AfterSideTurnStart: read | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 relic BoundPhylactery: AfterEnergyResetLate: read | BeforeCombatStart: not run: before the fight: the state is read after it
 relic Bread: AfterSideTurnStart: read | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 relic BrilliantScarf: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeSideTurnStart: read | TryModifyEnergyCostInCombatLate: read | TryModifyStarCost: read
@@ -333,7 +333,7 @@ relic JossPaper: AfterCardExhausted: read | AfterCombatEnd: not run: after the f
 relic Kunai: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeSideTurnStart: read
 relic Kusarigama: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterSideTurnEnd: read | BeforeCombatStart: not run: before the fight: the state is read after it
 relic Lantern: AfterSideTurnStart: read
-relic LavaLamp: AfterDamageReceived: gap: tests this.Owner.RunState.CurrentRoom is CombatRoom | AfterRoomEntered: not run: entering a room: outside the fight's turns | TryModifyCardRewardOptionsLate: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
+relic LavaLamp: AfterDamageReceived: read | AfterRoomEntered: not run: entering a room: outside the fight's turns | TryModifyCardRewardOptionsLate: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
 relic LetterOpener: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterSideTurnStart: read | BeforeCombatStart: not run: before the fight: the state is read after it
 relic LizardTail: AfterPreventingDeath: read | ShouldDieLate: read
 relic LostWisp: AfterCardPlayed: read
@@ -405,7 +405,7 @@ relic Thumbscrew: ModifyAttackHitCount: gap: the simulator runs no read model's 
 relic Tingsha: AfterCardDiscarded: read
 relic ToastyMittens: AfterPlayerTurnStart: read
 relic Toolbox: BeforeHandDraw: read
-relic TormentousCollar: BeforeSideTurnStart: unknown where it runs: gap: tests this.Owner.RunState.CurrentRoom
+relic TormentousCollar: BeforeSideTurnStart: read
 relic ToughBandages: AfterCardDiscarded: read
 relic TungstenRod: AfterModifyingHpLostAfterOsty: read | ModifyHpLostAfterOsty: read
 relic TuningFork: AfterCardPlayed: read

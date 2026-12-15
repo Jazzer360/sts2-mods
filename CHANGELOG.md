@@ -9,6 +9,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 ### Spire QoL 2.2.2
 
 #### Fixed
+- Intent Forecast: with Tormentous Collar, the later turns of a fight no longer show `?` for its Weak, which goes on as a fight's first turn starts in an elite fight only (its test of the room is now read).
 - The intent check no longer reports a mismatch when a power that goes as your turn starts (Conductor's Baton's) changed an enemy's intent for the moment its move was rolled: the intent is now held to the Intent Forecast's number as your turn's play begins, where you see it. A report's combat history no longer goes missing when the game can't describe one of its entries (a potion drunk at a player).
 - Intent Forecast: the Shivs Infinite Blades and Ninja Scroll make as your turn starts, and the energy Energy Next Turn and Radiance give then, are followed in the later turns (Arsenal's Strength for each Shiv counts), where the forecast went past them; the forecast check no longer counts Speedster as hearing your hand's draw, which it skips, nor Cacophony where it's more than 10 draws from its hit (a hand draws 10 at most), and a power that reacts only to its own changes hears them by the power whose code made them, not by what started the chain.
 - A card that kills the Waterfall Giant (which comes back about to blow) no longer fails its prediction: its tabs and Play Preview show, and the Giant's attack intent shows no hit after the play, where the card showed nothing.
