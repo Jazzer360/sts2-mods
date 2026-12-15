@@ -12633,12 +12633,35 @@
         "Hook": "AfterEnergyReset",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "EnergyNextTurnPower\u0027s AfterEnergyReset isn\u0027t read (gap: energy for someone else)",
-            "ForecastIgnores": true,
-            "Tells": [
-              "AfterModifyingEnergyGain"
-            ]
+            "$kind": "GainEnergyStep",
+            "Amount": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Test"
+            }
+          },
+          {
+            "$kind": "RemovePowerStep",
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Test"
+            }
+          }
+        ],
+        "Bound": [
+          {
+            "Name": "Test",
+            "Value": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterEnergyReset\u003Ed__6.MoveNext:0029",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
           }
         ]
       }
@@ -12767,7 +12790,7 @@
         "Steps": [
           {
             "$kind": "UnknownStep",
-            "Why": "EnnuiPower\u0027s BeforeHandDraw isn\u0027t read (gap: makes a Sadness)",
+            "Why": "EnnuiPower\u0027s BeforeHandDraw isn\u0027t read (held: its Sadness sets off Smokestack\u0027s and Trash to Treasure\u0027s, which can add a ? to the Intent Forecast (the owner\u0027s call))",
             "ForecastIgnores": true,
             "Tells": [
               "AfterCardChangedPiles",
@@ -14896,6 +14919,20 @@
         "Returns": {
           "$kind": "HookWays",
           "Ways": [
+            {
+              "When": {
+                "$kind": "HookTest",
+                "At": "Fiddle.ShouldDraw:0001",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "HandDraw"
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
             {
               "When": {
                 "$kind": "HookNot",
@@ -21357,15 +21394,85 @@
         "Hook": "BeforeHandDraw",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "InfiniteBladesPower\u0027s BeforeHandDraw isn\u0027t read (gap: makes a Shiv)",
-            "ForecastIgnores": true,
-            "Tells": [
-              "AfterCardChangedPiles",
-              "AfterCardChangedPilesLate",
-              "AfterCardEnteredCombat",
-              "AfterCardGeneratedForCombat"
-            ]
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Test"
+            }
+          },
+          {
+            "$kind": "MakeIntoHandStep",
+            "Card": "Shiv",
+            "Type": "Attack",
+            "Tags": [
+              "Shiv"
+            ],
+            "For": {
+              "$kind": "HookFactValue",
+              "Fact": "CreatureId",
+              "Creature": {
+                "Who": "Owner",
+                "PetOwner": false
+              }
+            },
+            "Count": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "ByOwner": true,
+            "Harms": false,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookBound",
+                  "Name": "Test"
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CCreateInHand\u003Ed__12.MoveNext:0013",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "Amount"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CCreateInHand\u003Ed__12.MoveNext:002A",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "FightEnding"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "Bound": [
+          {
+            "Name": "Test",
+            "Value": {
+              "$kind": "HookTest",
+              "At": "\u003CBeforeHandDraw\u003Ed__6.MoveNext:0022",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
           }
         ]
       }
@@ -28734,15 +28841,107 @@
         "Hook": "BeforeHandDraw",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "NinjaScroll\u0027s BeforeHandDraw isn\u0027t read (gap: makes a Shiv)",
-            "ForecastIgnores": true,
-            "Tells": [
-              "AfterCardChangedPiles",
-              "AfterCardChangedPilesLate",
-              "AfterCardEnteredCombat",
-              "AfterCardGeneratedForCombat"
-            ]
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Math"
+            }
+          },
+          {
+            "$kind": "MakeIntoHandStep",
+            "Card": "Shiv",
+            "Type": "Attack",
+            "Tags": [
+              "Shiv"
+            ],
+            "For": {
+              "$kind": "HookFactValue",
+              "Fact": "CreatureId",
+              "Creature": {
+                "Who": "Owner",
+                "PetOwner": false
+              }
+            },
+            "Count": {
+              "$kind": "HookVar",
+              "Key": "Shivs",
+              "Canonical": 3
+            },
+            "ByOwner": true,
+            "Harms": false,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookBound",
+                  "Name": "Math"
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CCreateInHand\u003Ed__12.MoveNext:0013",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookVar",
+                      "Key": "Shivs",
+                      "Canonical": 3
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CCreateInHand\u003Ed__12.MoveNext:002A",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "FightEnding"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "Bound": [
+          {
+            "Name": "Math",
+            "Value": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeHandDraw\u003Ed__7.MoveNext:0020",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeHandDraw\u003Ed__7.MoveNext:0038",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "LessOrEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
+            }
           }
         ]
       }
@@ -28866,8 +29065,19 @@
           {
             "$kind": "FlashStep",
             "When": {
-              "$kind": "HookBound",
-              "Name": "Test"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookBound",
+                  "Name": "Test"
+                }
+              },
+              "Right": {
+                "$kind": "HookBound",
+                "Name": "Test#2"
+              }
             }
           }
         ],
@@ -28876,10 +29086,20 @@
           "Ways": [
             {
               "When": {
+                "$kind": "HookBound",
+                "Name": "Test"
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
                 "$kind": "HookNot",
                 "Inner": {
                   "$kind": "HookBound",
-                  "Name": "Test"
+                  "Name": "Test#2"
                 }
               },
               "Value": {
@@ -28902,6 +29122,17 @@
         "Bound": [
           {
             "Name": "Test",
+            "Value": {
+              "$kind": "HookTest",
+              "At": "NoDrawPower.ShouldDraw:0001",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "HandDraw"
+              }
+            }
+          },
+          {
+            "Name": "Test#2",
             "Value": {
               "$kind": "HookTest",
               "At": "NoDrawPower.ShouldDraw:0011",
@@ -36904,16 +37135,36 @@
         "Hook": "AfterEnergyReset",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "RadiancePower\u0027s AfterEnergyReset isn\u0027t read (gap: energy for someone else)",
-            "ForecastIgnores": true,
-            "Tells": [
-              "AfterModifyingEnergyGain",
-              "AfterModifyingPowerAmountGiven",
-              "AfterModifyingPowerAmountReceived",
-              "AfterPowerAmountChanged",
-              "BeforePowerAmountChanged"
-            ]
+            "$kind": "GainEnergyStep",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "Energy",
+              "Canonical": 1
+            },
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Test"
+            }
+          },
+          {
+            "$kind": "DecrementPowerStep",
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Test"
+            }
+          }
+        ],
+        "Bound": [
+          {
+            "Name": "Test",
+            "Value": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterEnergyReset\u003Ed__8.MoveNext:0029",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
           }
         ]
       }
@@ -36928,15 +37179,53 @@
         "Hook": "BeforeHandDraw",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "RadiantPearl\u0027s BeforeHandDraw isn\u0027t read (gap: makes a Luminesce)",
-            "ForecastIgnores": true,
-            "Tells": [
-              "AfterCardChangedPiles",
-              "AfterCardChangedPilesLate",
-              "AfterCardEnteredCombat",
-              "AfterCardGeneratedForCombat"
-            ]
+            "$kind": "MakeIntoHandStep",
+            "Card": "Luminesce",
+            "Type": "Skill",
+            "Tags": [],
+            "For": {
+              "$kind": "HookFactValue",
+              "Fact": "CreatureId",
+              "Creature": {
+                "Who": "Owner",
+                "PetOwner": false
+              }
+            },
+            "Count": {
+              "$kind": "HookVar",
+              "Key": "Cards",
+              "Canonical": 1
+            },
+            "ByOwner": true,
+            "Harms": false,
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeHandDraw\u003Ed__6.MoveNext:0020",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CBeforeHandDraw\u003Ed__6.MoveNext:0038",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Equal",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
+            }
           }
         ]
       }
@@ -44281,11 +44570,26 @@
               "$kind": "HookMath",
               "Operation": "And",
               "Left": {
-                "$kind": "HookTest",
-                "At": "\u003CAfterCardDrawn\u003Ed__4.MoveNext:0037",
-                "Test": {
-                  "$kind": "HookFactValue",
-                  "Fact": "EventIsOwners"
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterCardDrawn\u003Ed__4.MoveNext:001A",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "HandDraw"
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardDrawn\u003Ed__4.MoveNext:0037",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "EventIsOwners"
+                  }
                 }
               },
               "Right": {
@@ -44560,7 +44864,7 @@
         "Steps": [
           {
             "$kind": "UnknownStep",
-            "Why": "StarNextTurnPower\u0027s AfterEnergyReset isn\u0027t read (gap: stars for someone else)",
+            "Why": "StarNextTurnPower\u0027s AfterEnergyReset isn\u0027t read (held: its stars set off Black Hole\u0027s damage, which can add a ? to the Intent Forecast (the owner\u0027s call))",
             "ForecastIgnores": true,
             "Tells": [
               "AfterStarsGained"

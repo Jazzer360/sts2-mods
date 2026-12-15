@@ -113,10 +113,15 @@ public static partial class ReadModels
     /// is listed where its code there may change what a projection follows (SkipListener.Follows) or sets off more; one whose code there does neither
     /// isn't. Its leading guard (HookReader.Guard) says whose events it hears.
     /// </summary>
-    public static SkipListening Listening(IEnumerable<Type> types, Func<MethodBase, List<CodeOp>> read)
+    public static SkipListening Listening(IEnumerable<Type> types, Func<MethodBase, List<CodeOp>> read) => Listen(types.ToList(), read).Listening;
+
+    /// <summary>
+    /// The listening (above) and every hook it closed over: the hooks a projection's skipped commands, and the listeners they tell, can set off
+    /// (OtherListeners asks the board's other models about them).
+    /// </summary>
+    private static (SkipListening Listening, IReadOnlySet<string> Heard) Listen(List<Type> all, Func<MethodBase, List<CodeOp>> read)
     {
-        var all = types.ToList();
-        if (all.Count == 0) return Sim.SkipListening.None;
+        if (all.Count == 0) return (Sim.SkipListening.None, new HashSet<string>());
         var game = all[0].Assembly;
         var gameTypes = GameTypes(game);
         var drawTells = new SortedSet<string>(StringComparer.Ordinal);
@@ -163,8 +168,51 @@ public static partial class ReadModels
                 foreach (var next in listener.Tells ?? Array.Empty<string>()) if (next != Sim.SkipListening.NotRead) queue.Enqueue(next);
             }
         }
-        return new SkipListening(drawTells.ToList(), listeners);
+        return (new SkipListening(drawTells.ToList(), listeners), done);
     }
+
+    /// <summary>
+    /// The listeners among the game's other models (decision #872): a card in a pile, a potion, an orb, an enchantment, an affliction, a modifier, whose
+    /// code answers a hook a projection's skipped commands can set off (Listen's closure) and there may change what a projection follows or sets off
+    /// more. SimEngine.SkipHeard asks only the board's powers, relics and monsters (the classes the simulator holds by name), so each of these is
+    /// either reviewed (OtherListenersReviewed: why its answer changes nothing a projection follows) or a gap; the catalog tests hold the line.
+    /// </summary>
+    public static IReadOnlyList<SkipListener> OtherListeners(IEnumerable<Type> types, Func<MethodBase, List<CodeOp>> read)
+    {
+        var all = types.ToList();
+        var heard = Listen(all, read).Heard;
+        var held = HookReader.Powers(all).Concat(HookReader.Relics(all)).Concat(MonsterCode.Monsters(all)).ToHashSet();
+        var cards = HookReader.Cards(all).ToHashSet();
+        var found = new List<SkipListener>();
+        foreach (var type in all.Where(type => !type.IsAbstract && !held.Contains(type)).OrderBy(type => type.Name, StringComparer.Ordinal))
+        {
+            var hooks = (cards.Contains(type) ? HookReader.CardHooks(type) : HookReader.RunHooks(type)).Select(hook => hook.Name).Where(heard.Contains).Distinct(StringComparer.Ordinal);
+            foreach (var hook in hooks.OrderBy(name => name, StringComparer.Ordinal))
+            {
+                var listener = Listener(type, hook, read);
+                if (listener.Follows || listener.Tells is { Count: > 0 }) found.Add(listener);
+            }
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// The other models' listeners (OtherListeners) reviewed from their code, by "Class.Hook", with why what each does there as a projection goes past the
+    /// command it hears changes nothing a projection follows (decision #872). A new one the game adds fails the catalog tests until it's reviewed or
+    /// modelled.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> OtherListenersReviewed = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["DrumOfBattle.AfterCardExhausted"] = "acts only on its own exhaust (card == this), which a projection goes past only as a pick from the hand it leaves out "
+            + "exhausts it (Toasty Mittens', Tyranny's); then it gains its owner energy (PlayerCmd.GainEnergy, which a projection goes past), whose "
+            + "AfterModifyingEnergyGain no power, relic or monster answers with anything a projection follows",
+        ["Hoarder.AfterCardChangedPiles"] = "acts only on a card added from no pile to the run's deck (oldPileType None, pile Deck); a projection's skipped commands "
+            + "move cards between the fight's piles, never into the deck",
+        ["Murderous.AfterCreatureAddedToCombat"] = "acts only on a creature added on the enemies' side; the only creatures a projection's skipped commands add are "
+            + "players' pets (PlayerCmd.AddPet)",
+        ["VantomDominion.AfterCreatureAddedToCombat"] = "acts only on a creature added on the enemies' side; the only creatures a projection's skipped commands add are "
+            + "players' pets (PlayerCmd.AddPet)",
+    };
 
     /// <summary>What <paramref name="type"/>'s code does as it hears <paramref name="hook"/> (SkipListener), read from that code.</summary>
     internal static SkipListener Listener(Type type, string hook, Func<MethodBase, List<CodeOp>> read)
@@ -174,12 +222,14 @@ public static partial class ReadModels
         try { guard = HookReader.Guard(type, hook, read); }
         catch { guard = null; }
         var facts = new HashSet<HookFact>();
-        if (guard != null) RequiredFacts(guard, facts);
+        var refused = new HashSet<HookFact>();
+        if (guard != null) RequiredFacts(guard, facts, refused);
         return new SkipListener(type.Name, hook)
         {
             Follows = commands == null,
             OwnersOnly = facts.Overlaps(OwnersFacts),
             OnlyItsOwn = facts.Contains(HookFact.PowerIsThis),
+            NotOnTheHandDraw = refused.Contains(HookFact.HandDraw),
             Tells = commands == null ? null : ForecastTells(type.Assembly, commands, read),
         };
     }
@@ -187,17 +237,29 @@ public static partial class ReadModels
     /// <summary>The tests of a guard that say the event is its owner's: the card's, the play's, the target's or the dealer's.</summary>
     private static readonly HookFact[] OwnersFacts = { HookFact.EventIsOwners, HookFact.TargetIsOwner, HookFact.CardIsOwners, HookFact.PlayIsOwners, HookFact.DealerIsOwner };
 
-    /// <summary>The facts a guard needs to hold: each one tested as it stands (not negated) in the conjunction of its tests.</summary>
-    private static void RequiredFacts(HookValue guard, HashSet<HookFact> facts)
+    /// <summary>
+    /// The facts a guard needs to hold (<paramref name="facts"/>: each one tested as it stands in the conjunction of its tests) and the ones it needs not to
+    /// (<paramref name="refused"/>: each one tested negated there, Speedster's !fromHandDraw).
+    /// </summary>
+    private static void RequiredFacts(HookValue guard, HashSet<HookFact> facts, HashSet<HookFact> refused)
     {
         switch (HookBound.Through(guard))
         {
             case HookMath { Operation: HookOperation.And } both:
-                RequiredFacts(both.Left, facts);
-                RequiredFacts(both.Right, facts);
+                RequiredFacts(both.Left, facts, refused);
+                RequiredFacts(both.Right, facts, refused);
                 break;
-            case HookTest test when HookBound.Through(test.Test) is HookFactValue tested:
-                facts.Add(tested.Fact);
+            case HookTest test:
+                RequiredFacts(test.Test, facts, refused);
+                break;
+            case HookNot { Inner: var inner } when HookBound.Through(inner) is HookFactValue negated:
+                refused.Add(negated.Fact);
+                break;
+            case HookNot { Inner: var inner } when HookBound.Through(inner) is HookTest { Test: var negatedTest } && HookBound.Through(negatedTest) is HookFactValue negatedFact:
+                refused.Add(negatedFact.Fact);
+                break;
+            case HookMath { Operation: HookOperation.Equal, Left: var left, Right: HookConstant { Value: 0m } } when HookBound.Through(left) is HookFactValue zero:
+                refused.Add(zero.Fact);
                 break;
             case HookFactValue fact:
                 facts.Add(fact.Fact);

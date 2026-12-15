@@ -1845,6 +1845,18 @@ public static partial class HookReader
         private bool _onlyAsThePlayersTurnStarts;
 
         /// <summary>
+        /// Bodies only a projection runs that read, still gone past as before (decision #870: the owner's call), by "Class.Hook": what each makes or gives
+        /// sets off a listener that deals damage to every enemy (Black Hole on stars; Smokestack and Trash to Treasure on a Status card made), and a
+        /// projection keeps that as HP it doesn't follow (decision #848), which can make a later turn's numbers `?`. The forecast audit's projection
+        /// stays unknown where such a listener is on the board (decision #867).
+        /// </summary>
+        private static readonly Dictionary<string, (ReaderCapability Capability, string Why)> HeldForTheOwner = new(StringComparer.Ordinal)
+        {
+            ["StarNextTurnPower.AfterEnergyReset"] = (ReaderCapability.Stars, "its stars set off Black Hole's damage, which can add a ? to the Intent Forecast (the owner's call)"),
+            ["EnnuiPower.BeforeHandDraw"] = (ReaderCapability.CardMade, "its Sadness sets off Smokestack's and Trash to Treasure's, which can add a ? to the Intent Forecast (the owner's call)"),
+        };
+
+        /// <summary>
         /// A hook body that acts only as the players' next turn starts (a player's SetupPlayerTurn hooks; a relic's turn's-start body whose every
         /// command waits on its owner taking part), which only a projection runs (decision #306): its program, or, where it doesn't read, an
         /// UnknownStep there (on <paramref name="when"/>), the class's other hooks read as they were (UnknownWhereItRuns).
@@ -1857,6 +1869,9 @@ public static partial class HookReader
             catch (Gap gap) { body = (null, new GapOf(gap.Capability, gap.Message)); }
             catch (Exception exception) { body = (null, new GapOf(ReaderCapability.NotRead, $"gap: not read ({exception.GetType().Name}: {exception.Message})")); }
             finally { _onlyAsThePlayersTurnStarts = false; }
+            // A body that reads, held for the owner's call (decision #870): followed, what it sets off can take enemies' HP the projection doesn't follow,
+            // and so add a `?` to the Intent Forecast's later turns where it showed a number.
+            if (body.Gap == null && HeldForTheOwner.TryGetValue($"{_type.Name}.{hook.Name}", out var held)) body = (null, new GapOf(held.Capability, "held: " + held.Why));
             if (body.Gap is { } bodyGap)
             {
                 UnknownWhereItRuns = bodyGap.Text;
@@ -3294,6 +3309,14 @@ public static partial class HookReader
                     if (loop.Counter is { CountsFromZeroByOne: false } counter) throw new Gap(ReaderCapability.LoopOverItems, $"gap: a counter loop {counter}");
                     var times = Value(bounded);
                     if (inclusive) times = new HookMath(HookOperation.Add, times, new HookConstant(1m));
+                    // A counter loop only filling a list the code made with cards of a class it names, which the hook then makes into its owner's hand (Ennui's
+                    // Sadness, Shiv.CreateInHand's Shivs for Infinite Blades and Ninja Scroll: decision #870): that many of the card made into the hand, each added
+                    // and heard in turn as CardPileCmd.AddGeneratedCardsToCombat adds and tells them. The make itself is no step (ListMadeIntoTheHand).
+                    if (ListFilled(loop) is { } filled && ListMadeIntoTheHand() != null)
+                    {
+                        var (filledType, filledTags) = MadeCardFacts(filled.Card);
+                        return new HookStep[] { new MakeIntoHandStep(filled.Card, filledType, filledTags, PlayerIdOf(filled.Values[0]), times, ByOwner: true) { When = Condition(step.Condition) } };
+                    }
                     // Its body's steps run only where the loop's own condition holds (Loop's player == base.Owner.Player around its passives: decision #587).
                     var outer = _loopCondition;
                     var outerCounted = _inCounterLoop;
@@ -3518,6 +3541,51 @@ public static partial class HookReader
             return null;
         }
 
+        /// <summary>
+        /// The value read where it's its own amount (base.Amount) or one of its own values (base.DynamicVars[...]); null for any other. Read as a value once:
+        /// a value the value reader doesn't know it reads as a test in turn, which asks here again (_readingOwnNumber).
+        /// </summary>
+        private HookValue? OwnNumber(ProgramValue value)
+        {
+            if (_readingOwnNumber) return null;
+            _readingOwnNumber = true;
+            try { return Value(value) is var read && (read is HookVar || read is HookFactValue { Fact: HookFact.Amount }) ? read : null; }
+            catch (Gap) { return null; }
+            finally { _readingOwnNumber = false; }
+        }
+
+        private bool _readingOwnNumber;
+
+        /// <summary>
+        /// The card a counter loop's body makes and adds to a list the code made, and does nothing else with (Ennui's list.Add(CreateCard&lt;Sadness&gt;(owner)),
+        /// Shiv.CreateInHand's shivs.Add(CreateCard&lt;Shiv&gt;(owner)): decision #870), made for its owner. Null for any other loop.
+        /// </summary>
+        private static CreateStep? ListFilled(LoopStep loop) =>
+            loop is { Items: null } && loop.Body is [CreateStep { Values: [var forWhom] } create, DataStep { Operation: "Add", Values: [var added] } add]
+            && add.Data.StartsWith(ProgramReader.LocalPrefix, StringComparison.Ordinal) && MadeOfAClass(added) is { } made && made.GenericArguments[0] == create.Card
+            && IsOwner(forWhom) ? create : null;
+
+        /// <summary>
+        /// The hook's one CardPileCmd.AddGeneratedCardsToCombat of a list it made (new List&lt;CardModel&gt;()) into its owner's hand, made by its owner (or the hook's
+        /// player where every way to it tested they're its owner), where one counter loop of its body fills that list (ListFilled) and nothing else adds to a
+        /// list of its own: the list's cards are the loop's (decision #870). Null for any other.
+        /// </summary>
+        private CommandStep? ListMadeIntoTheHand()
+        {
+            if (_body == null) return null;
+            var adds = _body.All().OfType<CommandStep>().Where(command => command.Command.FullName == "CardPileCmd.AddGeneratedCardsToCombat").ToList();
+            if (adds is not [var add]) return null;
+            var types = add.Command.ParameterTypes;
+            var pileAt = IndexOf(types, "PileType");
+            var creatorAt = IndexOf(types, "Player");
+            if (add.Values.Count < 3 || pileAt < 0 || creatorAt < 0 || add.Values[pileAt] is not ConstantValue pile || EnumName(_game, "PileType", pile.Value) != "Hand") return null;
+            if (!IsOwner(add.Values[creatorAt]) && !IsHookPlayerAsOwner(add.Values[creatorAt], add.Condition)) return null;
+            if (Unstored(add.Values[0]) is not QueryValue { Name: ".ctor", Arguments.Count: 0 } list || !list.Type.StartsWith("List", StringComparison.Ordinal)) return null;
+            var localAdds = _body.All().OfType<DataStep>().Count(data => data.Operation == "Add" && data.Data.StartsWith(ProgramReader.LocalPrefix, StringComparison.Ordinal));
+            var filling = _body.All().OfType<LoopStep>().Count(loop => ListFilled(loop) != null);
+            return filling == 1 && localAdds == 1 ? add : null;
+        }
+
         /// <summary>A CreateStep whose card a command of the body adds to a pile (CardPileCmd.AddGeneratedCardToCombat of CreateCard&lt;T&gt;: MadeOfAClass).</summary>
         private bool MadeByACommand(CreateStep create) => _body != null && _body.All().OfType<CommandStep>().Any(command => command.Command.FullName == "CardPileCmd.AddGeneratedCardToCombat"
             && command.Values.Count > 0 && MadeOfAClass(command.Values[0]) is { } made && made.GenericArguments[0] == create.Card);
@@ -3555,7 +3623,7 @@ public static partial class HookReader
         {
             var cardType = _type.Assembly.GetTypes().FirstOrDefault(candidate => candidate.Name == card && Derives(candidate, "CardModel"))
                 ?? throw new Gap(ReaderCapability.CardMade, $"gap: a {card} whose class isn't found");
-            if (cardType.GetMethods(Declared).Any(method => method.Name == "get_CanonicalTags")) throw new Gap(ReaderCapability.CardMade, $"gap: the tags of a made {card}");
+            var tags = CanonicalTagsOf(cardType, card);
             foreach (var constructor in cardType.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
             {
                 var ops = _read(constructor);
@@ -3571,10 +3639,37 @@ public static partial class HookReader
                     {
                         "Attack" => SimCardType.Attack, "Skill" => SimCardType.Skill, "Power" => SimCardType.Power, "Status" => SimCardType.Status, "Curse" => SimCardType.Curse,
                         _ => throw new Gap(ReaderCapability.CardMade, $"gap: a made {card} of type {name}"),
-                    }, Array.Empty<SimCardTag>());
+                    }, tags);
                 }
             }
             throw new Gap(ReaderCapability.CardMade, $"gap: a made {card} whose type its constructor doesn't pass as a constant");
+        }
+
+        /// <summary>
+        /// A made card's class's own tags (its CanonicalTags override: Shiv's new HashSet&lt;CardTag&gt; { CardTag.Shiv }, decision #870), read from that
+        /// getter's code: a set it makes and adds constants to, nothing else. None where it doesn't override it; a gap for a getter that does anything else.
+        /// </summary>
+        private IReadOnlyList<SimCardTag> CanonicalTagsOf(Type cardType, string card)
+        {
+            if (cardType.GetMethods(Declared).FirstOrDefault(method => method.Name == "get_CanonicalTags") is not { } getter) return Array.Empty<SimCardTag>();
+            var ops = _read(getter);
+            var tags = new List<SimCardTag>();
+            for (var i = 0; i < ops.Count; i++)
+            {
+                var instruction = ops[i];
+                if (instruction.OpCode == System.Reflection.Emit.OpCodes.Newobj && instruction.Member is { Name: ".ctor", DeclaringType: var made } && made.StartsWith("HashSet", StringComparison.Ordinal)) continue;
+                if (instruction.OpCode == System.Reflection.Emit.OpCodes.Dup || instruction.OpCode == System.Reflection.Emit.OpCodes.Pop || instruction.OpCode == System.Reflection.Emit.OpCodes.Ret || instruction.OpCode == System.Reflection.Emit.OpCodes.Nop) continue;
+                // A constant, then its add to the set.
+                if (instruction.Integer is { } constant && i + 1 < ops.Count && ops[i + 1] is { IsCall: true, Member: { Name: "Add", DeclaringType: var into } } && into.StartsWith("HashSet", StringComparison.Ordinal)
+                    && EnumName(_game, "CardTag", constant) is { } name && EnumNames.TryParse<SimCardTag>(name, out var tag))
+                {
+                    tags.Add(tag);
+                    i++;
+                    continue;
+                }
+                throw new Gap(ReaderCapability.CardMade, $"gap: the tags of a made {card}");
+            }
+            return tags;
         }
 
         /// <summary>
@@ -3926,6 +4021,10 @@ public static partial class HookReader
                 // card is made in its round, its keyword step's (KeywordOnARollFilledIntoTheHand), so no step here; only where every fill of it was read so.
                 case "CardPileCmd.AddGeneratedCardsToCombat" when IsArrayMadeIntoTheHand(command) && FillsReadAsMade():
                     return null;
+                // A list the code made and a counter loop filled with cards of a class it names, made into its owner's hand (Ennui's Sadness, Infinite Blades'
+                // Shivs, decision #870): the loop's step makes them (ListFilled), so no step here.
+                case "CardPileCmd.AddGeneratedCardsToCombat" when ListMadeIntoTheHand() == command:
+                    return null;
                 // Cards of a class its code names made into a creature's player's hand (CardPileCmd.AddToCombatAndPreview<T>(target, PileType.Hand,
                 // count, creator): Withering Presence's Wither into the hand of the player who played the card), each through AddGeneratedCardToCombat.
                 // The overload over a list of creatures, another pile, or a creator other than its owner or no one, is a gap.
@@ -4035,14 +4134,16 @@ public static partial class HookReader
                 case "PlayerCmd.GainEnergy":
                     // Energy for a loop's player (item.Player over the owner's living players: Compost's), each in turn.
                     if (CreatureOf(values[1]) is { Who: HookWho.Each, PetOwner: false }) return new GainEnergyStep(Value(values[0])) { To = HookTarget.Each };
-                    if (!IsOwner(values[1])) throw new Gap(ReaderCapability.CommandOnAnotherCreature, "gap: energy for someone else");
+                    // The hook's player where every way to it tested they're its owner (Energy Next Turn's and Radiance's player == base.Owner.Player, decision #870): its owner.
+                    if (!IsOwner(values[1]) && !IsHookPlayerAsOwner(values[1], command.Condition)) throw new Gap(ReaderCapability.CommandOnAnotherCreature, "gap: energy for someone else");
                     return new GainEnergyStep(Value(values[0]));
                 case "PlayerCmd.LoseEnergy":
                     // Energy off its owner (decision #500): Void's as it's drawn, Bread's and Amnesia's as their owner's turn starts.
                     if (!IsOwner(values[1])) throw new Gap(ReaderCapability.CommandOnAnotherCreature, "gap: energy lost by someone else");
                     return new LoseEnergyStep(Value(values[0]));
                 case "PlayerCmd.GainStars":
-                    if (!IsOwner(values[1])) throw new Gap(ReaderCapability.Stars, "gap: stars for someone else");
+                    // The hook's player where every way to it tested they're its owner (Star Next Turn's player == base.Owner.Player, decision #870): its owner.
+                    if (!IsOwner(values[1]) && !IsHookPlayerAsOwner(values[1], command.Condition)) throw new Gap(ReaderCapability.Stars, "gap: stars for someone else");
                     return new GainStarsStep(Value(values[0]));
                 case "PowerCmd.Apply":
                 {
@@ -5277,12 +5378,12 @@ public static partial class HookReader
                 case QueryValue { Name: "Contains", Arguments: [QueryValue { Name: "Tags", Of: { } sourceTagsOf }, ConstantValue sourceTag] } when IsSourceCard(Unstored(sourceTagsOf)):
                     return EnumName(_game, "CardTag", sourceTag.Value) is { } sourceTagName && EnumNames.TryParse<SimCardTag>(sourceTagName, out _)
                         ? new HookFactValue(HookFact.SourceCardTag) { Of = sourceTagName } : throw new Gap(ReaderCapability.CardFacts, $"gap: tests the damage's card's tag {sourceTag.Value}");
-                // A card drawn in a simulation is never the turn's hand draw.
                 // The card exhausted is an Ethereal one its owner's turn end exhausts (AfterCardExhausted's causedByEthereal).
                 case ParameterValue { Name: "causedByEthereal" } or NamedValue { Name: "causedByEthereal" } when _hook == "AfterCardExhausted":
                     return new HookFactValue(HookFact.CausedByEthereal);
+                // Whether the card drawn is the hand's draw as its owner's turn starts (decision #871): a simulated draw never is (HookFact.HandDraw).
                 case NamedValue { Name: "fromHandDraw" } or ParameterValue { Name: "fromHandDraw" }:
-                    return new HookConstant(0m);
+                    return new HookFactValue(HookFact.HandDraw);
                 // A power application's card tested as there (Unsettling Lamp's cardSource == null, decision #494): a card's own application.
                 case var powersCard when IsPowersCard(powersCard):
                     return new HookMath(HookOperation.NotEqual, new HookFactValue(HookFact.PowerCardSource), new HookConstant(0m));
@@ -5467,6 +5568,10 @@ public static partial class HookReader
                 // A melody held, or gained by the card played (decision #759): 1 or 0.
                 case var melodyTest when Melody(melodyTest) is { } melody:
                     return melody;
+                // Its own amount or one of its own values tested as a true-or-false (Shiv.CreateInHand's count == 0 return, given Infinite Blades' Amount or
+                // Ninja Scroll's Shivs: decision #870): not 0.
+                case var ownNumber when OwnNumber(ownNumber) is { } own:
+                    return new HookMath(HookOperation.NotEqual, own, new HookConstant(0m));
                 default:
                     throw new Gap(ReaderCapabilities.OfValue(test), $"gap: tests {test}");
             }

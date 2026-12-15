@@ -64,8 +64,8 @@ power DuplicationPower: AfterModifyingCardPlayCount: read | AfterSideTurnEnd: re
 power EchoFormPower: AfterApplied: read | AfterCardPlayed: read | AfterModifyingCardPlayCount: read | AfterRemoved: read | BeforeSideTurnStart: not run: nothing in its body acts | ModifyCardPlayCount: read
 power EcstasyPower: AfterPlayerTurnStart: unknown where it runs: gap: a loop
 power EncorePower: AfterApplied: read | AfterCardPlayed: read | AfterSideTurnEnd: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ShouldPlay: read
-power EnergyNextTurnPower: AfterEnergyReset: unknown where it runs: gap: energy for someone else
-power EnnuiPower: BeforeHandDraw: unknown where it runs: gap: makes a Sadness | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
+power EnergyNextTurnPower: AfterEnergyReset: read
+power EnnuiPower: BeforeHandDraw: unknown where it runs: held: its Sadness sets off Smokestack's and Trash to Treasure's, which can add a ? to the Intent Forecast (the owner's call) | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 power EnragePower: AfterCardPlayed: read
 power EnsemblePower: AfterCardPlayed: read | TryModifyEnergyCostInCombatLate: read
 power EntropyPower: AfterPlayerTurnStart: unknown where it runs: gap: a pick
@@ -112,7 +112,7 @@ power ImitationLearningPower: AfterCardPlayed: gap: changes a collection (List`1
 power ImpaledPower: AfterApplied: read | AfterDamageReceived: read | AfterDeath: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power InfernoPower: AfterDamageReceived: read | AfterPlayerTurnStart: read
 power InfestedPower: AfterDeath: read | ShouldStopCombatFromEnding: read
-power InfiniteBladesPower: BeforeHandDraw: unknown where it runs: gap: makes a Shiv
+power InfiniteBladesPower: BeforeHandDraw: read
 power InsatiableDominionPower: AfterApplied: read | AfterSideTurnEndLate: read | AfterSideTurnStart: read
 power IntangiblePower: AfterModifyingDamageAmount: read | AfterModifyingHpLostAfterOsty: read | AfterSideTurnEnd: read | ModifyDamageCap: read | ModifyHpLostAfterOsty: read
 power InterceptPower: AfterRemoved: read | AfterSideTurnEnd: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ModifyDamageMultiplicative: read
@@ -164,7 +164,7 @@ power PossessStrengthPower: AfterDeath: gap: a loop | AfterPowerAmountChanged: g
 power PrepTimePower: AfterSideTurnStart: read
 power PyrePower: ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 power QuietusPower: AfterAttack: read | AfterSideTurnEnd: read | BeforeAttack: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ModifyDamageMultiplicative: read
-power RadiancePower: AfterEnergyReset: unknown where it runs: gap: energy for someone else
+power RadiancePower: AfterEnergyReset: read
 power RagePower: AfterCardPlayed: read | AfterSideTurnEnd: read
 power RampartPower: AfterSideTurnStart: gap: a loop
 power RavenousPower: AfterDeath: read
@@ -207,7 +207,7 @@ power SpeedsterPower: AfterCardDrawn: read
 power SpinnerPower: AfterEnergyReset: read
 power SpiritOfAshPower: BeforeCardPlayed: read
 power StampedePower: AfterAutoPostPlayPhaseEntered: read
-power StarNextTurnPower: AfterEnergyReset: unknown where it runs: gap: stars for someone else
+power StarNextTurnPower: AfterEnergyReset: unknown where it runs: held: its stars set off Black Hole's damage, which can add a ? to the Intent Forecast (the owner's call)
 power SteamEruptionPower: AfterDeath: read | ShouldCreatureBeRemovedFromCombatAfterDeath: read | ShouldPowerBeRemovedAfterOwnerDeath: read | ShouldStopCombatFromEnding: read
 power StockPower: AfterDeath: read | ShouldStopCombatFromEnding: read
 power StormPower: AfterCardPlayed: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
@@ -347,7 +347,7 @@ relic MiniRegent: AfterCombatEnd: not run: after the fight: no prediction reache
 relic MrStruggles: AfterPlayerTurnStart: read
 relic MummifiedHand: AfterCardPlayed: read
 relic MusicBox: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeCardPlayed: read | BeforeSideTurnStart: read
-relic NinjaScroll: BeforeHandDraw: unknown where it runs: gap: makes a Shiv
+relic NinjaScroll: BeforeHandDraw: read
 relic Nunchaku: AfterCardPlayed: read
 relic ObsidianVice: BeforeSideTurnEnd: read
 relic Ocarina: BeforeHandDraw: read
@@ -370,7 +370,7 @@ relic PollinousCore: AfterCombatEnd: not run: after the fight: no prediction rea
 relic PowerCell: BeforeSideTurnStart: unknown where it runs: gap: CardPileCmd.Add isn't translated
 relic PrismaticGem: ModifyCardRewardCreationOptions: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt) | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 relic PumpkinCandle: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterObtained: not run: when the relic is obtained: outside the fight's turns | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy | TryModifyRestSiteOptions: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
-relic RadiantPearl: BeforeHandDraw: unknown where it runs: gap: makes a Luminesce
+relic RadiantPearl: BeforeHandDraw: read
 relic RainbowRing: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeSideTurnStart: read
 relic RazorTooth: AfterCardPlayed: read
 relic RedMask: BeforeSideTurnStart: read

@@ -13,9 +13,10 @@ public static partial class SimEngine
     /// <paramref name="source"/>'s code (<paramref name="sourceClass"/>: a power's or relic's class, null for the hand's draw): every listener on the board
     /// that hears one of them, in turn what each sets off, and the first whose code there may change what a projection follows (or can't be read)
     /// leaves the state unknown. A listener that hears only its owner's events (SkipListener.OwnersOnly) hears only what its owner's side went past; one
-    /// that hears only its own changes (OnlyItsOwn), only its own class's.
+    /// that hears only its own changes (OnlyItsOwn), only its own class's; one that doesn't hear the hand's draw (NotOnTheHandDraw), nothing of
+    /// <paramref name="handDraw"/>'s (the players' hand's draw as their turn starts, decision #871).
     /// </summary>
-    internal static void SkipHeard(SimState state, IReadOnlyList<string>? tells, int owner, string source, string? sourceClass)
+    internal static void SkipHeard(SimState state, IReadOnlyList<string>? tells, int owner, string source, string? sourceClass, bool handDraw = false)
     {
         if (!state.ListenersOfSkipsUnknown || state.Unmodelled != null || tells is not { Count: > 0 }) return;
         if (tells.Contains(SkipListening.NotRead))
@@ -25,21 +26,23 @@ public static partial class SimEngine
         }
         var board = ListenersOnBoard(state);
         var enemySide = Who.IsEnemy(owner);
-        var heard = new HashSet<string>(tells, StringComparer.Ordinal);
-        var waiting = new Queue<string>(tells);
+        // Each hook with whether the source itself tells it (the hand's draw's own AfterCardDrawn) or a listener does in turn (Iteration's draw, not the hand's).
+        var heard = new HashSet<(string Hook, bool FromSource)>(tells.Select(hook => (hook, true)));
+        var waiting = new Queue<(string Hook, bool FromSource)>(heard);
         while (waiting.Count > 0)
         {
-            var hook = waiting.Dequeue();
+            var (hook, fromSource) = waiting.Dequeue();
             foreach (var listener in SimModels.SkipListenersOf(hook))
             {
                 if (listener.OnlyItsOwn && listener.Name != sourceClass) continue;
+                if (listener.NotOnTheHandDraw && handDraw && fromSource) continue;
                 if (!board.Any(each => each.Name == listener.Name && (!listener.OwnersOnly || each.EnemySide == enemySide))) continue;
                 if (listener.Follows || listener.Tells?.Contains(SkipListening.NotRead) == true)
                 {
                     state.Unmodelled = $"{listener.Name} hears {hook}, which {source} sets off where a projection goes past it";
                     return;
                 }
-                foreach (var next in listener.Tells ?? Array.Empty<string>()) if (heard.Add(next)) waiting.Enqueue(next);
+                foreach (var next in listener.Tells ?? Array.Empty<string>()) if (heard.Add((next, false))) waiting.Enqueue((next, false));
             }
         }
     }

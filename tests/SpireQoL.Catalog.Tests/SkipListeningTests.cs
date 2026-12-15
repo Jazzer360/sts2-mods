@@ -56,19 +56,68 @@ public class SkipListeningTests
         Assert.DoesNotContain(SkipListening.NotRead, listening.DrawTells);
     }
 
-    /// <summary>
-    /// Toasty Mittens' pick (decision #866) and Infinite Blades' Shivs (Shiv.CreateInHand, another model's helper the reader follows into) are gone past
-    /// by a projection, each with what its commands set off.
-    /// </summary>
+    /// <summary>Toasty Mittens' pick (decision #866) is gone past by a projection, with what its commands set off.</summary>
     [Fact]
     public void ASkippedBodyKeepsWhatItsCommandsSetOff()
     {
         var toasty = HookReader.Read(typeof(ToastyMittens), RuntimeCode.Read).Spec.Hooks.Single(hook => hook.Hook == HookName.AfterPlayerTurnStart);
-        Assert.Contains("AfterCardExhausted", toasty.Steps.OfType<Sim.UnknownStep>().Single().Tells!);
-        var blades = HookReader.Read(typeof(InfiniteBladesPower), RuntimeCode.Read).Spec.Hooks.Single(hook => hook.Hook == HookName.BeforeHandDraw);
-        var skipped = blades.Steps.OfType<Sim.UnknownStep>().Single();
+        var skipped = toasty.Steps.OfType<Sim.UnknownStep>().Single();
         Assert.True(skipped.ForecastIgnores);
-        Assert.Contains("AfterCardGeneratedForCombat", skipped.Tells!);
+        Assert.Contains("AfterCardExhausted", skipped.Tells!);
+    }
+
+    /// <summary>
+    /// What a projection now follows as your turn starts instead of going past it (decision #870), read from each one's code: Infinite Blades' Shivs
+    /// (Shiv.CreateInHand, another model's helper the reader follows into: a counter loop filling a list with CreateCard&lt;Shiv&gt;, then
+    /// AddGeneratedCardsToCombat of it into the hand, the Shiv's tag read from its CanonicalTags), and Energy Next Turn's energy for the hook's player its
+    /// code tested is its owner. Ennui's Sadness and Star Next Turn's stars read the same way, but stay gone past for the owner's call (what they set off can
+    /// add a ? to the Intent Forecast): still a skipped step, with what its commands tell.
+    /// </summary>
+    [Fact]
+    public void WhatATurnStartMakesOrGivesIsRead()
+    {
+        var blades = HookReader.Read(typeof(InfiniteBladesPower), RuntimeCode.Read).Spec.Hooks.Single(hook => hook.Hook == HookName.BeforeHandDraw);
+        Assert.Empty(blades.Steps.OfType<Sim.UnknownStep>());
+        var shivs = blades.Steps.OfType<MakeIntoHandStep>().Single();
+        Assert.Equal("Shiv", shivs.Card);
+        Assert.Equal(new[] { SimCardTag.Shiv }, shivs.Tags);
+        Assert.True(shivs.ByOwner);
+        Assert.Equal(new HookFactValue(HookFact.Amount), shivs.Count);
+        var energy = HookReader.Read(typeof(EnergyNextTurnPower), RuntimeCode.Read).Spec.Hooks.Single(hook => hook.Hook == HookName.AfterEnergyReset);
+        Assert.Single(energy.Steps.OfType<GainEnergyStep>());
+        var ennui = HookReader.Read(typeof(EnnuiPower), RuntimeCode.Read);
+        Assert.StartsWith("held: ", ennui.Hooks.Single(hook => hook.Hook == nameof(HookName.BeforeHandDraw)).Unknown);
+        Assert.Contains("AfterCardGeneratedForCombat", ennui.Spec.Hooks.Single(hook => hook.Hook == HookName.BeforeHandDraw).Steps.OfType<Sim.UnknownStep>().Single().Tells!);
+        var stars = HookReader.Read(typeof(StarNextTurnPower), RuntimeCode.Read);
+        Assert.StartsWith("held: ", stars.Hooks.Single(hook => hook.Hook == nameof(HookName.AfterEnergyReset)).Unknown);
+        Assert.Contains("AfterStarsGained", stars.Spec.Hooks.Single(hook => hook.Hook == HookName.AfterEnergyReset).Steps.OfType<Sim.UnknownStep>().Single().Tells!);
+    }
+
+    /// <summary>
+    /// Speedster deals its damage only for a draw that isn't the hand's (SpeedsterPower.AfterCardDrawn's !fromHandDraw: decision #871), so the hand's draw a
+    /// projection leaves out doesn't set it off; Cacophony counts every draw.
+    /// </summary>
+    [Fact]
+    public void AListenerThatSkipsTheHandsDrawSaysSo()
+    {
+        var listening = ReadModels.Listening(CoverageLedger.ModelTypes(), RuntimeCode.Read);
+        Assert.True(Assert.Single(listening.Listeners, listener => listener.Name == nameof(SpeedsterPower)).NotOnTheHandDraw);
+        Assert.False(Assert.Single(listening.Listeners, listener => listener.Name == nameof(CacophonyPower)).NotOnTheHandDraw);
+    }
+
+    /// <summary>
+    /// The simulator asks only the board's powers, relics and monsters whether they hear what a projection goes past (SimEngine.SkipHeard). Every other
+    /// model of the installed game that does (a card in a pile, a potion, an orb, an enchantment, an affliction, a modifier) and whose code there may
+    /// change what a projection follows is reviewed (ReadModels.OtherListenersReviewed, decision #872); a new one fails here until it's reviewed or modelled.
+    /// </summary>
+    [Fact]
+    public void NoOtherModelHearsWhatAProjectionGoesPastUnreviewed()
+    {
+        var found = ReadModels.OtherListeners(CoverageLedger.ModelTypes(), RuntimeCode.Read).Select(listener => $"{listener.Name}.{listener.Hook}").ToList();
+        var unreviewed = found.Where(key => !ReadModels.OtherListenersReviewed.ContainsKey(key)).ToList();
+        Assert.True(unreviewed.Count == 0, "Models outside the board's powers, relics and monsters that hear what a projection goes past (review each from its code):\n" + string.Join("\n", unreviewed));
+        var stale = ReadModels.OtherListenersReviewed.Keys.Where(key => !found.Contains(key)).ToList();
+        Assert.True(stale.Count == 0, "Reviewed listeners the game's code no longer has (remove them):\n" + string.Join("\n", stale));
     }
 
     [Fact]

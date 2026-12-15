@@ -135,7 +135,8 @@
       "Name": "SpeedsterPower",
       "Hook": "AfterCardDrawn",
       "Follows": true,
-      "OwnersOnly": true
+      "OwnersOnly": true,
+      "NotOnTheHandDraw": true
     },
     {
       "Name": "HellraiserPower",

@@ -121,4 +121,65 @@ public class SkippedCommandListenerTests
         Assert.True(shown.Unknown == null, shown.Unknown);
         Assert.Equal(new[] { 6 }, shown.Lands);
     }
+
+    [Fact]
+    public void AListenerOfOtherDrawsDoesntHearTheHandsDraw()
+    {
+        // Speedster deals its damage only for a draw that isn't the hand's (SpeedsterPower.AfterCardDrawn's !fromHandDraw, HookFact.HandDraw: decision #871),
+        // so the hand's draw a projection leaves out as your next turn starts leaves it known.
+        var state = Fight();
+        state.You.Powers = PowerSet.Empty.With(PowerId.Speedster, amount: 3);
+        var audited = SimEngine.Project(state, Jabs, listenersOfSkipsUnknown: true).Of(turn: 0, enemyId: 0, move: "JAB")!;
+        Assert.True(audited.Unknown == null, audited.Unknown);
+        // Another draw a projection leaves out (a proc's, in a later turn: SimEngine.ProcCardEvent with the hand left out) is one it hears.
+        var later = Board();
+        later.You.Relics = RelicSet.Empty;
+        later.You.Powers = PowerSet.Empty.With(PowerId.Speedster, amount: 3);
+        later.HandLeftOut = true;
+        var drawn = Assert.Single(SimEngine.ProcCardEvent(later, CardEvent.Drawn, count: 1, Who.You));
+        Assert.Contains(PowerId.Speedster.Name, drawn.Unmodelled, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StarsForNextTurnStayGonePastForTheOwnersCall()
+    {
+        // StarNextTurnPower.AfterEnergyReset reads (PlayerCmd.GainStars for the hook's player its code tested is its owner), but stays gone past (decision #870):
+        // followed, Black Hole's damage would be HP a projection doesn't follow, which can add a ? to the Intent Forecast. So the audit's projection is still
+        // unknown with Black Hole on the board, and the forecast's own goes past it.
+        var state = Board();
+        state.You.Relics = RelicSet.Empty;
+        state.You.Powers = PowerSet.Empty.With(PowerId.StarNextTurn, amount: 2).With(PowerId.BlackHole, amount: 3);
+        var audited = Assert.Single(SimModels.Get(PowerId.StarNextTurn.Name)!.AfterEnergyReset(state, owner: Who.You, player: Who.You));
+        Assert.Contains(PowerId.BlackHole.Name, audited.Unmodelled, StringComparison.Ordinal);
+        var shown = Board(audit: false);
+        shown.You.Relics = RelicSet.Empty;
+        shown.You.Powers = state.You.Powers;
+        Assert.False(Assert.Single(SimModels.Get(PowerId.StarNextTurn.Name)!.AfterEnergyReset(shown, owner: Who.You, player: Who.You)).Fired.Has(PowerId.BlackHole.Name));
+    }
+
+    [Fact]
+    public void ShivsMadeAsTheTurnStartsGiveArsenalsStrength()
+    {
+        // InfiniteBladesPower.BeforeHandDraw: Shiv.CreateInHand(owner, Amount) makes Amount Shivs into its owner's hand, each told to
+        // AfterCardGeneratedForCombat with its owner as creator, where ArsenalPower gives its amount of Strength (decision #870): followed, known.
+        var state = Board();
+        state.You.Relics = RelicSet.Empty;
+        state.You.Powers = PowerSet.Empty.With(PowerId.InfiniteBlades, amount: 2).With(PowerId.Arsenal, amount: 1);
+        var after = Assert.Single(SimModels.Get(PowerId.InfiniteBlades.Name)!.BeforeHandDraw(state, owner: Who.You, player: Who.You));
+        Assert.Null(after.Unmodelled);
+        Assert.Equal(2, SimEngine.PowerOn(after, Who.You, PowerId.Strength));
+    }
+
+    [Fact]
+    public void EnergyForNextTurnIsGivenAsTheTurnStarts()
+    {
+        // EnergyNextTurnPower.AfterEnergyReset: player == base.Owner.Player → PlayerCmd.GainEnergy(Amount, player), then it's removed (decision #870): read now,
+        // and nothing on the board answers the energy with what a projection follows.
+        var state = Board();
+        state.You.Relics = RelicSet.Empty;
+        state.You.Powers = PowerSet.Empty.With(PowerId.EnergyNextTurn, amount: 2);
+        var after = Assert.Single(SimModels.Get(PowerId.EnergyNextTurn.Name)!.AfterEnergyReset(state, owner: Who.You, player: Who.You));
+        Assert.Null(after.Unmodelled);
+        Assert.False(after.You.Powers.Has(PowerId.EnergyNextTurn));
+    }
 }

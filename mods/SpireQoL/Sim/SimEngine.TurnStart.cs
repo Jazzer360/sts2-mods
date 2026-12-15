@@ -58,7 +58,7 @@ public static partial class SimEngine
                     DeathCheck(branches);
                     // Its hand's draw comes after Hook.BeforeHandDraw: left out (decision #306), but what it sets off a listener may hear (decision #867).
                     if (hook == nameof(SimModel.BeforeHandDrawLate))
-                        branches.Do(branch => { if (branch.TakesPart(player)) SkipHeard(branch, SimModels.DrawTells, player, "the hand's draw as a turn starts", sourceClass: null); });
+                        branches.Do(branch => { if (branch.TakesPart(player)) SkipHeard(branch, SimModels.DrawTells, player, "the hand's draw as a turn starts", sourceClass: null, handDraw: true); });
                 });
         }
         Fighting(branches, () =>

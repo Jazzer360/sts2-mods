@@ -822,6 +822,12 @@ public enum HookFact
     PlayEnergySpent,
     /// <summary>The block of the creature named in Creature (creature.Block: Sturdy Clamp's of the creature whose block it kept, decision #706), 0 for one dead or gone.</summary>
     CreatureBlock,
+    /// <summary>
+    /// The card drawn is one of the hand's draw as its owner's turn starts (a draw hook's fromHandDraw: Speedster's !fromHandDraw, decision #871). No simulation
+    /// makes that draw (a projection leaves it out: decision #306), so a simulated draw never is; what reads it says which listeners the hand's draw a
+    /// projection goes past can't set off (SkipListener.NotOnTheHandDraw).
+    /// </summary>
+    HandDraw,
 }
 
 /// <summary>A creature a hook's code names: its model's owner, or one of what the hook was given (the dealer, the target, the dead...).</summary>
@@ -2424,6 +2430,13 @@ public sealed record SkipListener(string Name, string Hook)
     /// <summary>Every way into its code there tests that the power told is itself (HookFact.PowerIsThis): it hears only its own class's commands.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool OnlyItsOwn { get; init; }
+
+    /// <summary>
+    /// Every way into its code there tests that the card drawn isn't the hand's draw (HookFact.HandDraw tested false: Speedster's !fromHandDraw, decision #871):
+    /// it doesn't hear the hand's draw a projection leaves out, only another draw.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NotOnTheHandDraw { get; init; }
 
     /// <summary>Where it doesn't follow: the hooks the commands its code there calls set off in turn (Feel No Pain's block: AfterBlockGained).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
