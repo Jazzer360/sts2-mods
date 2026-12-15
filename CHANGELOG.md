@@ -9,6 +9,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 ### Spire QoL 2.2.2
 
 #### Fixed
+- The intent check no longer reports a mismatch when a power that goes as your turn starts (Conductor's Baton's) changed an enemy's intent for the moment its move was rolled: the intent is now held to the Intent Forecast's number as your turn's play begins, where you see it. A report's combat history no longer goes missing when the game can't describe one of its entries (a potion drunk at a player).
 - A card that kills the Waterfall Giant (which comes back about to blow) no longer fails its prediction: its tabs and Play Preview show, and the Giant's attack intent shows no hit after the play, where the card showed nothing.
 - On the game's main branch, a fight's predictions are no longer worked out again on every frame while you hold cards: the quick check of whether the board changed read two lists of a card's keywords only the beta branch keeps, failed, and so never found the board unchanged.
 - On the game's main branch, the cards Run Reminders reads a card reward can offer are filtered for the run's number of players, as the game filters them, where they weren't filtered at all (the game names its filter differently there).

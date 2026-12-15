@@ -81,8 +81,18 @@ public static class Snapshot
         })));
 
         Try(fields, "combat_history", () => string.Join("\n",
-            CombatManager.Instance.History.Entries.Reverse().Take(40).Reverse().Select(entry => entry.HumanReadableString)));
+            CombatManager.Instance.History.Entries.Reverse().Take(40).Reverse().Select(HistoryLine)));
         return fields;
+    }
+
+    /// <summary>
+    /// A history entry as the game describes it (CombatHistoryEntry.HumanReadableString). The game's own description can throw (#642: an entry whose
+    /// Actor, Target or Player it reads is null), so each is read on its own: one it can't describe is named by its type, and the rest still show.
+    /// </summary>
+    internal static string HistoryLine(MegaCrit.Sts2.Core.Combat.History.CombatHistoryEntry entry)
+    {
+        try { return entry.HumanReadableString; }
+        catch (Exception ex) { return $"{entry.GetType().Name} (its description failed: {ex.GetType().Name})"; }
     }
 
     /// <summary>

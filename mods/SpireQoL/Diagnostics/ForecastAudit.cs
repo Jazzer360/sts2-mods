@@ -286,7 +286,17 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     /// Hook.BeforeSideTurnStart, and calls each enemy's PrepareForNextTurn right after, with no wait between (on both branches); until then the
     /// phase is None.
     /// </summary>
-    private static bool MovesRolled(Player me) => me.PlayerCombatState is { Phase: not PlayerTurnPhase.None };
+    private static bool MovesRolled(Player me) => ProjectedIntentCheck.MoveRolled(TurnPointOf(me));
+
+    /// <summary>Where your turn is, as the intent check reads it (PlayerCombatState.Phase; none without a combat state: not rolled).</summary>
+    private static ProjectedIntentCheck.TurnPoint TurnPointOf(Player me) => me.PlayerCombatState?.Phase switch
+    {
+        PlayerTurnPhase.Start => ProjectedIntentCheck.TurnPoint.Starting,
+        PlayerTurnPhase.AutoPrePlay => ProjectedIntentCheck.TurnPoint.AutoPlaying,
+        PlayerTurnPhase.Play => ProjectedIntentCheck.TurnPoint.Playing,
+        PlayerTurnPhase.AutoPostPlay or PlayerTurnPhase.End => ProjectedIntentCheck.TurnPoint.Ending,
+        _ => ProjectedIntentCheck.TurnPoint.NotRolled,
+    };
 
     /// <summary>
     /// The Intent Forecast's projection of the enemies' next moves (decision #304), started from the board as your turn ended and searched on a
@@ -387,21 +397,66 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 Telemetry.Audits.Skipped(Telemetry.Audits.Intent, hits.Unknown is { } unknown ? SkipReason.ProjectionUnknown.With(unknown) : SkipReason.ProjectionNotProjected, name);
                 continue;
             }
-            var shown = IntentReading(creature, move, targets);
-            HoldLanding(creature, name, move.Id, moveId, gameMove, hits, shown);
-            var matched = shown.SequenceEqual(predicted);
+            HoldLanding(creature, name, move.Id, moveId, gameMove, hits, IntentReading(creature, move, targets));
+            // Its numbers are what the intent reads once your turn's start is over (decision #869): held to it as your turn's play begins.
+            _intentsDue ??= new List<IntentDue>();
+            _intentsDue.Add(new IntentDue(creature, name, move.Id, moveId, gameMove, predicted, hits.Uncertain, _frozenTurn + 1));
+        }
+        _intentsDueAt = history.Entries.Count();
+    }
+
+    /// <summary>A projected move the game rolled, its intent held to the projection's numbers as your turn's play begins (decision #869).</summary>
+    private sealed record IntentDue(MegaCrit.Sts2.Core.Entities.Creatures.Creature Creature, string Name, string GameMoveId, string MoveId, string GameMove,
+        IReadOnlyList<int> Projected, string? Uncertain, int Turn);
+
+    /// <summary>The rolled moves whose intents are due as your turn's play begins, and the history's length at the roll.</summary>
+    private List<IntentDue>? _intentsDue;
+    private int _intentsDueAt;
+
+    /// <summary>
+    /// The rolled moves' intents against the projection's numbers, as your turn's play begins (decision #869): the projection follows your turn's start
+    /// whole (ProjectedIntentCheck), so it's read where that start is over, never as the moves are rolled with its AfterSideTurnStart still to run (#642:
+    /// Conductor's Baton's power on you as the Torch Head Amalgam's tackle was rolled, 22, gone as your turn's play began, the projection's 30). A card
+    /// played since the roll, an enemy's death or a move set since then is something the projection doesn't follow there: not checked, with why.
+    /// </summary>
+    private void CheckIntentsDue(CombatHistory history)
+    {
+        if (_intentsDue is not { } due || Sts2State.Combat is not { } combat) return;
+        _intentsDue = null;
+        var since = history.Entries.Skip(_intentsDueAt).ToList();
+        var cardPlayed = since.OfType<CardPlayStartedEntry>().Any();
+        var died = _aliveAtLanding.Any(creature => !creature.IsAlive) || since.OfType<DamageReceivedEntry>().Any(hit => hit.Result.WasTargetKilled && _aliveAtLanding.Contains(hit.Receiver));
+        var targets = combat.PlayerCreatures.ToList();
+        foreach (var held in due)
+        {
+            var move = held.Creature.Monster?.NextMove;
+            switch (ProjectedIntentCheck.Held(died, sameMove: move?.Id == held.GameMoveId, cardPlayed))
+            {
+                case ProjectedIntentCheck.Hold.EnemyDied: Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionEnemyDied, held.Name); continue;
+                case ProjectedIntentCheck.Hold.MoveChanged: Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionMoveChangedAtTurnStart, held.Name); continue;
+                case ProjectedIntentCheck.Hold.CardPlayed: Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionCardPlayedAtTurnStart, held.Name); continue;
+            }
+            var shown = IntentReading(held.Creature, move!, targets);
+            var matched = shown.SequenceEqual(held.Projected);
             // A roll before it changed what it counts (decision #308: another enemy's random pick, a random target): the projection counted only
             // what's certain, so the game's intent can differ in the outcome that changed it. Named, so a report says which it was.
-            var certainOnly = hits.Uncertain is { } why ? $"; only what's certain counted: {why}" : "";
-            var details = $"{name} {gameMove}: projected [{string.Join(", ", predicted)}] as your turn started, the game's intent [{string.Join(", ", shown)}] (turn {_frozenTurn + 1}){certainOnly}";
+            var certainOnly = held.Uncertain is { } why ? $"; only what's certain counted: {why}" : "";
+            var details = $"{held.Name} {held.GameMove}: projected [{string.Join(", ", held.Projected)}] as your turn's play began, the game's intent [{string.Join(", ", shown)}] (turn {held.Turn}){certainOnly}";
             ModEntry.Log.Detail($"[audit] [intent] projection: {details}{(matched ? ", matched" : "")}");
-            Telemetry.Audits.Done(Telemetry.Audits.Intent, matched, name);
+            Telemetry.Audits.Done(Telemetry.Audits.Intent, matched, held.Name);
             if (matched) continue;
-            Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Mismatch("intent", hits.Uncertain != null
-                    ? $"Intent forecast counted only what's certain and the game's intent differs: {name}"
-                    : $"Intent forecast's projected damage differs from the intent the game showed: {name}",
-                new[] { hits.Uncertain != null ? "intent-projection-roll" : "intent-projection", name, moveId }, details);
+            Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Mismatch("intent", held.Uncertain != null
+                    ? $"Intent forecast counted only what's certain and the game's intent differs: {held.Name}"
+                    : $"Intent forecast's projected damage differs from the intent the game showed: {held.Name}",
+                new[] { held.Uncertain != null ? "intent-projection-roll" : "intent-projection", held.Name, held.MoveId }, details);
         }
+    }
+
+    /// <summary>The rolled moves' intents still held where your turn's play never began (the fight ended, a restore): each counted as not checked, with <paramref name="reason"/>.</summary>
+    private void DropIntentsDue(SkipReason reason)
+    {
+        foreach (var held in _intentsDue ?? new List<IntentDue>()) Telemetry.Audits.Skipped(Telemetry.Audits.Intent, reason, held.Name);
+        _intentsDue = null;
     }
 
     /// <summary>What an enemy's intent reads now: each hit's GetSingleDamage (the game's own damage math on the board now), as many as it repeats.</summary>
@@ -972,6 +1027,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             _history = history;
             Unfreeze(cancel: true);
             (_landingsHeld, _landingsDue) = (null, null);
+            DropIntentsDue(SkipReason.ProjectionPlayNeverBegan);
         }
 
         var playerTurn = Sts2State.IsPlayerTurn;
@@ -987,6 +1043,8 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         // The frozen turn, once its enemy turn is over (the players' next turn), or at your death with no teammate alive (ForecastCheckTiming, decision
         // #565): with a teammate alive the enemies' later hits land on them, and you're held to your death as the next turn starts.
         // (The players are looked up only after your death: the game's list of them is made anew on every call.)
+        // Your turn ended (or you died) before its play began: the rolled moves' intents held for it are never read (decision #869).
+        if (!playerTurn && _wasPlayerTurn) DropIntentsDue(SkipReason.ProjectionPlayNeverBegan);
         var teammateAlive = HasFrozen && _timing.YouDied && TeammateAlive(me);
         if (_timing.Due(HasFrozen, teammateAlive, playerTurn, Sts2State.TurnNumber, _frozenTurn) != ForecastCheckTiming.Check.NotYet)
             CheckFrozen(history, me, youDied: _timing.YouDied);
@@ -997,6 +1055,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 CheckProjection(history, me);
                 DropProjection();
             }
+            if (_intentsDue != null && ProjectedIntentCheck.IntentDue(TurnPointOf(me))) CheckIntentsDue(history);
             // The projection's moves the game rolled, as your turn's play begins: your plays from here on aren't the projection's (decision #610).
             if (me.PlayerCombatState is { Phase: PlayerTurnPhase.Play }) ReadLandings();
             // Your next turn's start is over once its play phase starts (CombatManager.RunAutoPrePlayPhase, after AfterSideTurnStart): its bonuses paid.
@@ -1071,6 +1130,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             Telemetry.Audits.Skipped(Telemetry.Audits.Intent, FightRestore.Reason, landing.Name);
         Unfreeze(cancel: true);
         (_landingsHeld, _landingsDue) = (null, null);
+        DropIntentsDue(FightRestore.Reason);
         StopWatchingBonuses();
         _last = null;
     }

@@ -49,6 +49,8 @@ public sealed partial class SkipReason
     public static readonly SkipReason TurnEnded = NothingToCheck("the play ended your turn", "your turn's end ran before the check could look");
 
     public static readonly SkipReason ProjectionNeverRolled = NothingToCheck("projection: the game never rolled the moves for the turn it was checked on", FightOver);
+    /// <summary>The moves were rolled, but your turn's play, where their intents are held to the projection (decision #869), never began.</summary>
+    public static readonly SkipReason ProjectionPlayNeverBegan = NothingToCheck("projection: your turn's play never began", FightOver);
     public static readonly SkipReason EventRunEnded = NothingToCheck("event option: the run ended", "the run ended before the option's outcome");
     public static readonly SkipReason BossStartAnotherFight = NothingToCheck("boss start: another fight came first", "no boss fight came next");
     public static readonly SkipReason MendLeftEarly = NothingToCheck("mend: left the rest site before the heal landed", "the heal never landed");
@@ -104,6 +106,9 @@ public sealed partial class SkipReason
     public static readonly SkipReason ProjectionTeammatePlayed = Gap("projection: a teammate's card was played as the turn ended", MultiplayerItem);
     public static readonly SkipReason ProjectionEnemyDied = Gap("projection: an enemy died, which a projection doesn't work out", IntentItem);
     public static readonly SkipReason ProjectionMoveNotGiven = Gap("projection: the move rolled isn't one the forecast gave (a stun, a move set)", IntentItem);
+    // Between the roll and your turn's play, where the rolled moves' intents are held to the projection (decision #869).
+    public static readonly SkipReason ProjectionCardPlayedAtTurnStart = Gap("projection: a card was played as your turn started", IntentItem);
+    public static readonly SkipReason ProjectionMoveChangedAtTurnStart = Gap("projection: the move rolled changed as your turn started", IntentItem);
     public static readonly SkipReason ProjectionRollUnfollowed = Gap("projection: the roll asks what the projection doesn't follow", IntentItem);
     public static readonly SkipReason ProjectionNotProjected = Gap("projection: not projected", IntentItem);
     /// <summary>What the projection didn't follow, after it (<see cref="With"/>): "projection: SummonNextTurnPower's AfterPlayerTurnStart isn't read (...)".</summary>
