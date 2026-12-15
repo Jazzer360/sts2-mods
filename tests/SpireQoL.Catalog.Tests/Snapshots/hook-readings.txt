@@ -236,7 +236,7 @@ power ToolsOfTheTradePower: AfterPlayerTurnStart: unknown where it runs: gap: a 
 power ToricToughnessPower: AfterBlockCleared: read
 power TrashToTreasurePower: AfterCardGeneratedForCombat: read
 power TunePower: AfterCardPlayed: read
-power TyrannyPower: AfterPlayerTurnStart: unknown where it runs: gap: a pick | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
+power TyrannyPower: AfterPlayerTurnStart: read | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 power UnderworldPower: AfterDamageGiven: read | AfterSideTurnEnd: read
 power VeilpiercerPower: BeforeCardPlayed: read | TryModifyEnergyCostInCombatLate: read
 power ViciousPower: AfterPowerAmountChanged: read
@@ -252,7 +252,7 @@ power WitheringPresencePower: AfterCardPlayed: read
 power WraithFormPower: AfterSideTurnStart: read
 power WuppysLoyaltyPower: ModifyPreBlockDamageTarget: read | ShouldAllowHitting: read | ShouldCreatureBeRemovedFromCombatAfterDeath: read | ShouldPowerBeRemovedAfterOwnerDeath: read
 power YahPower: AfterArrowDislodged: read | BeforeSideTurnStart: not run: nothing in its body acts
-power YouAreMinePower: AfterPlayerTurnStart: unknown where it runs: gap: acts on player.Creature
+power YouAreMinePower: AfterPlayerTurnStart: unknown where it runs: gap: tests player.PlayerCombatState
 relic Akabeko: AfterSideTurnStart: read
 relic ArtOfWar: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterEnergyReset: read | AfterSideTurnEnd: read
 relic BagOfMarbles: BeforeSideTurnStart: read
@@ -403,7 +403,7 @@ relic TheBoot: AfterModifyingHpLostAfterOsty: read | ModifyHpLostAfterOstyLate: 
 relic ThrowingAxe: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterModifyingCardPlayCount: read | AfterRoomEntered: not run: entering a room: outside the fight's turns | ModifyCardPlayCount: read
 relic Thumbscrew: ModifyAttackHitCount: gap: the simulator runs no read model's ModifyAttackHitCount
 relic Tingsha: AfterCardDiscarded: read
-relic ToastyMittens: AfterPlayerTurnStart: unknown where it runs: gap: a pick
+relic ToastyMittens: AfterPlayerTurnStart: read
 relic Toolbox: BeforeHandDraw: read
 relic TormentousCollar: BeforeSideTurnStart: unknown where it runs: gap: tests this.Owner.RunState.CurrentRoom
 relic ToughBandages: AfterCardDiscarded: read

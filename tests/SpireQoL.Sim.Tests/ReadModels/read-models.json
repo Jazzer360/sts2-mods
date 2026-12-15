@@ -50192,8 +50192,49 @@
         "Hook": "AfterPlayerTurnStart",
         "Steps": [
           {
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Test"
+            }
+          },
+          {
             "$kind": "UnknownStep",
-            "Why": "ToastyMittens\u0027s AfterPlayerTurnStart isn\u0027t read (gap: a pick)"
+            "Why": "ToastyMittens\u0027s pick of a card in its owner\u0027s hand, which only a projection reaches",
+            "ForecastIgnores": true,
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Test"
+            }
+          },
+          {
+            "$kind": "ApplyPowerStep",
+            "Power": "StrengthPower",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookVar",
+              "Key": "StrengthPower",
+              "Canonical": 1
+            },
+            "GoesAtZero": false,
+            "Debuff": false,
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Test"
+            }
+          }
+        ],
+        "Bound": [
+          {
+            "Name": "Test",
+            "Value": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterPlayerTurnStart\u003Ed__6.MoveNext:0036",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
           }
         ]
       }
@@ -51237,8 +51278,16 @@
         "Steps": [
           {
             "$kind": "UnknownStep",
-            "Why": "TyrannyPower\u0027s AfterPlayerTurnStart isn\u0027t read (gap: a pick)",
-            "ForecastIgnores": true
+            "Why": "TyrannyPower\u0027s pick of a card in its owner\u0027s hand, which only a projection reaches",
+            "ForecastIgnores": true,
+            "When": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterPlayerTurnStart\u003Ed__7.MoveNext:0029",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
           }
         ]
       }
@@ -57576,7 +57625,7 @@
         "Steps": [
           {
             "$kind": "UnknownStep",
-            "Why": "YouAreMinePower\u0027s AfterPlayerTurnStart isn\u0027t read (gap: acts on player.Creature)"
+            "Why": "YouAreMinePower\u0027s AfterPlayerTurnStart isn\u0027t read (gap: tests player.PlayerCombatState)"
           }
         ]
       }

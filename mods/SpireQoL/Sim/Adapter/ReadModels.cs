@@ -215,6 +215,13 @@ public static partial class ReadModels
         "GainBlock", "LoseBlock", "Heal", "LoseHp", "SetCurrentHp", "SetMaxHp", "GainMaxHp", "LoseMaxHp", "SetMaxAndCurrentHp", "Kill",
     };
 
+    /// <summary>
+    /// A command whose effect a projection doesn't follow (decision #308): a card's, a pile's, a player's resources', a reward's (CommandClassesForecastIgnores)
+    /// or a creature's block or HP (CreatureCommandsForecastIgnores); never a play.
+    /// </summary>
+    internal static bool ProjectionIgnores(CodeMember command) => !command.Name.Contains("Play", StringComparison.Ordinal)
+        && (CommandClassesForecastIgnores.Contains(command.DeclaringType) || command.DeclaringType == "CreatureCmd" && CreatureCommandsForecastIgnores.Contains(command.Name));
+
     private const BindingFlags AllMembers = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
     /// <summary>
@@ -245,10 +252,7 @@ public static partial class ReadModels
                 if (ProgramReader.IsCommand(member))
                 {
                     var onItself = member.DeclaringType == "PowerCmd" && member.ParameterCount == 1 && index > 0 && IsThis(code[index - 1], thisLocals);
-                    var ignored = !member.Name.Contains("Play", StringComparison.Ordinal)
-                        && (CommandClassesForecastIgnores.Contains(member.DeclaringType)
-                            || member.DeclaringType == "CreatureCmd" && CreatureCommandsForecastIgnores.Contains(member.Name)
-                            || onItself && showsNoMath);
+                    var ignored = ProjectionIgnores(member) || onItself && showsNoMath && !member.Name.Contains("Play", StringComparison.Ordinal);
                     if (!ignored) return false;
                     continue;
                 }

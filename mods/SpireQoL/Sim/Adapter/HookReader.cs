@@ -1841,6 +1841,9 @@ public static partial class HookReader
             return Hook(hook);
         }
 
+        /// <summary>Reading a body only a projection runs (OnlyAsThePlayersTurnStarts): a pick a projection goes past reads there (decision #866).</summary>
+        private bool _onlyAsThePlayersTurnStarts;
+
         /// <summary>
         /// A hook body that acts only as the players' next turn starts (a player's SetupPlayerTurn hooks; a relic's turn's-start body whose every
         /// command waits on its owner taking part), which only a projection runs (decision #306): its program, or, where it doesn't read, an
@@ -1849,9 +1852,11 @@ public static partial class HookReader
         private (HookProgram? Program, GapOf? Gap, string? NotRun) OnlyAsThePlayersTurnStarts(MethodInfo hook, HookName name, HookValue? when)
         {
             (List<HookStep>? Steps, GapOf? Gap) body;
+            _onlyAsThePlayersTurnStarts = true;
             try { body = BodySteps(hook); }
             catch (Gap gap) { body = (null, new GapOf(gap.Capability, gap.Message)); }
             catch (Exception exception) { body = (null, new GapOf(ReaderCapability.NotRead, $"gap: not read ({exception.GetType().Name}: {exception.Message})")); }
+            finally { _onlyAsThePlayersTurnStarts = false; }
             if (body.Gap is { } bodyGap)
             {
                 UnknownWhereItRuns = bodyGap.Text;
@@ -3198,6 +3203,8 @@ public static partial class HookReader
                     if (loop.Items != null && SetsUpAddedCreature(loop)) return Array.Empty<HookStep>();
                     // The loop putting each card its owner picked from their draw pile into their hand: the pick's PickToHandStep (decision #488).
                     if (loop.Items is { } pickedItems && IsPickFromOwnersDraw(pickedItems) && PutsEachIntoHand(loop.Body)) return Array.Empty<HookStep>();
+                    // The loop giving each card picked from the hand to commands a projection doesn't follow: the pick's UnknownStep (decision #866).
+                    if (_onlyAsThePlayersTurnStarts && loop.Items is { } handPicked && IsPickFromHand(handPicked) && OnlyWhatAProjectionLeavesOut(loop.Body)) return Array.Empty<HookStep>();
                     // A kill of each creature of a list the code works out (DoomPower.DoomKill's foreach over GetDoomedCreatures: CreatureCmd.Kill of each
                     // one not dead yet, beside what only shows), then the hook its code tells that list (Hook.AfterDiedToDoom): KillEachStep.
                     if (loop.Items is { } killedItems && KillsEach(loop) && CreatureList(killedItems) is { } killed)
@@ -3347,6 +3354,11 @@ public static partial class HookReader
                 // Your pick among a roll whose cards a make of the hook's reads (Toolbox's, Choices Paradox's: decision #697): that make's step, none of its own.
                 case ChoiceStep pickOfARoll when PickReadWithItsMake(pickOfARoll):
                     return Array.Empty<HookStep>();
+                // Its owner's pick of cards in their hand, each one picked only given to commands a projection doesn't follow (Toasty Mittens' exhaust, decision
+                // #866), in a body only a projection runs: what it picks and what that sets off are the hand's and the cards', which a projection leaves out
+                // (decisions #306, #308), so it goes on past it, and the rest of the body reads. Its loop over what it picked is read with it (no step of its own).
+                case ChoiceStep handPick when _onlyAsThePlayersTurnStarts && PickOnlyAProjectionLeavesOut(handPick):
+                    return new HookStep[] { new UnknownStep($"{_type.Name}'s pick of a card in its owner's hand, which only a projection reaches") { When = Condition(step.Condition), ForecastIgnores = true } };
                 case ChoiceStep:
                     throw new Gap(ReaderCapability.Pick, "gap: a pick");
                 // A card its code makes (CombatState.CreateCard<T>) that a command of the body adds to a pile: that command's step makes it (MakeIntoDrawStep).
@@ -4029,13 +4041,13 @@ public static partial class HookReader
                     var applierAt = IndexOf(types, from: amountAt + 1, "Creature");
                     // Its applier: its owner, the applier the power keeps (base.Applier), or no one (null).
                     HookCreature? applier = applierAt < 0 ? throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: {power} applied by someone else")
-                        : IsOwner(values[applierAt]) ? null
+                        : IsOwner(values[applierAt]) || IsHookPlayerAsOwner(values[applierAt], command.Condition) ? null
                         : IsApplier(values[applierAt]) ? new HookCreature(HookWho.Applier)
                         : values[applierAt] is NullValue ? new HookCreature(HookWho.NoOne)
                         : throw new Gap(ReaderCapability.CommandOnAnotherCreature, $"gap: {power} applied by someone else");
                     var amount = Value(values[amountAt]);
                     // A random hittable enemy (Rng.CombatTargets.NextItem(HittableEnemies): Countdown's Doom, decision #646) is a branch per target.
-                    if (Targets(values[targetAt]) is not (HookTarget.Owner or HookTarget.PowerOwner or HookTarget.AllEnemies or HookTarget.RandomEnemy or HookTarget.HitTarget or HookTarget.PlayTarget or HookTarget.PlayOwner or HookTarget.LivingOpponents or HookTarget.Added or HookTarget.Each or HookTarget.Applier)) throw new Gap(Other(values[targetAt]), $"gap: {power} on {values[targetAt]}");
+                    if (PowerTarget(values[targetAt], command.Condition) is not (HookTarget.Owner or HookTarget.PowerOwner or HookTarget.AllEnemies or HookTarget.RandomEnemy or HookTarget.HitTarget or HookTarget.PlayTarget or HookTarget.PlayOwner or HookTarget.LivingOpponents or HookTarget.Added or HookTarget.Each or HookTarget.Applier)) throw new Gap(Other(values[targetAt]), $"gap: {power} on {values[targetAt]}");
                     // A temporary stat power (Helical Dart's; read from its code, decision #620) lands as the stat its BeforeApplied applies, by its
                     // sign (its class's IsPositive), as the card programs land it (SimAdapter.PowersFrom).
                     if (TemporaryOf(power) is { } underlying)
@@ -4043,12 +4055,12 @@ public static partial class HookReader
                         // Its sign is its own class's IsPositive (TemporaryStrengthPower.Type asks it: MonarchsGazeStrengthDownPower's is false).
                         var negative = !IsPositive(power) || LandsAsDebuff(power, amount);
                         // The power itself kept by the stat that landed, so its own AfterSideTurnEnd gives it back (decision #496).
-                        return new ApplyPowerStep(underlying, Targets(values[targetAt]), negative ? new HookMath(HookOperation.Multiply, amount, new HookConstant(-1m)) : amount)
+                        return new ApplyPowerStep(underlying, PowerTarget(values[targetAt], command.Condition), negative ? new HookMath(HookOperation.Multiply, amount, new HookConstant(-1m)) : amount)
                         {
                             Debuff = negative, By = applier, Temporary = power,
                         };
                     }
-                    return new ApplyPowerStep(power, Targets(values[targetAt]), amount)
+                    return new ApplyPowerStep(power, PowerTarget(values[targetAt], command.Condition), amount)
                     {
                         Debuff = LandsAsDebuff(power, amount), By = applier,
                     };
@@ -7014,6 +7026,17 @@ public static partial class HookReader
             Unstored(value) is QueryValue { Name: "Item" or "get_Item", Of: { } orbs, Arguments: [ConstantValue { Value: 0 }] } && IsEventPlayersOrbs(orbs)
             && (TestsHookPlayerIsOwnerOnEveryWay(condition) || TestsHookPlayerIsOwnerOnEveryWay(_loopCondition));
 
+        /// <summary>
+        /// The hook's player, or their creature (player.Creature), where every way to the step has tested the hook's player is its owner: its owner there
+        /// (Toasty Mittens' Strength after its return on player != base.Owner.Creature.Player, decision #866).
+        /// </summary>
+        private bool IsHookPlayerAsOwner(ProgramValue value, ProgramCondition? condition) =>
+            (IsHookPlayer(value) || Unstored(value) is QueryValue { Name: "Creature", Of: { } player } && IsHookPlayer(player))
+            && (TestsHookPlayerIsOwnerOnEveryWay(condition) || TestsHookPlayerIsOwnerOnEveryWay(_loopCondition));
+
+        /// <summary>The creatures a power is applied to: its owner where the hook's player is (IsHookPlayerAsOwner), else as Targets reads them.</summary>
+        private HookTarget PowerTarget(ProgramValue value, ProgramCondition? condition) => IsHookPlayerAsOwner(value, condition) ? HookTarget.Owner : Targets(value);
+
         private static bool TestsHookPlayerIsOwnerOnEveryWay(ProgramCondition? condition) => condition is { Terms.Count: > 0 } ways && ways.Terms.All(TestsHookPlayerIsOwner);
 
         /// <summary>The hook's player's orbs (player.PlayerCombatState.OrbQueue.Orbs), in a hook whose player is its event's.</summary>
@@ -7072,6 +7095,28 @@ public static partial class HookReader
             var putIntoHand = _body?.All().OfType<LoopStep>().Any(loop => loop.Items is { } items && IsPickFromOwnersDraw(items) && PutsEachIntoHand(loop.Body)) == true;
             return putIntoHand ? count : null;
         }
+
+        /// <summary>
+        /// A pick from the hand (CardSelectCmd.FromHand) whose cards go only to loops over them doing only what a projection doesn't follow (decision #866). A
+        /// use of what it picked anywhere else (a count, an amount) is read where it's used, and is a gap there.
+        /// </summary>
+        private bool PickOnlyAProjectionLeavesOut(ChoiceStep choice)
+        {
+            if (choice.Command is not { DeclaringType: "CardSelectCmd", Name: "FromHand" } || _body == null) return false;
+            var loops = _body.All().OfType<LoopStep>().Where(loop => loop.Items is { } items && IsPickFromHand(items)).ToList();
+            return loops.Count > 0 && loops.All(loop => OnlyWhatAProjectionLeavesOut(loop.Body));
+        }
+
+        /// <summary>What a pick from the hand gave (the result of CardSelectCmd.FromHand), kept in a local or not.</summary>
+        private static bool IsPickFromHand(ProgramValue items) => Unstored(items) is ResultValue { Command: "CardSelectCmd.FromHand" };
+
+        /// <summary>Steps that are each a command a projection doesn't follow (ReadModels.ProjectionIgnores: a card's change, CardCmd's, among them).</summary>
+        private static bool OnlyWhatAProjectionLeavesOut(IReadOnlyList<ProgramStep> body) => body.Count > 0 && body.All(inner => inner switch
+        {
+            CommandStep command => ReadModels.ProjectionIgnores(command.Command),
+            CardActionStep change => ReadModels.ProjectionIgnores(change.Action),
+            _ => false,
+        });
 
         /// <summary>What a pick from a combat pile gave (the result of CardSelectCmd.FromCombatPile), kept in a local or not.</summary>
         private static bool IsPickFromOwnersDraw(ProgramValue items) => Unstored(items) is ResultValue { Command: "CardSelectCmd.FromCombatPile" };
