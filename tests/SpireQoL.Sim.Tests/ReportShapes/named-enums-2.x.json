@@ -1,0 +1,8 @@
+{
+  "about": "A report as 2.0.0 on writes it (decision #213): its states' enums by name. Trimmed as numbered-enums-1.x.json, the same board.",
+  "tags": { "mod_version": "2.2.0" },
+  "extra": {
+    "sim_state": "{\"P\":{\"Hp\":40,\"Draw\":{\"Rest\":[{\"Card\":{\"Key\":\"Strike\",\"Type\":\"Attack\"},\"Count\":2}],\"Discard\":[{\"Card\":{\"Key\":\"Wound\",\"Type\":\"Status\"},\"Count\":1}]},\"Orbs\":[{\"Kind\":\"Dark\",\"Passive\":6,\"Evoke\":6}]},\"Enemies\":[]}",
+    "sim_state_after": "{\"P\":{\"Hp\":40,\"Orbs\":[{\"Kind\":\"Lightning\",\"Passive\":3,\"Evoke\":8}]},\"Enemies\":[]}"
+  }
+}

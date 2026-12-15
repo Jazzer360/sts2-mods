@@ -20,6 +20,8 @@
     <None Include="Cases/Caps/*.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- The powers and relics modelled from their code, as the installed game's code reads them (the catalog tests write it: decision #195). -->
     <None Include="ReadModels/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Trimmed reports of each shape the mod ever wrote a start state in (decision #864: ReportStarts, ReportStartsTests). -->
+    <None Include="ReportShapes/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />

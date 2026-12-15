@@ -1,0 +1,8 @@
+{
+  "about": "A report as 1.21.0 to 1.27.2 wrote it (before decision #213): its states' enums as numbers, as they were numbered then. Trimmed: one draw card of each pile, one orb, a state after its play.",
+  "tags": { "mod_version": "1.26.0" },
+  "extra": {
+    "sim_state": "{\"P\":{\"Hp\":40,\"Draw\":{\"Rest\":[{\"Card\":{\"Key\":\"Strike\",\"Type\":1},\"Count\":2}],\"Discard\":[{\"Card\":{\"Key\":\"Wound\",\"Type\":4},\"Count\":1}]},\"Orbs\":[{\"Kind\":2,\"Passive\":6,\"Evoke\":6}]},\"Enemies\":[]}",
+    "sim_state_after": "{\"P\":{\"Hp\":40,\"Orbs\":[{\"Kind\":0,\"Passive\":3,\"Evoke\":8}]},\"Enemies\":[]}"
+  }
+}

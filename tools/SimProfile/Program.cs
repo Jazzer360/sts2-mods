@@ -23,6 +23,8 @@ internal static class Program
           --reports [DIR]    also your dev reports' start states (default DIR: %USERPROFILE%\SpireQoL-dev\reports)
           --scenario NAME    of the performance scenarios, only those whose name holds NAME (to trace one board's allocations)
           --forecasts-only   of your dev reports, only their forecasts, no key or copy timed (to trace the forecasts' allocations)
+          --unknowns [DIR]   only: your dev reports' unknowns, each reason a simulation of theirs left unmodelled, ranked by the reports it's in
+                             (their forecasts from sim_state and sim_state_after, and their play from sim_state; default DIR as --reports)
         """;
 
     private static int Main(string[] args)
@@ -49,9 +51,11 @@ internal static class Program
                 case "--forecasts-only":
                     forecastsOnly = true;
                     break;
+                case "--unknowns":
+                    return Unknowns(i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[++i] : DefaultReports);
                 case "--reports":
                     reports = i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[++i]
-                        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "SpireQoL-dev", "reports");
+                        : DefaultReports;
                     parts.Add("reports");
                     break;
                 default:
@@ -80,6 +84,9 @@ internal static class Program
         }
         return 0;
     }
+
+    /// <summary>Your dev reports' folder.</summary>
+    private static string DefaultReports => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "SpireQoL-dev", "reports");
 
     /// <summary>One measured run: its time, the bytes it allocated on this thread, and the most work any of its simulations did.</summary>
     private readonly record struct Run(double Ms, long Bytes, int Copies, int Stepped, int Steps, int Held)
@@ -247,7 +254,7 @@ internal static class Program
             {
                 using var report = JsonDocument.Parse(File.ReadAllText(file));
                 if (!report.RootElement.TryGetProperty("extra", out var extra) || !extra.TryGetProperty("sim_state", out var start)) continue;
-                states.Add((Path.GetFileName(file), SimState.FromJson(start.ValueKind == JsonValueKind.String ? start.GetString()! : start.GetRawText())));
+                states.Add((Path.GetFileName(file), ReportStarts.State(start.ValueKind == JsonValueKind.String ? start.GetString()! : start.GetRawText())));
             }
             catch (Exception exception) when (exception is JsonException or NotSupportedException or InvalidOperationException or ArgumentException)
             {
@@ -295,5 +302,76 @@ internal static class Program
         Console.WriteLine($"  a forecast: median {Number(sorted[sorted.Length / 2], "0.0000")} ms, mean {Number(forecast.Average(), "0.0000")} ms, the slowest "
             + $"{Number(sorted[^1])} ms ({states[slowest].File}); {Number(bytes / 1024.0 / states.Count, "0.0")} KB and {Number((double)copies / states.Count, "0.0")} copies a forecast, most held {held}");
         if (!forecastsOnly) Console.WriteLine($"  a branch key {Number(keyNs / states.Count, "0")} ns and {Number(keyBytes / states.Count, "0")} bytes; a state copy {Number(copyNs / states.Count, "0")} ns and {Number((double)copyBytes / states.Count, "0")} bytes");
+    }
+
+    /// <summary>One reason's count (Unknowns): the reports it's in, the simulations, and whether only the enemies' turn's end left it.</summary>
+    private sealed class Counted
+    {
+        public readonly HashSet<string> Reports = new(StringComparer.Ordinal);
+        public int Simulations;
+        public bool AtTheirTurnEnd = true;
+    }
+
+    /// <summary>
+    /// What your dev reports' simulations leave unknown (decision #865): each report's start states read whatever format wrote them (ReportStarts), its turn
+    /// forecast from its start state and from the state after its play (sim_state_after), and its play (sim_play) from its start, each with the game's caps;
+    /// every reason a branch carries (SimState.Unmodelled, and UnmodelledAtTheirTurnEnd: what the enemies' turn's end left unknown), counted once a report
+    /// and once a simulation, most reports first. A gap's rank in what you play; a report older than a field the simulator reads has it unset, so a reason can be its age. Reports that don't read are counted by their error.
+    /// </summary>
+    private static int Unknowns(string folder)
+    {
+        if (!Directory.Exists(folder))
+        {
+            Console.Error.WriteLine($"No reports folder: {folder}");
+            return 1;
+        }
+        ReadModelsFile.Use();
+        var reasons = new Dictionary<string, Counted>(StringComparer.Ordinal);
+        var unread = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        int reports = 0, simulations = 0, unknown = 0, capped = 0;
+        foreach (var file in Directory.EnumerateFiles(folder, "*.json").Order(StringComparer.Ordinal))
+        {
+            var name = Path.GetFileName(file);
+            ReportStarts.Starts? starts;
+            try { starts = ReportStarts.Read(File.ReadAllText(file)); }
+            catch (Exception exception) when (exception is JsonException or NotSupportedException or InvalidOperationException or ArgumentException or FormatException)
+            {
+                var why = exception.Message.Split('\n')[0];
+                if (!unread.TryGetValue(why, out var files)) unread[why] = files = new List<string>();
+                files.Add(name);
+                continue;
+            }
+            if (starts == null) continue;
+            reports++;
+            var runs = new List<(SimState State, SimPlay? Play)> { (starts.State, null) };
+            if (starts.After != null) runs.Add((starts.After, null));
+            if (starts.Play != null) runs.Add((starts.State, starts.Play));
+            foreach (var (state, play) in runs)
+            {
+                simulations++;
+                var outcome = SimEngine.Run(state, play == null ? null : SimScript.Of(play), new SimWork());
+                if (outcome.Truncated) capped++;
+                var met = outcome.Branches.Select(branch => (Why: branch.Unmodelled, AtTheirTurnEnd: false))
+                    .Concat(outcome.Branches.Select(branch => (Why: branch.UnmodelledAtTheirTurnEnd, AtTheirTurnEnd: true)))
+                    .Where(reason => reason.Why != null).DistinctBy(reason => reason.Why).ToList();
+                if (met.Count > 0) unknown++;
+                foreach (var (why, atTheirTurnEnd) in met)
+                {
+                    if (!reasons.TryGetValue(why!, out var counted)) reasons[why!] = counted = new Counted();
+                    counted.Reports.Add(name);
+                    counted.Simulations++;
+                    counted.AtTheirTurnEnd &= atTheirTurnEnd;
+                }
+            }
+        }
+        Console.WriteLine($"Unknowns in your dev reports ({folder}): {reports} reports read, {simulations} simulations, {unknown} with a branch unknown, {capped} stopped at a cap");
+        Console.WriteLine($"  {"reports",7} {"sims",5}  reason (\"[their turn's end]\": only what the enemies' turn's end left unknown)");
+        foreach (var (why, counted) in reasons.OrderByDescending(pair => pair.Value.Reports.Count).ThenByDescending(pair => pair.Value.Simulations).ThenBy(pair => pair.Key, StringComparer.Ordinal))
+            Console.WriteLine($"  {counted.Reports.Count,7} {counted.Simulations,5}  {(counted.AtTheirTurnEnd ? "[their turn's end] " : "")}{why} (e.g. {counted.Reports.Min(StringComparer.Ordinal)})");
+        if (unread.Count == 0) return 0;
+        Console.WriteLine($"Reports that don't read: {unread.Values.Sum(files => files.Count)}");
+        foreach (var (why, files) in unread.OrderByDescending(pair => pair.Value.Count))
+            Console.WriteLine($"  {files.Count,4}  {why} (e.g. {files[0]})");
+        return 0;
     }
 }
