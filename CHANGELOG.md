@@ -7,6 +7,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 ## [Unreleased]
 
 ### Spire QoL 2.2.2
+Cards a play makes go where the game puts them (your discard or draw pile), and Ethereal copies exhaust as your turn ends. Intent Forecast follows more of the turns ahead (Tormentous Collar, Infinite Blades' and Ninja Scroll's Shivs, Toasty Mittens, stuns, the Minion on Fabricator's bots and Ovicopter's eggs). On the game's main branch, predictions are no longer worked out again on every frame while you hold cards. The mod's checks report far fewer false mismatches, and a long play (The Devil playing seven cards) no longer holds up the game.
 
 #### Fixed
 - Intent Forecast: with Tormentous Collar, the later turns of a fight no longer show `?` for its Weak, which goes on as a fight's first turn starts in an elite fight only (its test of the room is now read).
@@ -55,6 +56,10 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 #### Changed
 - Every play check report carries the simulator's start state and the card's play at the enemy it was played at, so a report about a missing or wrong tab can be replayed offline, as forecast reports can.
 - The forecast check holds the powers an enemy's move gives a creature it makes (the Fabricator's bots' Minion) to what Intent Details showed, as it holds the move's other powers, and Intent Details reads the block a move gives in the enemy's own methods it calls, as it reads its powers.
+
+### Main Saves 1.0.29
+#### Changed
+- Shared code: the game members the mods reach by name are read from one table that holds on both game branches. No change in Main Saves.
 
 ### Spire QoL 2.2.1
 Game v0.115.0 covered: its melodies, Dislike You and the cards and powers it changed are read from its code. More of what happens as your turn ends is followed (your hand going to your discard pile, Dark Embrace's draws, Simpleton and Stampede, Encore), and the game's hand card numbers no longer hide behind the tabs.
