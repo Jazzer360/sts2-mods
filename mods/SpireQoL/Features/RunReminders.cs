@@ -10,6 +10,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.Nodes.Events;
 using MegaCrit.Sts2.Core.Nodes.Rooms;
+using MegaCrit.Sts2.Core.Nodes.Screens;
 using MegaCrit.Sts2.Core.Nodes.Screens.CardSelection;
 using MegaCrit.Sts2.Core.Nodes.Screens.Overlays;
 using MegaCrit.Sts2.Core.Nodes.Screens.Shops;
@@ -452,6 +453,8 @@ public sealed partial class RunReminders
         public int BookAdded = -1;
         public int BookEvery;
         public int ClosedFrames = -1;
+        /// <summary>The rewards beside it (null where the rewards screen couldn't be read, or there's none: an event's card reward).</summary>
+        public OtherRewards? Others;
     }
 
     private RewardWatch? _reward;
@@ -476,7 +479,7 @@ public sealed partial class RunReminders
             {
                 CheckReward();
                 var perPick = PerPick(me);
-                var rewardWatch = new RewardWatch { Me = me, Start = Before.Of(me), PerPick = perPick };
+                var rewardWatch = new RewardWatch { Me = me, Start = Before.Of(me), PerPick = perPick, Others = RewardsBeside() };
                 if (me.Relics.OfType<LuckyFysh>().FirstOrDefault() is { } fysh) rewardWatch.FyshGold = GoldAfterRelics(me, Sts2State.Var(fysh, ValueKeys.Gold, fallback: 15)) * perPick;
                 if (me.Relics.OfType<BookOfFiveRings>().FirstOrDefault() is { } book)
                 {
@@ -493,6 +496,13 @@ public sealed partial class RunReminders
         if (++_reward.ClosedFrames > 90) CheckReward();
     }
 
+    /// <summary>The rewards on the rewards screen the card reward was opened from.</summary>
+    private static OtherRewards? RewardsBeside()
+    {
+        if (NOverlayStack.Instance?.GetChildren().OfType<NRewardsScreen>().LastOrDefault() is not { } rewardsScreen) return null;
+        return Sts2State.Private(rewardsScreen, ReflectedMembers.ShownRewards, fallback: null) is { } shown ? new OtherRewards(shown.Rewards) : null;
+    }
+
     private void CheckReward()
     {
         var rewardWatch = _reward;
@@ -503,6 +513,13 @@ public sealed partial class RunReminders
         if (added == 0) return; // skipped or sacrificed
         // The run went back (decision #854): the screen may be one its first timeline already played.
         if (Diagnostics.RunRestore.Stops(Telemetry.Audits.Reminders, "card reward")) return;
+        // Another reward taken in the moment after the pick gave its own cards or gold (decision #897): what joined isn't the pick's alone.
+        if (rewardWatch.Others?.Taken is { } alsoTaken)
+        {
+            ModEntry.Log.Detail($"[audit] [reminders] card reward: {added} added (predicted {rewardWatch.PerPick}), not checked: {alsoTaken.GetType().Name} taken right after the pick");
+            Telemetry.Audits.Skipped(Telemetry.Audits.Reminders, SkipReason.RewardTakenAfterThePick, alsoTaken.GetType().Name);
+            return;
+        }
         var problems = new List<(string Key, string Text)>();
         if (added != rewardWatch.PerPick) problems.Add(("cards", $"{added} cards joined the deck, predicted {rewardWatch.PerPick}"));
         var gold = me.Gold - rewardWatch.Start.Gold;

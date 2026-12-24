@@ -204,6 +204,9 @@ public static class ReflectedMembers
     public static readonly ReflectedMethod LogChoice = new(typeof(MegaCrit.Sts2.Core.Commands.CardSelectCmd), "LogChoice",
         parameters: new[] { typeof(MegaCrit.Sts2.Core.Entities.Players.Player), typeof(IEnumerable<MegaCrit.Sts2.Core.Models.CardModel>) });
 
+    /// <summary>NRewardsScreen._rewardsSet: the rewards it offers.</summary>
+    public static readonly ReflectedValue<MegaCrit.Sts2.Core.Rewards.RewardsSet?> ShownRewards = new(typeof(MegaCrit.Sts2.Core.Nodes.Screens.NRewardsScreen), "_rewardsSet");
+
     // The game's asset preload.
     /// <summary>NAssetLoader._instance: the loader node once the game has made it.</summary>
     public static readonly ReflectedValue<MegaCrit.Sts2.Core.Nodes.NAssetLoader?> AssetLoader = new(typeof(MegaCrit.Sts2.Core.Nodes.NAssetLoader), "_instance", byReference: true);

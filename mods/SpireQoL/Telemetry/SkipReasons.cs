@@ -208,6 +208,8 @@ public sealed partial class SkipReason
     public static readonly SkipReason FlashConditionUnread = Gap("its code flashes on a condition the reader doesn't read", NoItemOfItsOwn);
     public static readonly SkipReason CardRuleCardChanged = Gap("card rule: a card changed that the rule says it doesn't, its add not seen", NoItemOfItsOwn);
     public static readonly SkipReason EventOptionTooEarly = Gap("event option: chosen before its reading was ready", NoItemOfItsOwn);
+    /// <summary>The card reward check (decision #897): what joined your deck, or your gold, is another reward's too.</summary>
+    public static readonly SkipReason RewardTakenAfterThePick = Gap("card reward: another reward was taken right after the pick", NoItemOfItsOwn);
 
     // What the simulator doesn't follow (each SimState.Unmodelled reason is its own item by the contract), and searches stopped at a cap (violet turns).
     /// <summary>What isn't modelled, after it (<see cref="With"/>): "not modelled: you choose how many cards it takes from your hand".</summary>

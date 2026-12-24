@@ -22,6 +22,7 @@ In multiplayer, a teammate's Stampede or Simpleton no longer turns your predicti
 - A card Stampede or Simpleton picks while no enemy can be hit (the Test Subject between two of its lives) is no longer `?` ("its play isn't simulated"): it leaves the hand unplayed, as in the game.
 - The play check no longer reports Kusarigama, Vigor, Stretch or Gigantification as having done nothing on a play that wins the fight at the enemy you aimed at, where its tag was for another enemy. The tags were right.
 - Kusarigama and Obsidian Vice flash in the prediction only where an enemy is left to hit, as in the game.
+- The card reward check no longer reports a wrong tag when you take another reward right after the card you pick (the card a Thieving Hopper stole, given back): the tags were right.
 - An error report's long parts (the board a prediction started from, the mod's log) reach us whole, where they were cut at 16 KB, so more reports can be replayed.
 
 #### Changed
