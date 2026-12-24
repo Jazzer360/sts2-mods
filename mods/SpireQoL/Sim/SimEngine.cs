@@ -2256,12 +2256,12 @@ public static partial class SimEngine
 
     /// <summary>
     /// An action on every branch whose fight goes on (decisions #301, #469: a game command with a guard at its start returns there once the fight is ending); the card
-    /// resolving is the simulator's own bookkeeping and runs on all, and so does an action whose game command has no guard at its start
+    /// resolving and an attack context's end are the simulator's own bookkeeping and run on all (the hooks they tell stop there themselves), and so does an action whose game command has no guard at its start
     /// (<see cref="RunsAsTheFightEnds"/>): it follows the command's own path there.
     /// </summary>
     private static void Run(BranchSet branches, SimAction action)
     {
-        if (action is CardResolvedAction || RunsAsTheFightEnds(action) || !AnyEnding(branches)) RunAction(branches, action);
+        if (action is CardResolvedAction or EndAttackContextAction || RunsAsTheFightEnds(action) || !AnyEnding(branches)) RunAction(branches, action);
         else
         {
             // Cards made as the fight ends are logged, and nothing else (decision #473: CardPileCmd.AddGeneratedCardsToCombat).
@@ -2351,6 +2351,8 @@ public static partial class SimEngine
             case CardPlayAction cardPlayAction: RunCardPlay(branches, cardPlayAction); break;
             case PotionUseAction potionUseAction: RunPotionUse(branches, potionUseAction); break;
             case AttackAction at: RunAttack(branches, at); break;
+            case BeginAttackContextAction: BeginAttackContext(branches); break;
+            case EndAttackContextAction: EndAttackContext(branches); break;
             case GainBlockAction gainBlockAction: RunBlock(branches, gainBlockAction); break;
             case ApplyPowerAction applyPowerAction: RunApplyPower(branches, applyPowerAction); break;
             case ModifyAimedPowerAction modifyAimedPowerAction: branches.Each(branch => RunModifyAimed(branch, modifyAimedPowerAction)); break;

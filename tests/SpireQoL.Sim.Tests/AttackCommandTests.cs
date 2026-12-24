@@ -62,6 +62,64 @@ public class AttackCommandTests
         Assert.Equal(0, after.You.Turn[YourAttacks.Key]);
     }
 
+    /// <summary>Timber's body: its hit on the target, then one on every enemy once it killed, both given to one attack context (decision #890).</summary>
+    private static SimAction[] SharedContext(decimal first, decimal everyone) => new SimAction[]
+    {
+        new BeginAttackContextAction(),
+        Attack(baseDamage: first) with { Command = SimAttackCommand.SharedContext },
+        new WhenAction(new AttackKilledCondition(), new SimAction[] { Attack(baseDamage: everyone, mode: SimPlay.Target.All) with { Command = SimAttackCommand.SharedContext } }),
+        new EndAttackContextAction(),
+    };
+
+    [Fact]
+    public void DamagesSharingAContextAreOneAttack()
+    {
+        // Timber.OnPlay: await using one AttackContext around its hit and, when it killed, its hit on every enemy left: Vigor's BeforeAttack keeps the context's
+        // attack, adds its 5 to both damages, and its AfterAttack at the context's end takes it back, once.
+        var state = Board();
+        state.Enemies[0].Hp = 15;
+        var after = Assert.Single(ScriptBuilder.After(state, Play(Card("Slash"), target: 0, plays: 1, SharedContext(first: 10, everyone: 20))));
+        Assert.False(after.Enemies[0].Alive);
+        Assert.Equal(75, after.Enemies[1].Hp);
+        Assert.False(after.You.Powers.Has(PowerId.Vigor));
+        Assert.Equal(0, after.You.Turn[YourAttacks.Key]); // a context logs no attack
+        // No kill: the second damage doesn't happen, and the context still ends.
+        after = Assert.Single(ScriptBuilder.After(Board(), Play(Card("Slash"), target: 0, plays: 1, SharedContext(first: 10, everyone: 20))));
+        Assert.Equal(85, after.Enemies[0].Hp);
+        Assert.Equal(100, after.Enemies[1].Hp);
+        Assert.False(after.You.Powers.Has(PowerId.Vigor));
+        // Played twice (a replay), each play makes its own: the second has no Vigor left.
+        after = Assert.Single(ScriptBuilder.After(Board(), Play(Card("Slash"), target: 0, plays: 2, SharedContext(first: 10, everyone: 20))));
+        Assert.Equal(75, after.Enemies[0].Hp);
+    }
+
+    [Fact]
+    public void ASharedContextWhoseHitWinsTheFightLeavesVigorUnspent()
+    {
+        // The hit kills the last enemy: the fight is ending as the context is disposed, so Hook.AfterAttack reaches no one (Vigor stays), and no attack is
+        // under way after it.
+        var state = new SimState { Enemies = { Enemy(id: 0, hp: 13) } };
+        state.You.Hp = 50;
+        state.You.Powers = state.You.Powers.With(PowerId.Vigor, amount: 5);
+        var after = Assert.Single(ScriptBuilder.After(state, Play(Card("Slash"), target: 0, plays: 1, SharedContext(first: 10, everyone: 20))));
+        Assert.False(after.Enemies[0].Alive);
+        Assert.Equal(5, after.You.Powers[PowerId.Vigor]);
+        Assert.Equal(0, after.CurrentAttack);
+    }
+
+    [Fact]
+    public void SkittishHearsASharedContextOnceAtItsEnd()
+    {
+        // SkittishPower.AfterAttack gives its owner block for the first attack that lands unblocked damage on it each turn: told once, at the context's end, so
+        // the damage on everyone lands on an enemy with no block yet, and it's gained once.
+        var state = Board(vigor: 0);
+        state.Enemies[0].Hp = 10;
+        state.Enemies[1].Powers = state.Enemies[1].Powers.With(PowerId.Skittish, amount: 6);
+        var after = Assert.Single(ScriptBuilder.After(state, Play(Card("Slash"), target: 0, plays: 1, SharedContext(first: 10, everyone: 20))));
+        Assert.Equal(80, after.Enemies[1].Hp);
+        Assert.Equal(6, after.Enemies[1].Block);
+    }
+
     [Fact]
     public void AnAttackCardsDamageOutsideAContextAddsVigorWithoutSpendingIt()
     {

@@ -1011,6 +1011,56 @@ public class PlayBehaviourTests
     }
 
     [Fact]
+    public void TimbersHitOnEveryoneIsPartOfTheSameAttack()
+    {
+        // Issue #232's board: Timber+ (27, then 35 to every enemy once it killed) with Vigor 8 at a Snapping Jaxfruit on 34 HP beside a Flyconid on 51. Both
+        // damages are given to one AttackContext, whose disposal alone tells AfterAttack, so Vigor adds its 8 to both and goes once, after them: 43 to
+        // the Flyconid, as the game did.
+        var gameFight = Fight();
+        gameFight.Me.PlayerCombatState!.Energy = 3;
+        Power<VigorPower>(gameFight.Me.Creature, amount: 8);
+        var jaxfruit = gameFight.Combat.CreateCreature(ModelDb.Monster<SnappingJaxfruit>().ToMutable(), CombatSide.Enemy, slot: null);
+        gameFight.Combat.AddCreature(jaxfruit);
+        jaxfruit.SetCurrentHpInternal(34);
+        var flyconid = gameFight.Combat.CreateCreature(ModelDb.Monster<Flyconid>().ToMutable(), CombatSide.Enemy, slot: null);
+        gameFight.Combat.AddCreature(flyconid);
+        flyconid.SetMaxHpInternal(51);
+        flyconid.SetCurrentHpInternal(51);
+        var card = gameFight.Add<Timber>();
+        card.UpgradeInternal();
+        var after = Only(PlayOut(gameFight, card, jaxfruit));
+        Assert.Equal(8, Assert.Single(after.Enemies, enemy => enemy.Alive).Hp);
+        Assert.False(after.You.Powers.Has(PowerId.Vigor));
+        Assert.True(after.Fired.Has(nameof(VigorPower)));
+    }
+
+    [Fact]
+    public void AStrikeThatWinsTheFightByItsPrimaryLeavesKusarigamaNoTarget()
+    {
+        // Issue #75's board: a Strike, the turn's third Attack, kills Living Fog (2 HP) and its Gas Bomb (Minion) goes with it. The fight is ending as
+        // Kusarigama's AfterCardPlayed would roll a target, so it reaches no one: no hit, and no Kusarigama tab.
+        var gameFight = Fight();
+        gameFight.Me.PlayerCombatState!.Energy = 2;
+        AccessTools.PropertySetter(typeof(Kusarigama), "AttacksPlayedThisTurn").Invoke(Relic<Kusarigama>(gameFight), new object[] { 2 });
+        var bomb = gameFight.Combat.CreateCreature(ModelDb.Monster<GasBomb>().ToMutable(), CombatSide.Enemy, slot: null);
+        gameFight.Combat.AddCreature(bomb);
+        bomb.SetCurrentHpInternal(8);
+        Power<MinionPower>(bomb, amount: 1);
+        var fog = gameFight.Combat.CreateCreature(ModelDb.Monster<LivingFog>().ToMutable(), CombatSide.Enemy, slot: null);
+        gameFight.Combat.AddCreature(fog);
+        fog.SetCurrentHpInternal(2);
+        var after = Only(PlayOut(gameFight, gameFight.Add<StrikeRegent>(), fog));
+        Assert.All(after.Enemies, enemy => Assert.False(enemy.Alive));
+        Assert.False(after.Fired.Has(nameof(Kusarigama)));
+        // At the bomb instead, the Fog stays and Kusarigama's 6 lands on it (its only target).
+        bomb.SetCurrentHpInternal(3);
+        fog.SetCurrentHpInternal(20);
+        after = Only(PlayOut(gameFight, gameFight.Add<StrikeRegent>(), bomb));
+        Assert.True(after.Fired.Has(nameof(Kusarigama)));
+        Assert.Equal(14, Assert.Single(after.Enemies, enemy => enemy.Alive).Hp);
+    }
+
+    [Fact]
     public void ShivsAHelperMakesForEachTeammateJoinTheirHands()
     {
         // BladeSymphony.OnPlay: Shiv.CreateInHand(teammate.Player, ...) for each player of your side: each player's Shivs go to their own

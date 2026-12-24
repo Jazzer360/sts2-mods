@@ -82,4 +82,21 @@ public class PlayPowersChangedTests
         state.Enemies[0].Hp = 30;
         Assert.Contains(PowerId.Impaled.Name, Changed(state, shot));
     }
+
+    [Fact]
+    public void AnImpaledTakenOffByWhatThePlaySetsOffIsChanged()
+    {
+        // Issue #151's board: a Foolish Shot of 22 at a Tunneler on 21 HP and 7 block leaves it on 6, impaled; the turn's third Attack sets off Kusarigama,
+        // whose 6 kill it, and its Impaled goes with it: in the game's log (PowerReceived), not on the board after the play.
+        var state = Board();
+        state.Enemies[0].Hp = 21;
+        state.Enemies[0].Block = 7;
+        state.You.Arrows = 1;
+        var shot = Yours("FoolishShot", SimCardType.Attack, new ShootAction(),
+            new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 22, SimProps.Move | SimProps.FromArrow)) { NeedsArrow = true }, new ImpaleAction(),
+            new FixedHitsAction(SimPlay.Target.Single, TargetId: 0, Damage: new Dictionary<int, int> { [0] = 6 }, Times: 1));
+        var outcome = SimEngine.Run(state, shot);
+        Assert.All(outcome.Branches, after => Assert.False(after.Enemy(id: 0)!.Alive));
+        Assert.Contains(PowerId.Impaled.Name, outcome.PlayPowersChanged);
+    }
 }

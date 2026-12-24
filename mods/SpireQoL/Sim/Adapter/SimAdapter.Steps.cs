@@ -164,6 +164,7 @@ public static partial class SimAdapter
     {
         var body = new List<SimAction>();
         Walk(play.Program.Steps, play, body, inner: false);
+        body = InOneContext(body);
         var first = play.Asks.Where(condition => condition.At != null).DistinctBy(condition => condition.At).Select(condition => (SimAction)new AskAction(condition));
         // A calculated value the code stores before its first command, for a step after another (Sacrifice's block, before Osty's kill: decision #663).
         first = first.Concat(play.Keeps);
@@ -1478,6 +1479,29 @@ public static partial class SimAdapter
             && call.Values.Any(value => value.Parts().Any(part => part is ResultValue { Command: "CreatureCmd.Damage" } result && result.Offset == damage.Offset)))
             ? SimAttackCommand.Context
             : SimAttackCommand.None;
+
+    /// <summary>
+    /// The body with the damages one attack context holds sharing it (decision #890): a play makes its context once (its scan:
+    /// AttackContextScanTests) and it ends with the play's code, so where several of its damages are given to it (Timber's), the context is made before
+    /// the first of them, whatever their conditions, and ends after the last. A play with one such damage keeps its own (SimAttackCommand.Context).
+    /// </summary>
+    private static List<SimAction> InOneContext(List<SimAction> body)
+    {
+        static bool InContext(SimAction action) => action is AttackAction { Command: SimAttackCommand.Context };
+        if (SimEngine.Flattened(body).Count(InContext) < 2) return body;
+        static bool Holds(SimAction action) => SimEngine.Flattened(new[] { action }).Any(InContext);
+        static SimAction Shared(SimAction action) => action switch
+        {
+            AttackAction { Command: SimAttackCommand.Context } attack => attack with { Command = SimAttackCommand.SharedContext },
+            WhenAction guarded => guarded with { Then = guarded.Then.Select(Shared).ToList() },
+            _ => action,
+        };
+        var last = body.FindLastIndex(Holds);
+        var shared = body.Select(Shared).ToList();
+        shared.Insert(last + 1, new EndAttackContextAction());
+        shared.Insert(body.FindIndex(Holds), new BeginAttackContextAction());
+        return shared;
+    }
 
     /// <summary>
     /// CreatureCmd.Damage: on its owner, the HP the card costs (LoseHpAction, its amount its third argument); on the target, inside a shot,

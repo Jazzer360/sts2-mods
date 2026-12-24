@@ -1696,6 +1696,36 @@ public static partial class SimEngine
 
     // ------------------------------------------------------------------ attacks
 
+    /// <summary>
+    /// An attack context several damages share, made: its attack's id, no hits yet, and BeforeAttack told of it (AttackContext.CreateAsync). Its damages
+    /// are RunAttack's with SimAttackCommand.SharedContext; EndAttackContext closes it (decision #890).
+    /// </summary>
+    private static void BeginAttackContext(BranchSet branches)
+    {
+        branches.Do(branch =>
+        {
+            branch.AttackSerial++;
+            branch.CurrentAttack = branch.AttackSerial;
+            branch.AttackResults = null;
+            branch.CurrentHit = -1;
+        });
+        HookStep(branches, nameof(SimModel.BeforeAttack), (model, owner, branch) => model.BeforeAttack(branch, owner, ContextAttack(branch)));
+    }
+
+    /// <summary>
+    /// The shared context's end (AttackContext.DisposeAsync): AfterAttack told of its attack, on the branches where it was made (a fight over before it
+    /// made none) and still goes on (a combat hook reaches no one once the fight is ending: HookStep), then no attack under way on any.
+    /// </summary>
+    private static void EndAttackContext(BranchSet branches)
+    {
+        HookStep(branches, nameof(SimModel.AfterAttack), (model, owner, branch) => branch.CurrentAttack == 0 ? new[] { branch } : model.AfterAttack(branch, owner, ContextAttack(branch)));
+        branches.Do(branch => { branch.CurrentAttack = 0; branch.AttackResults = null; });
+    }
+
+    /// <summary>The attack a context's hooks are told of: its card's owner's, ValueProp.Move, aimed at every opponent (new AttackCommand(0).FromCard(card).TargetingAllOpponents).</summary>
+    private static AttackInfo ContextAttack(SimState state) =>
+        new(state.CurrentAttack, state.CurrentPlay?.Owner ?? Who.You, SimProps.Move, state.CurrentPlay?.Card) { SingleTarget = Who.None };
+
     private static void RunAttack(BranchSet branches, AttackAction at)
     {
         // A shot with no arrow does nothing: no attack, so no hooks either.
@@ -1731,7 +1761,9 @@ public static partial class SimEngine
         // and its disposal); an attack card's CreatureCmd.Damage outside a context is its hits alone (SimAttackCommand.None), what they dealt and
         // killed still the play's. Only Execute sets its attacker attacking (Creature.IsAttacking) and logs the attack (CreatureAttackedEntry): a
         // context does neither, on either branch (decision #768).
-        var hasCommand = at.Command != SimAttackCommand.None;
+        var hasCommand = at.Command is SimAttackCommand.Own or SimAttackCommand.Context;
+        // In a context the play's other damages share, its hits are the context's attack's next ones (BeginAttackContext made it).
+        var shared = at.Command == SimAttackCommand.SharedContext;
         var executed = at.Command == SimAttackCommand.Own;
         branches.Do(branch =>
         {
@@ -1767,7 +1799,7 @@ public static partial class SimEngine
         for (var i = 0; i < mostHits; i++)
         {
             var hit = i;
-            branches.Do(branch => branch.CurrentHit = hit);
+            branches.Do(branch => branch.CurrentHit = shared ? branch.CurrentHit + 1 : hit);
             switch (at.Mode)
             {
                 case SimPlay.Target.Single:

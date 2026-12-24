@@ -262,7 +262,25 @@ public enum SimAttackCommand
     /// play's (a block from the damage dealt, WasTargetKilled).
     /// </summary>
     None,
+    /// <summary>
+    /// CreatureCmd.Damage calls inside an attack context the play's other damages share (Timber's hit, then its hit on everyone once it killed, decision
+    /// #890): the attack is the context's (BeginAttackContextAction to EndAttackContextAction), one BeforeAttack and one AfterAttack around them all,
+    /// each damage the attack's next hit.
+    /// </summary>
+    SharedContext,
 }
+
+/// <summary>
+/// An attack context several of a play's damages share, made (AttackContext.CreateAsync: Hook.BeforeAttack told of the context's attack): what one
+/// damage's Context does before its hits (decision #890).
+/// </summary>
+public sealed record BeginAttackContextAction : SimAction;
+
+/// <summary>
+/// That context's end (AttackContext.DisposeAsync, where the code's await using goes out of scope: Hook.AfterAttack told of the same attack, once,
+/// after every damage given to it, whichever of them happened).
+/// </summary>
+public sealed record EndAttackContextAction : SimAction;
 
 /// <summary>
 /// Double Energy (PlayerCmd.GainEnergy(Energy)): its player gains as much energy as they have when it resolves, the cost already
