@@ -160,6 +160,7 @@ public sealed partial class SkipReason
     // Multiplayer.
     public static readonly SkipReason TeammateHandChangesIt = Gap("a teammate's hand changes it; Count teammates' hands is off", MultiplayerItem);
     public static readonly SkipReason TeammatePickUnread = Gap("a teammate's end-of-turn pick from a hand not read", MultiplayerItem);
+    public static readonly SkipReason TeammateCardUnknown = Gap("a teammate's hand may hold a card only they know of", MultiplayerItem);
     // Held to their picks since decision #748: left where no branch made them, or the card was of no teammate the forecast knows.
     public static readonly SkipReason TeammateAutoPlayed = Gap("a teammate auto-played a card at end of turn", MultiplayerItem);
 

@@ -101,6 +101,7 @@ public static partial class SimEngine
             if (simPlayer.DiscardPileCount is not > 0) return new[] { state };
             var shuffled = state.MutablePlayer(player);
             (shuffled.DrawPileCount, shuffled.DiscardPileCount) = (shuffled.DiscardPileCount, 0);
+            shuffled.Unseen = shuffled.Unseen?.Shuffled();
             return Then(ProcCardEvent(state, CardEvent.Shuffled, count: 1, player), branch => DrawCounted(branch, player, indirect, onDrawn));
         }
         var drawer = state.MutablePlayer(player);
@@ -110,6 +111,7 @@ public static partial class SimEngine
         drawer.HandCount++;
         RetainJoins(state, player, card: null);
         if (drawer.AutoHand != null || drawer.UnplayableHand != null) drawer.AutoHand = drawer.UnplayableHand = null;
+        drawer.Unseen = drawer.Unseen?.Drew();
         onDrawn?.Invoke(state);
         return FireCardEvent(state, CardEvent.Drawn, player, indirect);
     }
@@ -118,16 +120,20 @@ public static partial class SimEngine
     /// Cards join the discard pile of a player whose piles are followed by count (decision #730): what a later draw of theirs shuffles in. Nothing for one
     /// whose piles aren't counted. The state given, changed.
     /// </summary>
-    internal static SimState IntoCountedDiscardPile(SimState state, int player, int count)
+    /// <param name="made">Made there, not one of the cards they had: one nobody could know of may come from it (SimUnseenCards, decision #892).</param>
+    internal static SimState IntoCountedDiscardPile(SimState state, int player, int count, bool made = false)
     {
         if (count > 0 && state.Player(player) is { Draw: null, DiscardPileCount: { } discard }) state.MutablePlayer(player).DiscardPileCount = discard + count;
+        if (made && count > 0 && state.Player(player)?.Unseen is { } unseen) state.MutablePlayer(player).Unseen = unseen with { UnknownInDiscardPile = SimUnseenCards.MadeUnknown };
         return state;
     }
 
     /// <summary>A card joins the draw pile of a player whose piles are followed by count (decision #730); nothing for one whose piles aren't counted.</summary>
-    internal static void IntoCountedDrawPile(SimState state, int player, int count)
+    /// <param name="made">Made there, as IntoCountedDiscardPile's.</param>
+    internal static void IntoCountedDrawPile(SimState state, int player, int count, bool made = false)
     {
         if (count > 0 && state.Player(player) is { Draw: null, DrawPileCount: { } drawPile }) state.MutablePlayer(player).DrawPileCount = drawPile + count;
+        if (made && count > 0 && state.Player(player)?.Unseen is { } unseen) state.MutablePlayer(player).Unseen = unseen with { UnknownInDrawPile = SimUnseenCards.MadeUnknown };
     }
 
     /// <summary>
@@ -518,6 +524,9 @@ public static partial class SimEngine
             state.PlayHandChanges = new List<SimDrawGroup>(changes) { new(profile, Count: added) };
         if (added > 0 && simPlayer.AutoHand != null && returned != null) simPlayer.AutoHand = new List<SimHandCard>(simPlayer.AutoHand) { returned };
         else if (added > 0 && simPlayer.AutoHand != null) MadeJoinsAutoHand(state, simPlayer, profile, added, followed: profile != null && (!ethereal || profile.Fading) && !mayBeSkipped, firstTaken);
+        // The cards a teammate's hand could hold (decision #892): one made there, or any of theirs one of their piles gave.
+        if (added > 0 && simPlayer.Unseen is { } unseen)
+            simPlayer.Unseen = entersTheFight ? unseen.Made(!ethereal || profile?.Fading == true ? profile : null, added) : unseen.AnyJoined();
         // Made cards: what each would be taken by (TakenBy), when known.
         for (var i = 0; i < added; i++) JoinsTakes(state, takenBy, known, intoHand: true, made: true);
     }
@@ -1175,7 +1184,7 @@ public static partial class SimEngine
     {
         if (!DrawsFromPile(state, player))
         {
-            IntoCountedDrawPile(state, player, count: 1); // a teammate's piles by count (decision #730)
+            IntoCountedDrawPile(state, player, count: 1, made: true); // a teammate's piles by count (decision #730)
             return new[] { state };
         }
         var simPlayer = state.Player(player)!;

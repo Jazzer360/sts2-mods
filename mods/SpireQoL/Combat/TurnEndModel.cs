@@ -150,6 +150,12 @@ public sealed class TurnEndModel
     private TurnEndModel? _full;
     private long _fullKey;
     private int _myHp;
+
+    /// <summary>
+    /// The outcome on screen as this forecast (the check's, with teammates' hands) was made: the shown forecast's, their hands left out (decision #892:
+    /// what the check holds beside its own). Null where it had no result yet, or for a forecast that isn't the check's.
+    /// </summary>
+    internal SimOutcome? ShownOutcome { get; private set; }
     private static long _lastFullKey;
     private static SimJob? _lastFullJob;
 
@@ -194,6 +200,7 @@ public sealed class TurnEndModel
         forecast.FullState = FullState;
         forecast._fullKey = _fullKey;
         if (ReferenceEquals(_full, this)) forecast._full = forecast;
+        forecast.ShownOutcome = ShownOutcome;
         // A pending forecast's view had no outcome to be built from: the new one builds its own.
         if (!IsPending) forecast._teammateView = _teammateView;
         return forecast;
@@ -214,6 +221,7 @@ public sealed class TurnEndModel
         forecast._fullKey = _fullKey;
         forecast._full = forecast;
         forecast._teammateView = _teammateView;
+        forecast.ShownOutcome = ShownOutcome;
         return forecast;
     }
 
@@ -237,8 +245,9 @@ public sealed class TurnEndModel
         forecast._fullKey = _fullKey;
         forecast._full = forecast;
         // A pending forecast's shown view is its own search's, once that has a result (none yet: no shown view to log beside the check's).
-        forecast._teammateView = !IsPending ? TeammateView
-            : Teammates.Count > 0 && Refreshed() is { IsPending: false } shown ? shown.TeammateView : Array.Empty<TeammateForecast>();
+        var onScreen = !IsPending ? this : Teammates.Count > 0 && Refreshed() is { IsPending: false } shown ? shown : null;
+        forecast._teammateView = onScreen?.TeammateView ?? Array.Empty<TeammateForecast>();
+        forecast.ShownOutcome = onScreen?.Outcome;
         return forecast;
     }
 

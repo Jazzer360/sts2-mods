@@ -105,6 +105,7 @@ public static partial class SimEngine
             player.FadingCleared();
             player.Stampede = player.Simpleton = 0;
             player.AutoHand = player.UnplayableHand = null;
+            player.Unseen = null;
             player.HandListsStale = false;
             HandCopiesGo(player, SimCopyPile.Unknown);
         }

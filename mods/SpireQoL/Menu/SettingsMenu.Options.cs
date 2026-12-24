@@ -88,7 +88,7 @@ public sealed partial class SettingsMenu
         settings => settings.MultiplayerPredictions);
 
     internal static readonly MenuOption TeammateHands = new("teammate-hands", "Count teammates' hands",
-        "Predictions also use the cards in teammates' hands, which you can't see unless they tell you: Ethereal cards exhausting at end of turn (Feel No Pain block, Charon's Ashes and Forgotten Soul damage), Burn, Decay and Regret. Off: only their hand size counts.",
+        "Predictions also use the cards in teammates' hands, which you can't see unless they tell you: Ethereal cards exhausting at end of turn (Feel No Pain block, Charon's Ashes and Forgotten Soul damage), Burn, Decay and Regret, and the cards their Stampede or Simpleton could play as the turn ends. Off: only their hand size counts, and their Stampede or Simpleton may play any card of theirs you haven't seen leave their hand.",
         settings => settings.TeammateHands, Any(MultiplayerPredictions.Id));
 
     // ------------------------------------------------------------------ Between fights

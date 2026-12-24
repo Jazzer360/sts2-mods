@@ -274,6 +274,7 @@ public static partial class SimAdapter
             foreach (var power in creature.Powers) SimReaders.AddVars(state, mateId, power);
             foreach (var relic in other.Relics) SimReaders.AddVars(state, mateId, relic);
             FillAutoPlays(player, other, combat, ids, mateId);
+            player.Unseen = UnseenCardsOf(player, other, combat, ids, mateId);
             // Their draw and discard piles by count (decision #730: you can view both), for their draws in the simulation: their draw pile isn't followed by card.
             // Unreadable, neither: their draws counted alone, as before (never an empty pile that stops them).
             try
@@ -409,7 +410,7 @@ public static partial class SimAdapter
     /// that's certain (every card there is a copy of it). Auto-plays get no procs from the rules (Combat/CardPredictions).
     /// For a teammate (<paramref name="owner"/>) the same, with their hand's cards played as theirs (SimAdapter.Play with them as the
     /// owner): what the checks use (decision #25: everything that isn't a roll); what's shown leaves their hand out
-    /// (SimState.WithoutTeammateHands) unless Count teammates' hands is on.
+    /// (SimState.WithoutTeammateHands) unless Count teammates' hands is on, and follows each card it could hold (UnseenCardsOf).
     /// </summary>
     private static void FillAutoPlays(SimPlayer player, Player me, ICombatState combat, IReadOnlyDictionary<Creature, int> ids, int owner = Who.You)
     {
@@ -1547,13 +1548,20 @@ public static partial class SimAdapter
     /// <summary>
     /// A hand card's auto-plays: one per hittable enemy for a card aimed at one (CardCmd.AutoPlay picks one at random),
     /// else one. A card that draws or makes cards plays too (its hits land; the simulator stops predicting later auto-plays,
-    /// whose hand it changed). None when it aims at a teammate.
+    /// whose hand it changed). None when it aims at a teammate: a play not built.
     /// </summary>
+    /// <remarks>
+    /// With no enemy hittable as the board is read (Test Subject between its lives), the plays at the ones there: a card with no play at all is one that isn't
+    /// built, unknown where it's picked, and the simulator finds no hittable enemy itself, so the card leaves the hand unplayed as the game's does
+    /// (SimEngine.AtAHittableEnemy; decision #893).
+    /// </remarks>
     private static List<SimPlay> AutoPlays(CardModel card, Player me, ICombatState combat, IReadOnlyDictionary<Creature, int> ids, int owner = Who.You)
     {
         if (card.TargetType == TargetType.AnyAlly) return new List<SimPlay>();
         if (card.TargetType != TargetType.AnyEnemy) return new List<SimPlay> { AutoPlay(card, me, combat, ids, target: Who.None, owner) };
-        return ids.Where(entry => entry.Key.IsAlive && entry.Key.IsHittable).Select(entry => AutoPlay(card, me, combat, ids, entry.Value, owner)).ToList();
+        var targets = ids.Where(entry => entry.Key.IsAlive && entry.Key.IsHittable).ToList();
+        if (targets.Count == 0) targets = ids.ToList();
+        return targets.Select(entry => AutoPlay(card, me, combat, ids, entry.Value, owner)).ToList();
     }
 
     private static SimPlay AutoPlay(CardModel card, Player me, ICombatState combat, IReadOnlyDictionary<Creature, int> ids, int target, int owner = Who.You)

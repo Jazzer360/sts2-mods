@@ -126,6 +126,33 @@ public class SimPerformanceTests
         return (state, plays);
     }
 
+    /// <summary>
+    /// A teammate's Stampede twice from a hand nobody else knows (decision #892), a big deck's kinds of Attack and Skills beside them, three enemies: every pair
+    /// of cards at every pair of targets, for each card of your hand at each enemy.
+    /// </summary>
+    private static (SimState, List<SimPlay?>) TeammatesUnseenStampede(int kinds, int picks)
+    {
+        var state = new SimState();
+        for (var i = 0; i < 3; i++) state.Enemies.Add(new SimEnemy { Id = i, Name = $"E{i}", Hp = 60 + i * 11, Block = 4, Hits = new() { 9, 9 } });
+        state.You.Hp = state.You.MaxHp = 70;
+        var mate = Who.Teammate(teammateIndex: 0);
+        SimPlay Attack(int kind, int target) => new()
+        {
+            Name = $"Attack{kind}", IsAttack = true, HandCard = SimUnseenCards.HandId, HandDelta = -1, TargetId = target,
+            Card = new SimCardPlay(new SimCard($"Attack{kind}", SimCardType.Attack), mate, target, PlayIndex: 0, PlayCount: 1, AutoPlay: true),
+            Body = { new AttackAction(Hits: 1 + kind % 2, SimPlay.Target.Single, new DamageSpec(Base: 5 + kind, SimProps.Move)) },
+        };
+        var cards = Enumerable.Range(start: 0, kinds).Select(kind => new SimUnseenCard(kind,
+            new SimHandCard { Id = SimUnseenCards.HandId, Name = $"Attack{kind}", IsAttack = true, Cost = 1, Plays = Enumerable.Range(start: 0, count: 3).Select(target => Attack(kind, target)).ToList() },
+            Count: 2, SimUnseenPlace.MaybeInHand)).ToList();
+        state.Teammates.Add(new SimPlayer { Hp = 60, MaxHp = 60, HandCount = 5, Stampede = picks, DrawPileCount = 15, DiscardPileCount = 5, Unseen = new SimUnseenCards(cards) { Others = 12 } });
+        var plays = new List<SimPlay?> { null };
+        for (var card = 0; card < 5; card++)
+            for (var target = 0; target < 3; target++)
+                plays.Add(new SimPlay { HitTarget = SimPlay.Target.Single, TargetId = target, Hits = 1, HitDamage = { [0] = 6 + card, [1] = 6 + card, [2] = 6 + card } });
+        return (state, plays);
+    }
+
     /// <summary>Two enemies, two Lightning orbs and a Frost orb: a few random targets.</summary>
     private static (SimState, List<SimPlay?>) TypicalFight()
     {
@@ -279,6 +306,10 @@ public class SimPerformanceTests
         // side by side); branch keys worked out 5,919 to 3,925 a simulation (2,490 before decision #559); copies, stepped and steps unchanged. Branch-heavy
         // 108.5 MB to 105.6, four Defects 397.3 to 393.1, typical 255,648 bytes to 252,384. Bytes about 50% over, time about five times.
         new object[] { "Beacon of Hope and Juggernaut", 760, 420, 29, 13_950_000L },          // 604, 356, 28, 9.61 MB, 18 ms (two players, two enemies)
+        // A teammate's Stampede twice from eight kinds of Attack they could hold, at three enemies (decision #892): 600 copies, 12,317 stepped, 8,429 steps (each
+        // pick's play is a run of its own steps, 24 options at the first pick and 24 for each of its branches at the second), 128.9 MB for its 16
+        // simulations, 11 ms each on the Release build. Copies' and stepped limits about 25% over, bytes 50%.
+        new object[] { "a teammate's Stampede from a hand not known", 750, 15_400, 10_500, 193_000_000L },
         new object[] { "typical fight", 4, 48, 27, 373_400L },                              // 3, 34, 21, 0.25 MB, 0.1 ms
         // A pick on a Dazed board (2026-11-28, decision #443): 60 copies, 169 stepped, 46 steps, 0.25 MB, 0.4 ms, with the orders of picking the same two
         // cards one way (16 branches at the end); 90, 244, 46, 0.29 MB and 28 branches with each order its own. The copies' and stepped limits sit under those.
@@ -296,6 +327,7 @@ public class SimPerformanceTests
         "branch-heavy hand" => BranchHeavyHand(),
         "four Defects" => FourDefects(),
         "Beacon of Hope and Juggernaut" => BeaconAndJuggernaut(),
+        "a teammate's Stampede from a hand not known" => TeammatesUnseenStampede(kinds: 8, picks: 2),
         "typical fight" => TypicalFight(),
         "a pick on a Dazed board" => PickOnADazedBoard(),
         "Phrog Parasite's Wrigglers" => PhrogParasitesWrigglers(),

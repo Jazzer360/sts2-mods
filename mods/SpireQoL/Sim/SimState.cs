@@ -1365,7 +1365,7 @@ public sealed class SimPlayer : IJsonOnDeserialized
 
     // The auto-play phase (PlayerTurnPhase.AutoPostPlay: Hook.AfterAutoPostPlayPhaseEntered, before BeforeSideTurnEnd), every
     // player's. A teammate's Stampede and Simpleton pick from their hand, read as theirs (decision #80): what's shown leaves the hand out and the
-    // pick unknown (decision #729); their piles' auto-plays are followed.
+    // pick follows each card it could hold (Unseen: decision #892); their piles' auto-plays are followed.
     /// <summary>
     /// Stampede: auto-plays this many random Attacks from your hand (StampedePower; 0 = none). Kept as the power, so a play that gives it (the Stampede
     /// card) sets it off at this turn's end.
@@ -1375,6 +1375,12 @@ public sealed class SimPlayer : IJsonOnDeserialized
     [JsonIgnore] public int Simpleton { get => Powers[PowerId.Simpleton]; set => Set(PowerId.Simpleton, value); }
     /// <summary>Your playable cards in hand, for Stampede and Simpleton to pick from (null when you have neither, and no card in your hand gives one).</summary>
     public List<SimHandCard>? AutoHand;
+    /// <summary>
+    /// The cards a teammate's hand could hold as another player knows them (decision #892), which their Stampede or Simpleton picks from where the hand itself
+    /// isn't followed (AutoHand null: left out of what's shown, or a card they drew joined it). Null for you, and where they have neither.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SimUnseenCards? Unseen;
     /// <summary>
     /// Your Unplayable cards in hand, by their costs (no plays), with Simpleton: Mummified Hand picks among your whole hand (SimEngine.FreeInHand), so one
     /// that costs (Beat Down, Eidolon) can take its pick from the cards AutoHand follows. Null where nothing asks it.
@@ -1485,6 +1491,7 @@ public sealed class SimPlayer : IJsonOnDeserialized
         }
         // Only where set, so a key without it is as it was.
         if (HandListsStale) key.Add(-615);
+        Unseen?.Hash(ref key);
         Powers.Hash(ref key); Relics.Hash(ref key); Turn.Hash(ref key); Fight.Hash(ref key); Fields.Hash(ref key); OstyPowers.Hash(ref key); WuppyPowers.Hash(ref key);
         key.Add(Orbs.Count);
         foreach (var orb in Orbs) orb.Hash(ref key);
@@ -1495,6 +1502,7 @@ public sealed class SimPlayer : IJsonOnDeserialized
     {
         key.Add(Died ? 1 : 0);
         Powers.Hash(ref key); Relics.Hash(ref key); Fields.Hash(ref key);
+        Unseen?.Hash(ref key);
     }
 
     /// <summary>
@@ -2794,8 +2802,8 @@ public sealed class SimState
             player.MadeCards = null;
             player.Copies = null;
             player.Cards = CardSet.Empty;
-            // Their Stampede and Simpleton stay (their powers are on screen); the hand they pick from doesn't, so a pick due from a hand that holds
-            // cards is unknown (decision #729: SimEngine.AutoPlayFromHand), never no play.
+            // Their Stampede and Simpleton stay (their powers are on screen); the hand they pick from doesn't: a pick due is any card it could hold as you
+            // know their cards (decision #892: SimPlayer.Unseen, which stays), else unknown (decision #729: SimEngine.AutoPlayFromHand), never no play.
             player.AutoHand = player.UnplayableHand = null;
             player.HandListsStale = false;
             player.PileAutoPlays = null;

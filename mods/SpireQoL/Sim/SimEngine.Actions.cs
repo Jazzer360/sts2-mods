@@ -563,6 +563,7 @@ public static partial class SimEngine
         // Cards transformed where they are (Compact's): the hand's lists (AutoHand, UnplayableHand) don't follow what they become, so a pick among them
         // isn't known (decision #615).
         if (!take.Leaves && count > 0 && ListedCount(player) > 0) state.AutoPlaysUnknown = true;
+        if (!take.Leaves && count > 0) UnseenChanged(state, owner);
         state.PlayTaken = count;
         // Cards discarded from the hand go to the discard pile (decision #442); a pick's ways put their own cards there (PickedGo).
         // Every card of the hand taken, where they're read (decision #445): each card's event tells its card.
@@ -2573,7 +2574,7 @@ public static partial class SimEngine
             if (made && simPlayer.Draw != null)
                 state.MutablePlayer(handOf).Draw = simPlayer.Draw.WithDiscarded(
                     cardEventAction.MadeCard is { } madeName && simPlayer.MadeCards?.TryGetValue(madeName, out var madeProfile) == true ? madeProfile : UnreadMadeIntoDiscard);
-            else if (made) IntoCountedDiscardPile(state, handOf, count: 1); // a teammate's piles by count (decision #730)
+            else if (made) IntoCountedDiscardPile(state, handOf, count: 1, made: true); // a teammate's piles by count (decision #730)
             if (made) GivenToHand(state, handOf, joined: 0, turnedAway: 1, ifTaken: cardEventAction.YouMaySkip);
         }
         // A made card outside the hand (or into a full one: the discard pile) still counts for a take of every pile.
@@ -2608,8 +2609,8 @@ public static partial class SimEngine
         var pile = simPlayer.Draw;
         if (pile == null)
         {
-            if (discard) IntoCountedDiscardPile(state, owner, count: 1);
-            else IntoCountedDrawPile(state, owner, count: 1);
+            if (discard) IntoCountedDiscardPile(state, owner, count: 1, made: true);
+            else IntoCountedDrawPile(state, owner, count: 1, made: true);
             return new[] { state };
         }
         switch (into)
@@ -2892,6 +2893,7 @@ public static partial class SimEngine
         var player = action.Player ?? state.CurrentPlay?.Owner ?? Who.You;
         var holder = state.Player(player);
         if (holder == null) return new[] { state };
+        UnseenChanged(state, player);
         string? unknown = null;
         switch (action.To)
         {

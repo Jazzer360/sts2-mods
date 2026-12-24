@@ -7,6 +7,7 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 ## [Unreleased]
 
 ### Spire QoL 2.2.3
+In multiplayer, a teammate's Stampede or Simpleton no longer turns your predictions into a `?`: every card their hand could hold is followed.
 
 #### Fixed
 - A card's prediction no longer fails now and then with an error (its tabs and Play Preview missing until the next change on the board): the searches of a card's targets run at the same time from one board, and one could read what another was just writing down on it.
@@ -16,6 +17,9 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 - Flak Cannon exhausts and hits for every Status in your hand, draw pile and discard pile in the prediction, as in the game, where it counted no more than the cards left in your hand: its damage, kills, exhaust tabs and Play Preview were too low, or missing with only Statuses in hand. A Status Joss Paper draws partway is exhausted too.
 - Timber's hit on every enemy after a kill has your Vigor too, as in the game, where both hits are one attack: the prediction spent it on the first.
 - Against the Queen, a Sly card you discard while Chains of Binding refuses it (a Bound card, once you've played a Bound card this turn) no longer counts as played: its energy, block and draws, and the relics its play would set off (Intimidating Helmet), were predicted and didn't happen. The cards you draw are Bound in the prediction as the game binds them.
+- Multiplayer: while a teammate has Stampede or Simpleton, Incoming Damage, Teammate Incoming Damage, the Death Skull, lethal tags and Play Preview no longer show `?` (a skull with 0–100% on a turn nothing could kill you). Each card their hand could hold, as you know their cards, is followed with its targets: where none of them changes what happens to you, it's certain; where one does, its chance is a range (0–33%), and hovering Incoming Damage says what differs. A `?` stays only where they may hold a card only they know of, or one that reads their other cards.
+- The forecast check holds what was on screen on such turns to what happened, and every card their hand really held to the ones followed.
+- A card Stampede or Simpleton picks while no enemy can be hit (the Test Subject between two of its lives) is no longer `?` ("its play isn't simulated"): it leaves the hand unplayed, as in the game.
 
 ### Spire QoL 2.2.2
 Cards a play makes go where the game puts them (your discard or draw pile), and Ethereal copies exhaust as your turn ends. Intent Forecast follows more of the turns ahead (Tormentous Collar, Infinite Blades' and Ninja Scroll's Shivs, Toasty Mittens, stuns, the Minion on Fabricator's bots and Ovicopter's eggs). On the game's main branch, predictions are no longer worked out again on every frame while you hold cards. The mod's checks report far fewer false mismatches, and a long play (The Devil playing seven cards) no longer holds up the game.

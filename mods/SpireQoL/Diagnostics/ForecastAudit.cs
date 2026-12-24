@@ -1228,6 +1228,54 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         return line;
     }
 
+    /// <summary>What the check of the forecast on screen is called, where a teammate's pick from a hand you can't see is due (decision #892).</summary>
+    private const string UnseenKind = "shown without their hand";
+
+    /// <summary>
+    /// Every card a teammate's Stampede or Simpleton could take from the hand they really hold is one of those what's shown followed (UnseenCheck.Missing);
+    /// one that isn't is a report of its own. False where no such pick is due, or what's shown was unknown (counted).
+    /// </summary>
+    private bool CheckUnseenCards(TurnEndModel forecast)
+    {
+        var due = false;
+        for (var teammateIndex = 0; teammateIndex < forecast.FullState.Teammates.Count; teammateIndex++)
+        {
+            var mate = forecast.FullState.Teammates[teammateIndex];
+            if (mate.Died || !UnseenCheck.Due(mate)) continue;
+            if (mate.Unseen is not { Unknown: null } || mate.AutoHand == null)
+            {
+                Skip((mate.Unseen?.Unknown != null ? SkipReason.TeammateCardUnknown : SkipReason.TeammatePickUnread).Under(UnseenKind));
+                return false;
+            }
+            due = true;
+            if (UnseenCheck.Missing(mate) is not { } missing) continue;
+            var name = $"{missing.Name}{(missing.Card?.Upgraded == true ? "+" : "")}";
+            ModEntry.Log.Detail($"[audit] turn {_frozenTurn}: {UnseenKind}: a teammate's hand held {name}, not one of the cards what's shown follows.");
+            Telemetry.DevEvents.Post(new Telemetry.CheckDone(Telemetry.Audits.Forecast, _frozenTurn, false, UnseenKind) { Unknown = _unknown });
+            Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Mismatch("forecast", $"Forecast audit: {UnseenKind}: a teammate held {name}, not one of the cards what's shown follows",
+                new[] { UnseenKind, "card", missing.Name },
+                $"As your turn {_frozenTurn} ended, a teammate with Stampede or Simpleton held {name}. The cards their hand could hold, as shown: " +
+                string.Join(", ", mate.Unseen.Cards.Select(card => $"{card.Count} {card.Card.Name}{(card.Card.Card?.Upgraded == true ? "+" : "")} ({card.Place})")),
+                new Dictionary<string, string> { ["sim_state"] = forecast.FullState.ToJson() }, new Dictionary<string, string> { ["check"] = UnseenKind });
+            return false; // what was shown never followed it: its range promises nothing about this turn
+        }
+        return due;
+    }
+
+    /// <summary>What happened against what was on screen as you ended your turn, where a teammate's pick from a hand you can't see was due (UnseenCheck.Outside); null: nothing wrong.</summary>
+    private string? ShownIssue(TurnEndModel forecast, List<DamageReceivedEntry> damage, Dictionary<int, (int Hp, int Through, bool Died, bool DiedBeforeItsMove)> actuals, int taken, bool youDied)
+    {
+        if (forecast.ShownOutcome is not { } shown) { Skip(SkipReason.ForecastNoResult.Under(UnseenKind)); return null; }
+        if (shown.Truncated || shown.AnyUnmodelled) { Skip((shown.Truncated ? SkipReason.ForecastStoppedAtCap : SkipReason.ForecastMetUnmodelled).Under(UnseenKind)); return null; }
+        // A card of their hand that acts as the turn ends is left out of what's shown by design (decision #25).
+        if (!UnseenCheck.OnlyPicksLeftOut(forecast.FullState)) { Skip(SkipReason.TeammateHandChangesIt.Under(UnseenKind)); return null; }
+        var teammatesTaken = forecast.Teammates.Select(mate => damage.Where(hit => hit.Result.Receiver == mate.Creature).Sum(hit => hit.Result.UnblockedDamage + hit.Result.OverkillDamage)).ToList();
+        var enemies = forecast.State.Enemies.Where(enemy => enemy.Hp > 0 && actuals.ContainsKey(enemy.Id)).Select(enemy => (enemy.Id, enemy.Name, actuals[enemy.Id].DiedBeforeItsMove)).ToList();
+        var issue = UnseenCheck.Outside(shown, forecast.State.You.Died ? shown.TakenMin : taken, youDied, teammatesTaken, enemies);
+        if (issue == null) Telemetry.DevEvents.Post(new Telemetry.CheckDone(Telemetry.Audits.Forecast, _frozenTurn, true, UnseenKind) { Unknown = _unknown });
+        return issue;
+    }
+
     private static string SafeCharacter(Player player)
     {
         try { return player.Character.GetType().Name; } catch { return "?"; }
@@ -1239,6 +1287,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     {
         // The frozen forecast's search result; it isn't needed after this.
         forecast = forecast.Refreshed();
+        var shownForecast = forecast;
         var shownChances = forecast.Outcome; // the chances as they stood when you ended your turn, before the history narrows them
         // What it didn't model (rule 2): logged and counted, whatever the check finds, and on each of its stream lines (decision #687).
         var unmodelled = forecast.Outcome.UnmodelledReasons;
@@ -1257,6 +1306,9 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             job.Cancel();
         }
         var (window, endOfTurn, sawEnemy) = WindowFrom(history, from);
+
+        // What's shown follows every card a teammate's hand could hold (decision #892): the cards it really holds must be among them.
+        var unseenHeld = CheckUnseenCards(forecast);
 
         // A teammate's end-of-turn pick from their hand (Stampede, Simpleton) is predicted from their hand (decision #25: the check uses
         // it), a branch per card it can be; one whose hand couldn't be read into the forecast (no auto-play hand built) isn't, so what it
@@ -1436,6 +1488,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             if (!outcome.Branches.Any(Explains))
                 issues.Add($"no single branch: each result is possible on its own, but none of the {outcome.Branches.Count} branches gives them all (HP lost {actualTaken}; {outcomeLine})");
         }
+        if (issues.Count == 0 && unseenHeld && ShownIssue(shownForecast, damage, actuals, actualTaken, youDied) is { } shownIssue) issues.Add($"{UnseenKind}: {shownIssue}");
         // The chances (decision #95): each one between 0 and 100% with what happened, totalled per fight and over the session.
         foreach (var (_, id) in forecast.Ids)
             if (forecast.State.Enemy(id) is { Hp: > 0 } simEnemy && actuals.TryGetValue(id, out var act))

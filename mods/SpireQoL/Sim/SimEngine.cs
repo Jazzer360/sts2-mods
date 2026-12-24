@@ -788,38 +788,70 @@ public static partial class SimEngine
     /// A way of picking (MergeEqualPicks): the branches whose picks are one path, and how each ends: its key apart from its picks and its share of the
     /// way's rolls (its weight times each pick's options along the path, so ways reached through picks of different sizes compare alike).
     /// </summary>
-    private sealed record PickedWay(IReadOnlyList<SimChoice> Path, List<int> Branches, List<(long Key, double Share)> Ends);
+    private sealed record PickedWay(IReadOnlyList<SimChoice> Path, List<int> Branches, List<(long Key, double Share)> Ends)
+    {
+        /// <summary>The states it ends in, as one number: two ways that end the same have the same one, so only those are compared (hundreds of ways otherwise, each with every other).</summary>
+        public long EndsKey;
+    }
 
     /// <summary>One way MergeEqualPicks leaves out, if there is one (<paramref name="keys"/>: each branch's key apart from its picks, kept in step).</summary>
     private static bool LeaveOutEqualWay(List<SimState> states, List<long> keys)
     {
         var ways = WholeWays(states, keys);
-        for (var left = 0; left < ways.Count; left++)
-            for (var other = 0; other < ways.Count; other++)
+        var alike = new Dictionary<long, List<PickedWay>>(ways.Count);
+        foreach (var way in ways)
+            if (alike.TryGetValue(way.EndsKey, out var same)) same.Add(way);
+            else alike[way.EndsKey] = new List<PickedWay> { way };
+        if (alike.Count == ways.Count) return false;
+        foreach (var left in ways)
+        {
+            var same = alike[left.EndsKey];
+            if (same.Count < 2) continue;
+            foreach (var other in same)
             {
-                if (other == left || !SameEnds(ways[left], ways[other]) || !Parted(states, ways[left].Path, ways[other].Path)) continue;
-                LeaveOut(states, keys, ways[left], ways[other]);
+                if (ReferenceEquals(other, left) || !SameEnds(left, other) || !Parted(states, left.Path, other.Path)) continue;
+                LeaveOut(states, keys, left, other);
                 return true;
             }
+        }
         return false;
+    }
+
+    /// <summary>The first so many picks of a path, as one number.</summary>
+    private static long PathKey(IReadOnlyList<SimChoice> path, int length)
+    {
+        var key = new BranchKey();
+        for (var i = 0; i < length; i++) { key.Add(path[i].Point); key.Add(path[i].Option); }
+        return key.Value;
     }
 
     /// <summary>The ways of picking among the branches that are whole here: no branch picks again after one.</summary>
     private static List<PickedWay> WholeWays(List<SimState> states, List<long> keys)
     {
         var ways = new List<PickedWay>();
+        var byPath = new Dictionary<long, PickedWay>();
         for (var i = 0; i < states.Count; i++)
         {
             var path = states[i].Choices;
             if (path.Count == 0) continue;
-            var way = ways.Find(candidate => candidate.Path.Count == path.Count && HasPrefix(candidate.Path, path, path.Count));
-            if (way == null) ways.Add(way = new PickedWay(path, new List<int>(), new List<(long Key, double Share)>()));
+            var pathKey = PathKey(path, path.Count);
+            if (!byPath.TryGetValue(pathKey, out var way)) ways.Add(byPath[pathKey] = way = new PickedWay(path, new List<int>(), new List<(long Key, double Share)>()));
             way.Branches.Add(i);
             way.Ends.Add((keys[i], ShareOfItsWay(states[i])));
         }
         if (ways.Count < 2) return ways;
-        var whole = ways.Where(way => !ways.Exists(longer => longer.Path.Count > way.Path.Count && HasPrefix(longer.Path, way.Path, way.Path.Count))).ToList();
-        foreach (var way in whole) way.Ends.Sort((first, second) => first.Key.CompareTo(second.Key));
+        var goneOn = new HashSet<PickedWay>(ReferenceEqualityComparer.Instance);
+        foreach (var way in ways)
+            for (var length = 1; length < way.Path.Count; length++)
+                if (byPath.TryGetValue(PathKey(way.Path, length), out var shorter)) goneOn.Add(shorter);
+        var whole = goneOn.Count == 0 ? ways : ways.Where(way => !goneOn.Contains(way)).ToList();
+        foreach (var way in whole)
+        {
+            way.Ends.Sort((first, second) => first.Key.CompareTo(second.Key));
+            var ends = new BranchKey();
+            foreach (var (key, _) in way.Ends) ends.Add(key);
+            way.EndsKey = ends.Value;
+        }
         return whole;
     }
 
@@ -2436,7 +2468,7 @@ public static partial class SimEngine
     /// then the cards in their piles (I Am Invincible on top of their draw pile, then every card listener's read hook: Howl from Beyond in their exhaust
     /// pile, decision #553). Auto-played cards cost nothing (CardCmd.AutoPlay); one aimed at an enemy takes a random hittable one. A teammate's Stampede
     /// and Simpleton pick from their hand: followed only with their hand (decision #25); what's shown leaves it out (SimState.WithoutTeammateHands), so
-    /// such a pick is unknown there (decision #729).
+    /// such a pick there is each card their hand could hold (decision #892: AutoPlayUnseen).
     /// </summary>
     private static void AutoPostPlay(BranchSet branches)
     {
@@ -2475,6 +2507,13 @@ public static partial class SimEngine
         // pile, each copy in the game's order of their cards: ReadModel.RunPileCopies; the draw pile, I Am Invincible's, before the exhaust pile).
         HookStep(branches, nameof(SimModel.AfterAutoPostPlayPhaseEntered),
             (model, owner, branch) => !model.ListensAsACard ? new Untouched(branch) : branch.TakesPart(player) ? model.AfterAutoPostPlayPhaseEntered(branch, owner, player) : new[] { branch });
+        // The cards their hand could have held are asked by nothing after their phase (decision #892): branches that differ only in them are one.
+        if (branches.States.Any(branch => PlayerIn(branch).Unseen != null))
+            branches.Each(branch =>
+            {
+                if (PlayerIn(branch).Unseen != null) branch.MutablePlayer(player).Unseen = null;
+                return new[] { branch };
+            });
     }
 
     /// <summary>
@@ -2517,25 +2556,10 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// Why a teammate's end-of-turn pick from their hand (Stampede, Simpleton) is unknown: their hand's cards are left out of what's shown (decision #729:
-    /// decision #25, Count teammates' hands follows it), or a card they drew joined it, which isn't read (decision #730: SimEngine.DrawCounted), so which
-    /// card it plays, if any, isn't known.
+    /// Why a teammate's end-of-turn pick from their hand (Stampede, Simpleton) is unknown: their hand's cards aren't followed (left out of what's shown: decision
+    /// #25; or a card they drew joined it: decision #730, SimEngine.DrawCounted), and the cards it could hold (decision #892: SimPlayer.Unseen) weren't read.
     /// </summary>
     internal const string TeammatesPickUnknown = "a teammate's end-of-turn auto-play from their hand, whose cards aren't followed (left out of what's shown, or a card they drew)";
-
-    /// <summary>
-    /// A read model's auto-play from its owner's hand (decision #756: AutoPlayFromHandStep, Stampede's and Simpleton's CardCmd.AutoPlay of their pick): the
-    /// game's random pick among the cards of <paramref name="player"/>'s hand its filter lets through, their Attacks where <paramref name="attacksOnly"/>,
-    /// at the lowest live cost where <paramref name="cheapest"/>, played as the auto-play below plays it.
-    /// </summary>
-    internal static IEnumerable<SimState> AutoPlayFromHand(SimState state, int player, bool attacksOnly, bool cheapest) =>
-        AutoPlayFromHand(state, player, hand =>
-        {
-            // The game's pick among the cards the filter lets through (decision #756: AutoPlayFromHandStep), each as likely: their Attacks (Stampede's; the
-            // Unplayable ones aren't in AutoHand), among those at the lowest live cost (Simpleton's: Cheapest, an X cost last).
-            var among = attacksOnly ? hand.Where(handCard => handCard.IsAttack).ToList() : hand;
-            return cheapest ? Cheapest(state, player, among) : HandPick.Even(among);
-        });
 
     /// <summary>
     /// A card from its owner's hand that an auto-play doesn't play (a listener's ShouldPlay says no, no enemy to aim at): out of their hand to its result pile
@@ -2558,13 +2582,15 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// One auto-play from a player's hand: a branch per card <paramref name="pick"/> allows, by its share (CombatCardSelection.NextItem: each equally
+    /// A read model's auto-play from its owner's hand (decision #756: AutoPlayFromHandStep, Stampede's and Simpleton's CardCmd.AutoPlay of their pick): the
+    /// game's random pick among the cards of <paramref name="player"/>'s hand its filter lets through, their Attacks where <paramref name="attacksOnly"/>,
+    /// at the lowest live cost where <paramref name="cheapest"/>. A branch per card, by its share (CombatCardSelection.NextItem: each equally
     /// likely; among rolled costs, each card's exact chance: decision #533), and per hittable target for a card aimed at one (SimPlay.TargetId). A card
     /// that changes the hand (it draws or makes cards) still plays; later auto-plays in that branch aren't predicted (CardResolved). One with no play
     /// built ends them too. A pick that read rolled costs leaves each other card it could have taken with its roll unknown (what it didn't pick says
     /// something of every roll together: SimHandCard.WithRollUnknown).
     /// </summary>
-    private static IEnumerable<SimState> AutoPlayFromHand(SimState state, int player, Func<List<SimHandCard>, HandPick> pick)
+    internal static IEnumerable<SimState> AutoPlayFromHand(SimState state, int player, bool attacksOnly, bool cheapest)
     {
         var yours = player == Who.You;
         var hand = state.Player(player)!.AutoHand;
@@ -2573,6 +2599,8 @@ public static partial class SimEngine
             // A teammate's hand is left out of what's shown (decision #25: SimState.WithoutTeammateHands), or holds a card they drew that isn't read (decision
             // #730): with none in it, nothing to pick; else which card their pick takes, if any, isn't known without their cards (decision #729).
             if (!yours && state.Player(player)!.HandCount <= 0) return new[] { state };
+            // The cards it could hold, where the board read them (decision #892): each card their pick could take followed.
+            if (!yours && state.Player(player)!.Unseen is { } unseen) return AutoPlayUnseen(state, player, unseen, attacksOnly, cheapest);
             // A pick is due from a hand the board never read for one (a card made during the turn gave the power): unknown, never no play.
             state.Unmodelled ??= yours ? "an end-of-turn auto-play from a hand not read for it" : TeammatesPickUnknown;
             return new[] { state };
@@ -2583,7 +2611,10 @@ public static partial class SimEngine
             state.Unmodelled ??= "an end-of-turn auto-play from a hand that changed in a way not simulated";
             return new[] { state };
         }
-        var picked = pick(hand);
+        // The game's pick among the cards the filter lets through (decision #756: AutoPlayFromHandStep), each as likely: their Attacks (Stampede's; the
+        // Unplayable ones aren't in AutoHand), among those at the lowest live cost (Simpleton's: Cheapest, an X cost last).
+        var among = attacksOnly ? hand.Where(handCard => handCard.IsAttack).ToList() : hand;
+        var picked = cheapest ? Cheapest(state, player, among) : HandPick.Even(among);
         var cards = picked.Cards;
         if (cards.Count == 0) return new[] { state };
         var result = new List<SimState>();
@@ -2598,45 +2629,54 @@ public static partial class SimEngine
                 branch.MutablePlayer(player).AutoHand = branch.Player(player)!.AutoHand!.Select(handCard =>
                     handCard.RolledCosts != null && handCard.Id != card.Id && cards.Exists(other => other.Card.Id == handCard.Id)
                         ? handCard.WithRollUnknown(RolledCostReadAgain) : handCard).ToList();
-            // A listener's ShouldPlay says no (Smoggy's Smog cards, decision #475): it goes to the discard pile unplayed (CardCmd.AutoPlay).
-            if (RefusesToPlay(branch, card.Plays))
-            {
-                branch.MutablePlayer(player).AutoHand = branch.Player(player)!.AutoHand!.Where(handCard => handCard.Id != card.Id).ToList();
-                result.AddRange(LeavesHandUnplayed(branch, player, card));
-                continue;
-            }
             var simPlayer = branch.MutablePlayer(player);
             simPlayer.AutoHand = simPlayer.AutoHand!.Where(handCard => handCard.Id != card.Id).ToList();
-            if (card.Plays.Count == 0)
-            {
-                if (yours) branch.AutoPlayed++;
-                branch.AutoPlaysUnknown = true;
-                branch.Unmodelled ??= $"{card.Name} auto-played at end of turn: its play isn't simulated";
-                Picked(branch, player, new SimPick(card.Key, Target: Who.None));
-                result.Add(branch);
-                continue;
-            }
-            var plays = AtAHittableEnemy(branch, card.Plays);
-            if (plays.Count == 0)
-            {
-                // No target: it goes to the discard pile unplayed (CardCmd.AutoPlay), no card play logged (decision #823).
-                result.AddRange(LeavesHandUnplayed(branch, player, card));
-                continue;
-            }
-            if (yours) branch.AutoPlayed++;
-            var targetWeight = branch.Weight / plays.Count;
-            for (var j = 0; j < plays.Count; j++)
-            {
-                var play = plays[j];
-                var copy = branch.Branch(last: j == plays.Count - 1);
-                copy.Weight = targetWeight;
-                Picked(copy, player, new SimPick(card.Key, play.TargetId));
-                var sub = new BranchSet(copy, nested: true);
-                ApplyPlay(sub, play);
-                result.AddRange(sub.States);
-            }
+            PlayPicked(branch, player, card, target => new SimPick(card.Key, target), result);
         }
         return result;
+    }
+
+    /// <summary>
+    /// The card an end-of-turn pick took from <paramref name="player"/>'s hand (out of its list already), auto-played (CardCmd.AutoPlay), its branches added
+    /// to <paramref name="result"/>: a branch per hittable target for a card aimed at one, each recording <paramref name="pick"/> at its target.
+    /// </summary>
+    private static void PlayPicked(SimState branch, int player, SimHandCard card, Func<int, SimPick> pick, List<SimState> result)
+    {
+        // A listener's ShouldPlay says no (Smoggy's Smog cards, decision #475): it goes to the discard pile unplayed (CardCmd.AutoPlay).
+        if (RefusesToPlay(branch, card.Plays))
+        {
+            result.AddRange(LeavesHandUnplayed(branch, player, card));
+            return;
+        }
+        var yours = player == Who.You;
+        if (card.Plays.Count == 0)
+        {
+            if (yours) branch.AutoPlayed++;
+            branch.AutoPlaysUnknown = true;
+            branch.Unmodelled ??= $"{card.Name} auto-played at end of turn: its play isn't simulated";
+            Picked(branch, player, pick(Who.None));
+            result.Add(branch);
+            return;
+        }
+        var plays = AtAHittableEnemy(branch, card.Plays);
+        if (plays.Count == 0)
+        {
+            // No target: it goes to the discard pile unplayed (CardCmd.AutoPlay), no card play logged (decision #823).
+            result.AddRange(LeavesHandUnplayed(branch, player, card));
+            return;
+        }
+        if (yours) branch.AutoPlayed++;
+        var targetWeight = branch.Weight / plays.Count;
+        for (var j = 0; j < plays.Count; j++)
+        {
+            var play = plays[j];
+            var copy = branch.Branch(last: j == plays.Count - 1);
+            copy.Weight = targetWeight;
+            Picked(copy, player, pick(play.TargetId));
+            var sub = new BranchSet(copy, nested: true);
+            ApplyPlay(sub, play);
+            result.AddRange(sub.States);
+        }
     }
 
     /// <summary>

@@ -261,6 +261,8 @@ public sealed partial class SettingsMenu
         _rows!.AddChild(flow);
         Paragraph("Teammate Incoming Damage: in multiplayer, hover a teammate to see theirs beside their HP bar, worked out the same way "
             + "from what you can see of them (their block, powers, orbs and relics; not the cards in their hand, unless Count teammates' hands is on). "
+            + "A teammate's Stampede or Simpleton plays a card from their hand as the turn ends: every card their hand could hold is followed, so where one of them would "
+            + "change what you take, the chance is a range (0–33%), and where none would, there's none. "
             + "Yours steps aside while you hover them, unless you're holding a card.");
     }
 

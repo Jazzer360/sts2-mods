@@ -66,7 +66,7 @@ internal sealed class OutcomeTip
             Mark(forecast);
             return;
         }
-        Row(Describe(likely, from: null), chances ? likely.Chance.Text() : "", "most likely", Colors.White);
+        Row(Describe(likely, from: null), chances ? likely.Chance.Text() : "", outcomes.All(outcome => outcome.Chance.Exact) ? "most likely" : TurnOutcomes.FirstIs(outcomes), Colors.White);
         // The others, from the kindest to the worst (deaths last), each against the most likely.
         var others = outcomes.Skip(1).OrderBy(outcome => outcome.Dies).ThenBy(outcome => outcome.Taken).ToList();
         foreach (var outcome in others.Take(MaxRows))
@@ -78,6 +78,8 @@ internal sealed class OutcomeTip
             var rest = TurnOutcomes.ChanceOfAny(forecast.Outcome, others.Skip(MaxRows).ToList());
             Row($"{others.Count - MaxRows} more", chances ? rest.Text() : "", "", Dim);
         }
+        if (chances && TurnOutcomes.RangeOverATeammatesHand(forecast.Outcome, outcomes))
+            Row("", "", "a range: it depends on which card a teammate's hand plays as the turn ends", Dim);
         Mark(forecast);
     }
 

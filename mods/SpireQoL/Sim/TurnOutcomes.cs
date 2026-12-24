@@ -77,6 +77,20 @@ public static class TurnOutcomes
     }
 
     /// <summary>
+    /// What the outcome tip calls the first of <paramref name="outcomes"/> (Of's order): the most likely, or where the chances are ranges and another could
+    /// be as likely, one that could be (of those, the worst for you: what Of puts first).
+    /// </summary>
+    public static string FirstIs(IReadOnlyList<TurnOutcome> outcomes) =>
+        outcomes.Skip(1).All(other => other.Chance.High <= outcomes[0].Chance.Low + 1e-9) ? "most likely" : "could be the most likely";
+
+    /// <summary>
+    /// A chance of <paramref name="outcomes"/> is a range since a teammate auto-plays a card from a hand you can't see (decision #892: SimEngine.UnseenPick):
+    /// the least to the most any card they could hold gives. The outcome tip says so.
+    /// </summary>
+    public static bool RangeOverATeammatesHand(SimOutcome outcome, IReadOnlyList<TurnOutcome> outcomes) =>
+        outcomes.Any(way => !way.Chance.Exact) && outcome.Branches.Any(branch => branch.TeammateAutoPicks.Any(pick => pick.Pick == SimEngine.UnseenPick));
+
+    /// <summary>
     /// What makes one outcome different from another, from their breakdowns: each source whose damage (or end-of-turn block)
     /// differs, "Burn +2", "Mecha Knight −12", "I Am Invincible block +10". The first three.
     /// </summary>

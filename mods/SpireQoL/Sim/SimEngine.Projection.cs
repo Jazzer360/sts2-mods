@@ -94,7 +94,8 @@ public sealed record AutoPlaysHeld(int Played, IReadOnlyList<SimPick> Picks, IRe
 
     /// <summary>
     /// Each teammate's picks in the branch are theirs here, in order (decision #748: the game runs each player's turn end in turn, so only each one's own
-    /// order is compared); as far as the branch followed them, where its picks went unknown part-way.
+    /// order is compared); as far as the branch followed them, where its picks went unknown part-way. From a teammate's first pick of the cards their hand
+    /// could hold (SimEngine.UnseenPick, decision #892) on, which cards they picked isn't told apart: whatever they auto-played after is held.
     /// </summary>
     private bool TeammatesHeld(SimState state, bool asFarAsFollowed)
     {
@@ -103,7 +104,9 @@ public sealed record AutoPlaysHeld(int Played, IReadOnlyList<SimPick> Picks, IRe
         {
             var held = TeammatePicks.Where(pick => pick.Player == player).ToList();
             var made = state.TeammateAutoPicks.Where(pick => pick.Player == player).ToList();
-            if (asFarAsFollowed ? held.Count < made.Count || !held.Take(made.Count).SequenceEqual(made) : !held.SequenceEqual(made)) return false;
+            var unseen = made.FindIndex(pick => pick.Pick == SimEngine.UnseenPick);
+            if (unseen >= 0) made.RemoveRange(unseen, made.Count - unseen);
+            if (asFarAsFollowed || unseen >= 0 ? held.Count < made.Count || !held.Take(made.Count).SequenceEqual(made) : !held.SequenceEqual(made)) return false;
         }
         return true;
     }

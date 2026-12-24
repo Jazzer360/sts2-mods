@@ -75,6 +75,8 @@ public static partial class SimEngine
     {
         var simPlayer = state.Player(player);
         if (simPlayer == null) return;
+        // Which of a teammate's cards their hand could hold are upgraded isn't followed (decision #892).
+        UnseenChanged(state, player);
         // A card of your hand you pick (decision #615): an end-of-turn pick among the hand's lists one of whose cards could be it isn't known.
         if (picked)
         {
@@ -512,6 +514,7 @@ public static partial class SimEngine
     {
         var simPlayer = state.Player(player);
         var hand = simPlayer?.AutoHand;
+        if (hand == null) UnseenChanged(state, player); // a teammate's: which of the cards their hand could hold is free isn't known
         if (state.AutoPlaysUnknown || simPlayer is not { Simpleton: > 0 } || hand == null) return new[] { state };
         var costing = new List<SimHandCard>();
         var narrowed = new List<SimHandCard>();
@@ -705,6 +708,7 @@ public static partial class SimEngine
         var player = action.Player ?? state.CurrentPlay?.Owner ?? Who.You;
         var holder = state.Player(player);
         if (holder == null) return new[] { state };
+        UnseenChanged(state, player);
         if (action.Of == CostsOf.MadeOfAClass)
         {
             if (action.Made is { } made && holder.MadeCards?.TryGetValue(made, out var profile) == true && (profile.LocalCost != null || profile.Free != null))

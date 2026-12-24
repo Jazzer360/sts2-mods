@@ -3400,6 +3400,7 @@ public sealed class ReadModel : SimModel
                         // take's of one type) may be Ethereal or not: whether the copy exhausts as the turn ends isn't known.
                         if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
                         if (!ethereal && args.State.EventCard is { EtherealUnread: true }) args.State.Unmodelled ??= CopiedEtherealUnread;
+                        SimEngine.UnseenChanged(args.State, args.Owner); // a copy among the cards a teammate's hand could hold (decision #892)
                         SimEngine.AddToHand(args.State, args.Owner, count: 1, ethereal || args.State.EventCard?.Ethereal == true, type: args.State.EventCard?.Type ?? SimCardType.None,
                             byPasses: ethereal ? null : SimEngine.CopiedByPasses(args.State.EventCard));
                         var copied = args.State.EventCard is { } eventCard && ethereal && !eventCard.Ethereal ? eventCard with { Ethereal = true } : args.State.EventCard;
@@ -3410,6 +3411,7 @@ public sealed class ReadModel : SimModel
                     var played = args.Play;
                     if (played == null) return One(args.State);
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
+                    SimEngine.UnseenChanged(args.State, args.Owner);
                     SimEngine.AddToHand(args.State, args.Owner, count: 1, ethereal || played.Card.Ethereal, type: played.Card.Type, byPasses: ethereal ? null : SimEngine.CopiedByPasses(played.Card));
                     var made = ethereal && !played.Card.Ethereal ? played.Card with { Ethereal = true } : played.Card;
                     return SimEngine.ProcCardEvent(args.State, CardEvent.Generated, count: 1, args.Owner, onEach: SimEngine.TallyFor(Name, Tab, CardEvent.Generated, args.Owner), card: made);
