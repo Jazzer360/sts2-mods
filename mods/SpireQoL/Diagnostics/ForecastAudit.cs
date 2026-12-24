@@ -71,6 +71,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             _lastHistoryCount = _history.Entries.Count();
             _lastTurn = Sts2State.TurnNumber;
             _lastRound = Sts2State.Combat?.RoundNumber ?? _lastRound;
+            if (Sts2State.Me is { } me) _lastTurns = TurnsOf(me, live.Teammates);
         }
         catch (Exception ex)
         {
@@ -757,6 +758,21 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     private int _frozenAt;
     private int _frozenTurn;
     private int _frozenRound;
+    /// <summary>
+    /// The players' turn numbers added up on your turn's last frame (_lastTurns: as read each frame) and as the turn was frozen, with the teammates counted
+    /// (decision #912): an extra turn raises only its players', so yours alone doesn't tell a teammate's.
+    /// </summary>
+    private int _lastTurns, _frozenTurns;
+    private IReadOnlyList<Player> _frozenTeammates = Array.Empty<Player>();
+
+    /// <summary>Your turn number and these teammates', added up (no list of the game's made: it's read every frame).</summary>
+    private static int TurnsOf(Player me, IReadOnlyList<Player> teammates)
+    {
+        var turns = me.PlayerCombatState?.TurnNumber ?? 0;
+        for (var i = 0; i < teammates.Count; i++) turns += teammates[i].PlayerCombatState?.TurnNumber ?? 0;
+        return turns;
+    }
+
     /// <summary>The projection's enemies alive as it was frozen, with their simulator ids.</summary>
     private Dictionary<MegaCrit.Sts2.Core.Entities.Creatures.Creature, int> _aliveAtFreeze = new();
 
@@ -1077,7 +1093,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         // Your turn ended (or you died) before its play began: the rolled moves' intents held for it are never read (decision #869).
         if (!playerTurn && _wasPlayerTurn) DropIntentsDue(SkipReason.ProjectionPlayNeverBegan);
         var teammateAlive = HasFrozen && _timing.YouDied && TeammateAlive(me);
-        if (_timing.Due(HasFrozen, teammateAlive, playerTurn, Sts2State.TurnNumber, _frozenTurn) != ForecastCheckTiming.Check.NotYet)
+        if (_timing.Due(HasFrozen, teammateAlive, playerTurn, HasFrozen ? TurnsOf(me, _frozenTeammates) : 0, _frozenTurns) != ForecastCheckTiming.Check.NotYet)
             CheckFrozen(history, me, youDied: _timing.YouDied);
         if (playerTurn)
         {
@@ -1097,6 +1113,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             _lastHistoryCount = history.Entries.Count();
             _lastTurn = Sts2State.TurnNumber;
             _lastRound = Sts2State.Combat?.RoundNumber ?? _lastRound;
+            if (_last != null) _lastTurns = TurnsOf(me, _last.Teammates);
         }
         else if (_wasPlayerTurn && _last == null)
         {
@@ -1128,6 +1145,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             _frozenAt = _lastHistoryCount;
             _frozenTurn = _lastTurn;
             _frozenRound = _lastRound;
+            (_frozenTurns, _frozenTeammates) = (_lastTurns, _last.Teammates);
             // The projection made a turn earlier, held to this turn's window where your turn didn't change it (decision #610).
             LandingsAtTurnEnd(me, frozen: HasFrozen);
             WatchBonuses(me);
@@ -1343,8 +1361,9 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             return;
         }
 
-        // No enemy turn came (an extra turn: Hook.ShouldTakeExtraTurn, The Hanged Man's Extra Turn, Pael's Eye): nothing to compare. The forecast
-        // predicted it (decision #319: some player's extra turn in some branch), or it's a mismatch: an extra turn it didn't see coming.
+        // No enemy turn came (an extra turn: Hook.ShouldTakeExtraTurn, The Hanged Man's Extra Turn, Pael's Eye): your turn's end is what's compared
+        // (decision #912). The forecast predicted it (decision #319: some player's extra turn in some branch), or it's a mismatch: an extra turn it didn't
+        // see coming.
         var extraTurnPredicted = forecast.Outcome.Branches.Any(branch => branch.PlayerIds.Any(player => branch.Player(player)?.ExtraTurnFrom != null));
         if (!sawEnemy && !youDied)
         {
@@ -1353,8 +1372,11 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 ReportExtraTurn(forecast, "an extra turn came, which no branch of the forecast had");
                 return;
             }
-            ModEntry.Log.Detail($"[audit] [outcome] turn {_frozenTurn}: not checked (no enemy turn followed: an extra turn)");
-            Skip(SkipReason.ExtraTurn);
+            if (HoldExtraTurn(forecast, endOfTurn, me) is { } unheld)
+            {
+                ModEntry.Log.Detail($"[audit] [outcome] turn {_frozenTurn}: not checked (an extra turn: {unheld.Text})");
+                Skip(unheld);
+            }
             return;
         }
         // The enemies acted, where every branch had an extra turn coming: what was shown said they wouldn't (Incoming Damage showed only +1 turn).
@@ -1561,8 +1583,71 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     }
 
     /// <summary>
+    /// Your turn's end where the extra turn the forecast had came (decision #912): what it did to each player, your block and the enemies, up to the extra
+    /// turn's start, must be one of the forecast's branches that had it (ExtraTurnCheck). Why it couldn't be held, or null: it was.
+    /// </summary>
+    private SkipReason? HoldExtraTurn(TurnEndModel forecast, List<CombatHistoryEntry> endOfTurn, Player me)
+    {
+        if (forecast.Outcome.AnyUnmodelled) return SkipReason.ForecastBranchNotModelled;
+        if (forecast.Outcome.Truncated) return SkipReason.ForecastMemoryCap;
+        if (BeforeTheExtraTurn(endOfTurn, me) is not { } ended) return SkipReason.ExtraTurn;
+        // Auto-plays as the turn ended, yours and your teammates', held as the enemy turn's check holds them (decisions #86, #748).
+        var branches = forecast.Outcome.Branches.ToList();
+        var autoPlays = ended.OfType<CardPlayStartedEntry>().Where(started => started.CardPlay.IsAutoPlay && started.CardPlay.IsFirstInSeries && started.CardPlay.Card.Owner == me).ToList();
+        var teammateAutoPlays = TeammateAutoPlaysOf(ended, me, forecast.Teammates);
+        if (teammateAutoPlays.Any(autoPlay => autoPlay.Teammate < 0)) return SkipReason.TeammateAutoPlayed;
+        if (autoPlays.Count > 0 || teammateAutoPlays.Count > 0)
+        {
+            var held = AutoPlaysHeldBy(forecast.State, autoPlays, forecast.Ids, teammateAutoPlays.Count > 0 ? teammateAutoPlays : null);
+            branches = branches.Where(held.Holds).ToList();
+            if (branches.Count == 0) return SkipReason.TurnEndAutoPlayNoBranch;
+            if (branches.Any(held.LostTrack)) return SkipReason.TurnEndAutoPlayChangedHand;
+        }
+        var damage = ended.OfType<DamageReceivedEntry>().ToList();
+        (int Taken, int OstyTaken)? Lost(Player player, SimPlayer start) => start.Died ? null
+            : (damage.Where(hit => hit.Result.Receiver == player.Creature).Sum(hit => hit.Result.UnblockedDamage + hit.Result.OverkillDamage),
+               player.Osty is { } osty ? damage.Where(hit => hit.Result.Receiver == osty).Sum(hit => hit.Result.UnblockedDamage) : 0);
+        var players = new List<(int Taken, int OstyTaken)?> { Lost(me, forecast.State.You) };
+        for (var i = 0; i < forecast.Teammates.Count && i < forecast.State.Teammates.Count; i++) players.Add(Lost(forecast.Teammates[i], forecast.State.Teammates[i]));
+        var enemies = new List<(int Id, string Name, int Hp, int Through)>();
+        foreach (var (creature, id) in forecast.Ids)
+            if (forecast.State.Enemy(id) is { Hp: > 0 } start)
+            {
+                var (hp, through, _) = AtTurnEnd(forecast.Outcome, creature, start, ended);
+                enemies.Add((id, start.Name, hp, through));
+            }
+        var came = new TurnEndCame(players, ended.OfType<BlockGainedEntry>().Where(gained => gained.Actor == me.Creature).Sum(gained => gained.Amount), enemies);
+        if (ExtraTurnCheck.Differs(branches, came) is { } issue)
+        {
+            ReportExtraTurn(forecast, issue);
+            return null;
+        }
+        _checked++;
+        _matched++;
+        Telemetry.DevEvents.Post(new Telemetry.CheckDone(Telemetry.Audits.Forecast, _frozenTurn, true, null) { Unknown = _unknown });
+        ModEntry.Log.Detail($"[audit] [outcome] turn {_frozenTurn}: an extra turn came, and your turn's end was as forecast: HP lost {players[0]?.Taken ?? 0}, block gained {came.BlockGained}; " +
+                            string.Join("; ", enemies.Select(enemy => $"{enemy.Name} HP {enemy.Hp}, through {enemy.Through}")));
+        return null;
+    }
+
+    /// <summary>
+    /// The entries logged before the extra turn that now runs: each keeps the players' turn numbers, and CombatManager.SwitchSides raises the ones taking it
+    /// before anything of it. Null where the numbers can't be read.
+    /// </summary>
+    private List<CombatHistoryEntry>? BeforeTheExtraTurn(List<CombatHistoryEntry> entries, Player me)
+    {
+        var before = new List<CombatHistoryEntry>();
+        foreach (var entry in entries)
+        {
+            if (Sts2State.Private(entry, ReflectedMembers.PlayerTurnNumbers, fallback: null!) is not { } numbers) return null;
+            if (_frozenTeammates.Append(me).Sum(player => numbers.GetValueOrDefault(player.NetId)) <= _frozenTurns) before.Add(entry);
+        }
+        return before;
+    }
+
+    /// <summary>
     /// An extra turn the forecast got wrong (decision #319): whether one came is what Incoming Damage shows then, so it's a mismatch of its own,
-    /// counted and reported with the start state (nothing else of the turn is compared).
+    /// counted and reported with the start state; so is a turn's end before one that no branch had (decision #912).
     /// </summary>
     private void ReportExtraTurn(TurnEndModel forecast, string issue)
     {
@@ -1572,7 +1657,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         var reporter = Sts2Mods.Core.Diagnostics.ErrorReporter.Instance;
         if (reporter is not { Enabled: true }) return;
         var encounter = Sts2State.Combat?.Encounter?.GetType().Name ?? "unknown";
-        reporter.Mismatch("forecast", $"Forecast audit: extra turn: {issue} ({encounter}, turn {_frozenTurn})", new[] { "extra turn", encounter },
+        reporter.Mismatch("forecast", $"Forecast audit: extra turn: {issue} ({encounter}, turn {_frozenTurn})", issue.Contains(':') ? new[] { "extra turn", issue.Split(':')[0], encounter } : new[] { "extra turn", encounter },
             $"Enemy turn after your turn {_frozenTurn}.\nIssue: extra turn: {issue}",
             new Dictionary<string, string> { ["sim_state"] = forecast.State.ToJson() },
             new Dictionary<string, string> { ["check"] = "extra turn", ["encounter"] = encounter, ["monster"] = "" });
@@ -1601,16 +1686,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
 
             // What happened: HP lost and instances through its block during your end of turn; whether it
             // died before its move; its first hit on you.
-            // Up to the hit that kills it, unless its own death's code brought it back, as the simulator follows (the Waterfall Giant with Steam
-            // Eruption: alive at 999999999 HP, its max: decision #276), when its HP is that less the hits after. One that comes back later, in its
-            // own move (Test Subject's Respawn, its heal in its own turn: decision #607), counts as dead before acting, as the simulator has it.
-            var eot = endOfTurn.OfType<DamageReceivedEntry>().Where(damage => damage.Result.Receiver == creature).ToList();
-            var killHit = eot.FindIndex(damage => damage.Result.WasTargetKilled);
-            var revived = killHit >= 0 && creature.IsAlive && outcome.InSome(branch => branch.Enemy(id) is { Revived: true });
-            var hpAtTurnEnd = revived ? Math.Max(0, creature.MaxHp - eot.Skip(killHit + 1).Sum(damage => damage.Result.UnblockedDamage)) : 0;
-            if (killHit >= 0 && !revived) eot = eot.Take(killHit + 1).ToList();
-            if (!revived) hpAtTurnEnd = Math.Max(0, start.Hp - eot.Sum(damage => damage.Result.UnblockedDamage));
-            var through = eot.Count(damage => damage.Result.UnblockedDamage > 0);
+            var (hpAtTurnEnd, through, revived) = AtTurnEnd(outcome, creature, start, endOfTurn);
             var killAt = window.FindIndex(entry => entry is DamageReceivedEntry damage && damage.Result.Receiver == creature && damage.Result.WasTargetKilled);
             var moveAt = window.FindIndex(entry => entry is MonsterPerformedMoveEntry monsterPerformedMoveEntry && ReferenceEquals(monsterPerformedMoveEntry.Monster, creature.Monster));
             // Killed during its own attack (your Thorns hits back before each hit lands, ThornsPower.BeforeDamageReceived;
@@ -1651,6 +1727,22 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         }
         summary = string.Join("; ", parts);
         return result;
+    }
+
+    /// <summary>
+    /// An enemy as your turn's end left it: its HP, the hits that got through its block, and whether its own death's code brought it back. Its hits count up
+    /// to the one that kills it, unless it came back, as the simulator follows (the Waterfall Giant with Steam Eruption: alive at 999999999 HP, its max:
+    /// decision #276), when its HP is that less the hits after. One that comes back later, in its own move (Test Subject's Respawn, its heal in its own turn:
+    /// decision #607), counts as dead before acting, as the simulator has it.
+    /// </summary>
+    private static (int Hp, int Through, bool Revived) AtTurnEnd(SimOutcome outcome, MegaCrit.Sts2.Core.Entities.Creatures.Creature creature, SimEnemy start, List<CombatHistoryEntry> endOfTurn)
+    {
+        var hits = endOfTurn.OfType<DamageReceivedEntry>().Where(damage => damage.Result.Receiver == creature).ToList();
+        var killHit = hits.FindIndex(damage => damage.Result.WasTargetKilled);
+        var revived = killHit >= 0 && creature.IsAlive && outcome.InSome(branch => branch.Enemy(start.Id) is { Revived: true });
+        if (killHit >= 0 && !revived) hits = hits.Take(killHit + 1).ToList();
+        var hp = revived ? creature.MaxHp - hits.Skip(killHit + 1).Sum(damage => damage.Result.UnblockedDamage) : start.Hp - hits.Sum(damage => damage.Result.UnblockedDamage);
+        return (Math.Max(0, hp), hits.Count(damage => damage.Result.UnblockedDamage > 0), revived);
     }
 
     /// <summary>Per enemy: the simulator's start state and predicted outcomes, for reports.</summary>

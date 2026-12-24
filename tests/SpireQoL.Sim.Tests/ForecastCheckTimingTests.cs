@@ -17,11 +17,11 @@ public class ForecastCheckTimingTests
         // so the check waits for the players' next turn (turn 11), and holds you to your death then.
         var timing = new ForecastCheckTiming();
         timing.Froze();
-        Assert.Equal(Check.NotYet, timing.Due(frozen: true, teammateAlive: true, playerTurn: false, turnNumber: 10, frozenTurn: 10));
+        Assert.Equal(Check.NotYet, timing.Due(frozen: true, teammateAlive: true, playerTurn: false, turns: 10, frozenTurns: 10));
         timing.OnYouDied();
-        Assert.Equal(Check.NotYet, timing.Due(frozen: true, teammateAlive: true, playerTurn: false, turnNumber: 10, frozenTurn: 10));
-        Assert.Equal(Check.NotYet, timing.Due(frozen: true, teammateAlive: true, playerTurn: false, turnNumber: 11, frozenTurn: 10));
-        Assert.Equal(Check.AtTheNextTurn, timing.Due(frozen: true, teammateAlive: true, playerTurn: true, turnNumber: 11, frozenTurn: 10));
+        Assert.Equal(Check.NotYet, timing.Due(frozen: true, teammateAlive: true, playerTurn: false, turns: 10, frozenTurns: 10));
+        Assert.Equal(Check.NotYet, timing.Due(frozen: true, teammateAlive: true, playerTurn: false, turns: 11, frozenTurns: 10));
+        Assert.Equal(Check.AtTheNextTurn, timing.Due(frozen: true, teammateAlive: true, playerTurn: true, turns: 11, frozenTurns: 10));
         Assert.True(timing.YouDied);
     }
 
@@ -33,8 +33,8 @@ public class ForecastCheckTimingTests
         var timing = new ForecastCheckTiming();
         timing.OnYouDied();
         timing.Froze();
-        Assert.Equal(Check.NotYet, timing.Due(frozen: true, teammateAlive: true, playerTurn: false, turnNumber: 12, frozenTurn: 12));
-        Assert.Equal(Check.AtTheNextTurn, timing.Due(frozen: true, teammateAlive: true, playerTurn: true, turnNumber: 13, frozenTurn: 12));
+        Assert.Equal(Check.NotYet, timing.Due(frozen: true, teammateAlive: true, playerTurn: false, turns: 12, frozenTurns: 12));
+        Assert.Equal(Check.AtTheNextTurn, timing.Due(frozen: true, teammateAlive: true, playerTurn: true, turns: 13, frozenTurns: 12));
         Assert.False(timing.YouDied);
     }
 
@@ -45,8 +45,8 @@ public class ForecastCheckTimingTests
         var timing = new ForecastCheckTiming();
         timing.Froze();
         timing.OnYouDied();
-        Assert.Equal(Check.AtYourDeath, timing.Due(frozen: true, teammateAlive: false, playerTurn: false, turnNumber: 4, frozenTurn: 4));
-        Assert.Equal(Check.NotYet, timing.Due(frozen: false, teammateAlive: false, playerTurn: false, turnNumber: 4, frozenTurn: 4));
+        Assert.Equal(Check.AtYourDeath, timing.Due(frozen: true, teammateAlive: false, playerTurn: false, turns: 4, frozenTurns: 4));
+        Assert.Equal(Check.NotYet, timing.Due(frozen: false, teammateAlive: false, playerTurn: false, turns: 4, frozenTurns: 4));
     }
 
     [Fact]
@@ -55,10 +55,21 @@ public class ForecastCheckTimingTests
         // Lizard Tail or Fairy in a Bottle: the game's Died event never comes, and a revive takes a death back.
         var timing = new ForecastCheckTiming();
         timing.Froze();
-        Assert.Equal(Check.NotYet, timing.Due(frozen: true, teammateAlive: false, playerTurn: false, turnNumber: 4, frozenTurn: 4));
+        Assert.Equal(Check.NotYet, timing.Due(frozen: true, teammateAlive: false, playerTurn: false, turns: 4, frozenTurns: 4));
         timing.OnYouDied();
         timing.OnYouRevived();
-        Assert.Equal(Check.NotYet, timing.Due(frozen: true, teammateAlive: false, playerTurn: false, turnNumber: 4, frozenTurn: 4));
-        Assert.Equal(Check.AtTheNextTurn, timing.Due(frozen: true, teammateAlive: false, playerTurn: true, turnNumber: 5, frozenTurn: 4));
+        Assert.Equal(Check.NotYet, timing.Due(frozen: true, teammateAlive: false, playerTurn: false, turns: 4, frozenTurns: 4));
+        Assert.Equal(Check.AtTheNextTurn, timing.Due(frozen: true, teammateAlive: false, playerTurn: true, turns: 5, frozenTurns: 4));
+    }
+
+    [Fact]
+    public void ATeammatesExtraTurnIsCheckedAsItStarts()
+    {
+        // Two players on their turn 4 as it ended (8 in all): a teammate's Extra Turn raises theirs alone (CombatManager.SwitchSides), so yours stays 4 and the
+        // turn's end is held as their extra turn starts, before the next freeze takes its place (decision #912).
+        var timing = new ForecastCheckTiming();
+        timing.Froze();
+        Assert.Equal(Check.NotYet, timing.Due(frozen: true, teammateAlive: true, playerTurn: false, turns: 9, frozenTurns: 8)); // its number is up, its phase not yet
+        Assert.Equal(Check.AtTheNextTurn, timing.Due(frozen: true, teammateAlive: true, playerTurn: true, turns: 9, frozenTurns: 8));
     }
 }

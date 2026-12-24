@@ -159,7 +159,7 @@ public sealed partial class SkipReason
     public static readonly SkipReason AnotherActionDuringChoice = Gap("another action ran during your choice", DuringChoiceItem);
     public static readonly SkipReason AimedAtTeammate = Gap("aimed at a teammate; the simulator applies it to you", AimedAtTeammateItem);
     public static readonly SkipReason StaleTabs = Gap("its tabs were computed before another play finished", StaleTabsItem);
-    public static readonly SkipReason ExtraTurn = Gap("an extra turn (no enemy turn to compare)", ExtraTurnItem);
+    public static readonly SkipReason ExtraTurn = Gap("an extra turn (where your turn's end stopped can't be read from the fight's log)", ExtraTurnItem);
     public static readonly SkipReason ExtraTurnEnemiesActed = Gap("an extra turn forecast, and the enemies acted (not modelled)", ExtraTurnItem);
 
     // Multiplayer.

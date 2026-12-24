@@ -1994,6 +1994,12 @@ public sealed class SimState
     /// <summary>Block you have when the enemy turn starts.</summary>
     public int BlockAtEnemyTurn;
     /// <summary>
+    /// Where an extra turn comes before the enemies act (SimPlayer.ExtraTurnFrom, some player's): the HP each player and their Osty had lost as the players'
+    /// turn was over, you first, then your teammates in order. The enemy turn simulated after it isn't what comes next, so the forecast check holds these
+    /// (decision #912). Null where none comes.
+    /// </summary>
+    [JsonIgnore] public IReadOnlyList<(int Taken, int OstyTaken)>? TakenBeforeExtraTurn;
+    /// <summary>
     /// The payouts whose condition held where their hook ran (ModelSpec.Payouts decided where they're paid: Parrying Shield's damage as your turn
     /// ends, decision #239), each under its source's log key (SimKeys.Logged): what a tab judged on how the turn ends compares with ending it now.
     /// </summary>
@@ -3104,6 +3110,11 @@ public sealed class SimState
         var key = new BranchKey();
         if (Forecasting) return ForecastKey(ref key, withChoices);
 
+        if (TakenBeforeExtraTurn is { } takenBefore)
+        {
+            key.Add(-912);
+            for (var i = 0; i < takenBefore.Count; i++) { key.Add(takenBefore[i].Taken); key.Add(takenBefore[i].OstyTaken); }
+        }
         if (Payouts.Count > 0) Payouts.Hash(ref key);
         if (TickSkips.Count > 0) { key.Add(-77); TickSkips.Hash(ref key); }
         key.Add(SkippedPoisoned); key.Add(SkippedEndOfTurn); key.Add(CancelledHits);

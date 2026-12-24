@@ -132,18 +132,26 @@ public static partial class SimEngine
     /// listener's Early pass, then its own, in the game's listener order; the first that says yes gives that player another turn before the
     /// enemies act, and is kept as its source (SimPlayer.ExtraTurnFrom). Not asked in a branch whose fight is over (the turn loop ends the combat
     /// instead: decision #301), nor of a player who died. The enemy turn is still simulated after it: what happens before the enemies act (an
-    /// enemy's death, the lethal tags) is unchanged, and what the enemies would do to that player isn't shown.
+    /// enemy's death, the lethal tags) is unchanged, and what the enemies would do to that player isn't shown. What each player had lost by then is kept
+    /// for the forecast check (SimState.TakenBeforeExtraTurn, decision #912).
     /// </summary>
     private static void ExtraTurns(SimState state)
     {
         if (FightOver(state)) return;
+        var comes = false;
         foreach (var player in state.PlayerIds)
         {
             var simPlayer = state.Player(player);
             if (simPlayer is not { Died: false }) continue;
             var source = ExtraTurnSource(state, player);
             if (source != simPlayer.ExtraTurnFrom) state.MutablePlayer(player).ExtraTurnFrom = source;
+            comes |= source != null;
         }
+        if (!comes) return;
+        var taken = new (int Taken, int OstyTaken)[1 + state.Teammates.Count];
+        taken[0] = (state.You.Taken, state.You.OstyTaken);
+        for (var i = 0; i < state.Teammates.Count; i++) taken[i + 1] = (state.Teammates[i].Taken, state.Teammates[i].OstyTaken);
+        state.TakenBeforeExtraTurn = taken;
     }
 
     /// <summary>

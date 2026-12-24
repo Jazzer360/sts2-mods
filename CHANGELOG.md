@@ -35,6 +35,7 @@ In multiplayer, a teammate's Stampede or Simpleton no longer turns your predicti
 - Intent Forecast with History Course: the Attack it plays again as your next turn starts is counted in the enemies' later turns (Neutralize's Weak on the next hit), where their damage was shown as things stand now. A teammate's too. After an Attack that costs X or counts your cards, it's as before.
 - Intent Forecast: after a stun that names no next move, an enemy goes on from the move it was stunned out of, as in the game, where the forecast went on to the one after it.
 - The intent check compares more of its projected moves with the game: those of the enemies left when one dies on your turn, and turns with Aggression, or a card exhausted or made as your turn starts, that it left out for a relic or power that couldn't react (your Juggernaut to a Living Shield's block on its Turret Operators, or to what a teammate's relics do).
+- The forecast check covers a turn an extra turn follows (The Hanged Man, Ambergris, Pael's Eye): what your turn's end did to each player and enemy, where it was left out. A teammate's extra turn is seen too.
 - The play check compares the creatures an enemy's death brings in during your play (Infested's Wrigglers, the next Axebot, Surprise's gremlins) with the game: their number, slots, HP, block and powers.
 
 #### Changed

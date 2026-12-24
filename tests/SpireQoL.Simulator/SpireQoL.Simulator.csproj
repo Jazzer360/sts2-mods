@@ -22,6 +22,8 @@
     <Compile Include="..\..\mods\SpireQoL\Diagnostics\JoinedCheck.cs" LinkBase="Diagnostics" />
     <!-- The intent check's projection held to what its move dealt (decision #610): pure C#, so its rule can be tested outside the game. -->
     <Compile Include="..\..\mods\SpireQoL\Diagnostics\LandedCheck.cs" LinkBase="Diagnostics" />
+    <!-- The forecast check's hold of a turn's end before an extra turn (decision #912): pure, tested here. -->
+    <Compile Include="..\..\mods\SpireQoL\Diagnostics\ExtraTurnCheck.cs" LinkBase="Diagnostics" />
     <!-- When the intent check holds the projection's numbers to the game's intent (decision #869): pure C#, so its rule can be tested outside the game. -->
     <Compile Include="..\..\mods\SpireQoL\Diagnostics\ProjectedIntentCheck.cs" LinkBase="Diagnostics" />
     <!-- The hand check (decision #615): the simulation's hand lists held to the game's hand, pure C#, so its rule can be tested outside the game. -->
