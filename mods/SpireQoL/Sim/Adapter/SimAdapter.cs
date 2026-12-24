@@ -1110,9 +1110,9 @@ public static partial class SimAdapter
             var made = new Dictionary<string, SimDrawCard>();
             // Each as it enters the fight (decision #739: a listener's AfterCardEnteredCombat afflicting it, Hex's Hexed), then as the board's monsters make
             // it on its generation where its creator's make runs that (decision #402).
-            SimDrawCard Entered(CardModel card, bool generated = false)
+            SimDrawCard Entered(CardModel card, bool generated = false, bool cloned = false)
             {
-                var (entered, unread) = AsItEntersTheFight(card, me, combat);
+                var (entered, unread) = AsItEntersTheFight(card, me, combat, cloned);
                 var profile = Profile(generated ? AsGenerated(entered, combat, me) : entered);
                 return unread == null ? profile : profile with { Key = profile.Key + "|unread", Unread = unread };
             }
@@ -1161,7 +1161,7 @@ public static partial class SimAdapter
             foreach (var maker in handCards)
             {
                 if (!Procs.Programs.MadeCards.Of(maker.GetType()).Any(make => make.Cloned && make.Pile is PileType.Discard or PileType.Draw)) continue;
-                try { (cloned ??= new Dictionary<CardModel, SimDrawCard>(ReferenceEqualityComparer.Instance))[maker] = Entered((CardModel)maker.MutableClone()); }
+                try { (cloned ??= new Dictionary<CardModel, SimDrawCard>(ReferenceEqualityComparer.Instance))[maker] = Entered((CardModel)maker.MutableClone(), cloned: true); }
                 catch { /* not built: it goes there as a card not read */ }
             }
             ids.ClonedProfiles = cloned ?? EmptyProfiles;
@@ -1340,19 +1340,33 @@ public static partial class SimAdapter
     /// recalculated). The card's profile is then the copy's: Hex's keyword pass makes it Ethereal (Fading, KeywordFading), a Stampede pick of it plays
     /// it afflicted. The card itself where no listener afflicts it, so a board with none reads as before. <c>Unread</c>: a listener whose tests hold as
     /// far as they're read but asks something more (Smoggy's question to the fight's log), so what the card is isn't known.
+    /// A listener whose hook changes nothing but the entering card another way (HookReader.ChangesTheEnteringCardOnly, decision #903: Ghost Seed's Ethereal on
+    /// a Basic Strike or Defend, Sword Sage's replays on a Sovereign Blade) is run on the copy. A card's clone (<paramref name="cloned"/>) has what its
+    /// original was given as it entered, and Sword Sage's own test passes a clone by: none runs on one.
     /// </summary>
-    internal static (CardModel Card, string? Unread) AsItEntersTheFight(CardModel made, Player me, ICombatState combat)
+    internal static (CardModel Card, string? Unread) AsItEntersTheFight(CardModel made, Player me, ICombatState combat, bool cloned = false)
     {
         CardModel? copy = null;
         string? unread = null;
+        var changed = false;
         foreach (var listener in BoardReads.Listeners(combat))
         {
-            if (HookReader.EnteringAfflictionOf(listener.GetType()) is not { } entering) continue;
+            var entering = HookReader.EnteringAfflictionOf(listener.GetType());
+            var changesIt = !cloned && entering == null && HookReader.ChangesTheEnteringCardOnly(listener.GetType());
+            if (entering == null && !changesIt) continue;
             if (copy == null)
             {
                 copy = made.IsCanonical ? made.ToMutable() : (CardModel)made.MutableClone();
                 copy.Owner = me;
                 copy.UpgradePreviewType = CardUpgradePreviewType.Combat;
+            }
+            if (entering == null)
+            {
+                // Its own keywords, the set the hook changes: no listener asked, and the frame's kept answer (BoardReads.Keywords) isn't made before the change.
+                var (keywords, replays) = (copy.GetKeywordsWithSources(KeywordSources.Local).Count, copy.BaseReplayCount);
+                if (!listener.AfterCardEnteredCombat(copy).IsCompleted) unread ??= $"{listener.GetType().Name}'s change of a card made into the fight waits on something";
+                changed |= copy.GetKeywordsWithSources(KeywordSources.Local).Count != keywords || copy.BaseReplayCount != replays;
+                continue;
             }
             var holds = true;
             foreach (var test in entering.Tests)
@@ -1383,7 +1397,7 @@ public static partial class SimAdapter
             if (copy.Affliction != null || !Hook.ShouldAfflict(combat, copy, affliction) || !affliction.CanAfflict(copy)) continue;
             copy.AfflictInternal(affliction, affliction.Amount);
         }
-        return (copy?.Affliction != null ? copy : made, unread);
+        return (copy != null && (changed || copy.Affliction != null) ? copy : made, unread);
     }
 
     /// <summary>

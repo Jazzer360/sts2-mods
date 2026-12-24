@@ -21,7 +21,8 @@ public static partial class ReadModels
     /// hooks read whole and that answers a hook the simulator runs is modelled from its code. A class that read whole at the reviewed builds
     /// (<see cref="ReadWholeAtReview"/>) and doesn't now is an unread spec, with why (ModelSpec.Unread: every simulation it's in is unknown,
     /// decision #92), told to <paramref name="unread"/>, and so is a card acting in its owner's hand as the turn ends that isn't modelled nor reviewed
-    /// (decision #510: CardCoverage.ActsInHandReviewed); any other that doesn't read whole is a gap the scan lists (HookProgramTests), as before.
+    /// (decision #510: CardCoverage.ActsInHandReviewed); any other with a hook that neither reads, is reviewed
+    /// nor is stated as a turn's gap is unread too (decision #903).
     /// A read model's tab is its commands' only where a settings row for it exists (SettingsCatalog): what's shown doesn't grow without one.
     /// </summary>
     public static List<ModelSpec> Specs(IEnumerable<Type> types, Func<MethodBase, List<CodeOp>> read, Action<string, string>? unread = null)
@@ -49,7 +50,9 @@ public static partial class ReadModels
                 }
                 reading = reading with { Hooks = reading.Hooks.Append(new HookReading("(compiled)", "gap: " + notCompiled)).ToList() };
             }
-            if (!ReadWholeAtReview.Contains(type.Name)) continue;
+            // One hook that doesn't read keeps every hook of its class from running (decision #903), so the class is unknown, never left out without a word: a
+            // class with nothing but a turn's start or end that doesn't read is stated there instead (TurnStartGaps, TurnEndGaps).
+            if (!ReadWholeAtReview.Contains(type.Name) && HookReader.StatedAsATurnsGap(reading.OnlyGaps)) continue;
             var why = $"{type.Name}'s hooks couldn't be read from the game's code (a game update?): what it does isn't simulated ({string.Join("; ", reading.Gaps)})";
             specs.Add(new ModelSpec(type.Name, reading.Spec.Kind, Array.Empty<HookProgram>()) { Unread = why });
             unread?.Invoke(type.Name, why);
@@ -71,7 +74,6 @@ public static partial class ReadModels
                 specs.Add(reading.Spec with { Tab = null, Outcome = null, Payouts = null, TermActs = false, HelpsOwner = false, HurtsOwner = false, HurtsPlayOwner = false });
                 continue;
             }
-            if (!ReadWholeAtReview.Contains(type.Name)) continue;
             var why = $"{type.Name}'s hooks couldn't be read from the game's code (a game update?): what it does isn't simulated ({string.Join("; ", reading.Gaps)})";
             specs.Add(new ModelSpec(type.Name, ModelKind.Monster, Array.Empty<HookProgram>()) { Unread = why });
             unread?.Invoke(type.Name, why);
@@ -133,8 +135,8 @@ public static partial class ReadModels
                 continue;
             }
             // Read whole with a program the simulator can't compile (decision #731): unread wherever it is, as a card's is (CardStatusOf), never silently
-            // nothing. None is on either reviewed build (EnchantmentReadingTests); a game update's new one makes its card's simulations unknown.
-            if (notCompiled == null && !ReadWholeAtReview.Contains(type.Name)) continue;
+            // nothing. None is on either reviewed build (EnchantmentReadingTests); a game update's new one makes its card's simulations unknown. So is one with
+            // a hook that doesn't read (decision #903).
             var why = notCompiled != null
                 ? $"{type.Name}'s code reads, but the simulator can't run it (a game update?): what it does isn't simulated ({notCompiled})"
                 : $"{type.Name}'s code couldn't be read from the game (a game update?): what it does isn't simulated ({string.Join("; ", reading.Gaps)})";
@@ -156,7 +158,6 @@ public static partial class ReadModels
                 specs.Add(reading.Spec);
                 continue;
             }
-            if (!ReadWholeAtReview.Contains(type.Name)) continue;
             var why = $"{type.Name}'s code couldn't be read from the game (a game update?): what it does isn't simulated ({string.Join("; ", reading.Gaps)})";
             specs.Add(new ModelSpec(type.Name, ModelKind.Affliction, Array.Empty<HookProgram>()) { Unread = why });
             unread?.Invoke(type.Name, why);
@@ -298,13 +299,14 @@ public static partial class ReadModels
 
     /// <summary>
     /// The listeners' hooks <paramref name="commands"/> set off (HooksTold, decision #867), each once, in order; Sim.SkipListening.NotRead among them where
-    /// what one sets off can't be read.
+    /// what one sets off can't be read. <paramref name="newCards"/>: the cards the code gives its commands may be new to the fight (Moves.NewCards, decision
+    /// #905); where they all come from the fight's piles, no command given them tells a card entered it.
     /// </summary>
-    internal static IReadOnlyList<string> ForecastTells(Assembly game, IEnumerable<CodeMember> commands, Func<MethodBase, List<CodeOp>> read)
+    internal static IReadOnlyList<string> ForecastTells(Assembly game, IEnumerable<CodeMember> commands, Func<MethodBase, List<CodeOp>> read, bool newCards = true)
     {
         var tells = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var command in commands)
-            if (HooksTold(game, command, read) is { } hooks) tells.UnionWith(hooks);
+            if (HooksTold(game, command, read, newCards) is { } hooks) tells.UnionWith(hooks);
             else tells.Add(Sim.SkipListening.NotRead);
         return tells.ToList();
     }
@@ -415,10 +417,11 @@ public static partial class ReadModels
             var why = first != null ? $"{type.Name} acts as the enemies' turn ends and isn't simulated there: {first}"
                 : $"{type.Name} isn't modelled, and its turn's-end hooks never act as the enemies' turn ends";
             var skipped = acting.Count > 0 ? ForecastCommands(type, acting, read) : null;
+            var moves = MovesIn(type, acting, read);
             gaps.Add(new TurnEndGap(type.Name, why)
             {
-                ActsForAnEnemy = forEnemy, ActsForAPlayer = forPlayer, ForecastIgnores = skipped != null, Tells = skipped == null ? null : ForecastTells(type.Assembly, skipped, read),
-                PowerTold = skipped == null ? null : ForecastPowerTold(type, skipped, read),
+                ActsForAnEnemy = forEnemy, ActsForAPlayer = forPlayer, ForecastIgnores = skipped != null, Tells = skipped == null ? null : ForecastTells(type.Assembly, skipped, read, moves.NewCards),
+                PowerTold = skipped == null ? null : ForecastPowerTold(type, skipped, read), NotIntoTheDeck = skipped != null && !moves.IntoTheDeck,
             });
         }
         return gaps;
@@ -490,10 +493,11 @@ public static partial class ReadModels
             var why = first != null ? $"{type.Name} acts as your turn starts and isn't simulated there: {first}"
                 : $"{type.Name} isn't modelled, and its turn's-start hooks never act as your turn starts";
             var skipped = acting.Count > 0 ? ForecastCommands(type, acting, read) : null;
+            var moves = MovesIn(type, acting, read);
             gaps.Add(new TurnStartGap(type.Name, why)
             {
-                ActsForAnEnemy = forEnemy, ActsForAPlayer = forPlayer, ForecastIgnores = skipped != null, Tells = skipped == null ? null : ForecastTells(type.Assembly, skipped, read),
-                PowerTold = skipped == null ? null : ForecastPowerTold(type, skipped, read),
+                ActsForAnEnemy = forEnemy, ActsForAPlayer = forPlayer, ForecastIgnores = skipped != null, Tells = skipped == null ? null : ForecastTells(type.Assembly, skipped, read, moves.NewCards),
+                PowerTold = skipped == null ? null : ForecastPowerTold(type, skipped, read), NotIntoTheDeck = skipped != null && !moves.IntoTheDeck,
             });
         }
         return gaps;

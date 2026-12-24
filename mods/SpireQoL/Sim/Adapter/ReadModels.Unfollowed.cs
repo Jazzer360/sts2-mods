@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using MegaCrit.Sts2.Core.Entities.Cards;
 using SpireQoL.Procs.Programs;
 
 namespace SpireQoL.Sim;
@@ -14,7 +15,7 @@ public static partial class ReadModels
 {
     private const string CommandsNamespace = "MegaCrit.Sts2.Core.Commands";
 
-    private static readonly ConcurrentDictionary<MethodBase, IReadOnlyList<string>?> HooksToldCache = new();
+    private static readonly ConcurrentDictionary<(MethodBase Command, bool NewCards), IReadOnlyList<string>?> HooksToldCache = new();
 
     /// <summary>
     /// The listeners' hooks a command of the game's sets off (CardCmd.Exhaust: AfterCardExhausted, and AfterCardChangedPiles through CardPileCmd.Add),
@@ -22,30 +23,31 @@ public static partial class ReadModels
     /// Hook method's own code), and the same for every command it calls in turn (its own helpers, lambdas and async bodies, and the game's other
     /// commands). A hook told only for a card new to the fight (CardPileCmd.Add's AfterCardEnteredCombat, under `oldPile == null`) isn't told by a
     /// command whose cards all come from the fight's piles (decision #884: MayMoveNewCards). Null when some of that code can't be read: what it sets
-    /// off isn't known.
+    /// off isn't known. <paramref name="newCards"/>: the cards its caller gives it may be new to the fight.
     /// </summary>
-    internal static IReadOnlyList<string>? HooksTold(Assembly game, CodeMember command, Func<MethodBase, List<CodeOp>> read) =>
+    internal static IReadOnlyList<string>? HooksTold(Assembly game, CodeMember command, Func<MethodBase, List<CodeOp>> read, bool newCards = true) =>
         CommandTypes(game).TryGetValue(command.DeclaringType, out var declaring)
         && ProgramReader.Called(declaring.SelectMany(type => type.GetMethods(AllMembers)).ToList(), command) is { } method
-            ? HooksTold(game, method, read)
+            ? HooksTold(game, method, read, newCards)
             : null;
 
     /// <summary>The listeners' hooks the command <paramref name="method"/> sets off (as above).</summary>
-    internal static IReadOnlyList<string>? HooksTold(Assembly game, MethodBase method, Func<MethodBase, List<CodeOp>> read) => HooksToldCache.GetOrAdd(method, start =>
+    internal static IReadOnlyList<string>? HooksTold(Assembly game, MethodBase method, Func<MethodBase, List<CodeOp>> read, bool newCards = true) => HooksToldCache.GetOrAdd((method, newCards), asked =>
     {
+        var start = asked.Command;
         var told = new SortedSet<string>(StringComparer.Ordinal);
         var readable = true;
         // Each body with whether the cards it moves may be new to the fight (decision #884): a body given cards moves its caller's.
         var seen = new HashSet<(MethodBase Body, bool NewCards)>();
         var commands = CommandTypes(game);
-        void Walk(MethodBase body, int depth, bool newCards)
+        void Walk(MethodBase body, int depth, bool ofNewCards)
         {
-            if (!seen.Add((body, newCards))) return;
+            if (!seen.Add((body, ofNewCards))) return;
             if (depth > 8) { readable = false; return; }
             List<CodeOp> code;
             try { code = read(ProgramReader.BodyOf(body)); }
             catch { readable = false; return; }
-            var forANewCardOnly = newCards ? null : ToldOnlyForANewCard(code);
+            var forANewCardOnly = ofNewCards ? null : ToldOnlyForANewCard(code);
             foreach (var instruction in code)
             {
                 if (instruction.Member is not { Kind: CodeMemberKind.Method } member) continue;
@@ -58,11 +60,11 @@ public static partial class ReadModels
                 }
                 if (member.Namespace != CommandsNamespace || !commands.TryGetValue(member.DeclaringType, out var types)) continue;
                 if (ProgramReader.Called(types.SelectMany(type => type.GetMethods(AllMembers)).ToList(), member) is { } called)
-                    Walk(called, depth + 1, TakesCards(called) ? newCards : MayMoveNewCards(game, called, read));
+                    Walk(called, depth + 1, TakesCards(called) ? ofNewCards : MayMoveNewCards(game, called, read));
                 else if (member.Name != ".ctor") readable = false;
             }
         }
-        Walk(start, depth: 0, newCards: TakesCards(start) || MayMoveNewCards(game, start, read));
+        Walk(start, depth: 0, ofNewCards: TakesCards(start) ? asked.NewCards : MayMoveNewCards(game, start, read));
         return readable ? told.ToList() : null;
     });
 
@@ -157,6 +159,81 @@ public static partial class ReadModels
             if (HoldsCards(called.ReturnType)) return true;
             // A lambda (ldftn): its code runs here.
             if (instruction.OpCode == System.Reflection.Emit.OpCodes.Ldftn && MayMoveNewCards(game, called, read, depth + 1)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>What a class's code gives the commands it calls (decision #905): whether a card may be new to the fight, and whether one may go into a run's deck.</summary>
+    internal readonly record struct Moves(bool NewCards, bool IntoTheDeck);
+
+    /// <summary>
+    /// What <paramref name="type"/>'s code in <paramref name="hooks"/> gives its commands (decision #905), over every body it runs there (its lambdas, its own
+    /// methods, another model's helper it awaits: the ones ForecastCommands reads). A card is new unless every one comes from a pile's cards
+    /// (MayMoveNewCards: Aggression's Attacks from its owner's discard pile), and a hook given a card may give a new one. A card may go into the deck
+    /// unless no pile the code, or a command it calls that isn't given its pile, names is the deck (MayMoveIntoTheDeck: an exhaust's PileType.Exhaust).
+    /// Code that can't be read may do both.
+    /// </summary>
+    internal static Moves MovesIn(Type type, IEnumerable<string> hooks, Func<MethodBase, List<CodeOp>> read)
+    {
+        var game = type.Assembly;
+        var moves = new Moves(NewCards: false, IntoTheDeck: false);
+        var seen = new HashSet<MethodBase>();
+        void Walk(MethodBase method, int depth)
+        {
+            if (!seen.Add(method)) return;
+            List<CodeOp> code;
+            try { code = read(ProgramReader.BodyOf(method)); }
+            catch { code = new List<CodeOp>(); depth = int.MaxValue; }
+            if (depth > 4)
+            {
+                moves = new Moves(NewCards: true, IntoTheDeck: true);
+                return;
+            }
+            moves = new Moves(moves.NewCards || MayMoveNewCards(game, method, read), moves.IntoTheDeck || MayMoveIntoTheDeck(game, method, read));
+            foreach (var instruction in code)
+            {
+                if (instruction.Member is not { Kind: CodeMemberKind.Method } member || ProgramReader.IsCommand(member)) continue;
+                if (ModelHelper(type, member) is { } helper) Walk(helper, depth + 1);
+                else foreach (var own in OwnMethods(type, member).ToList()) Walk(own, depth + 1);
+            }
+        }
+        foreach (var hook in hooks)
+            foreach (var method in HookReader.RunHooks(type).Where(method => method.Name == hook))
+            {
+                if (TakesCards(method)) moves = moves with { NewCards = true };
+                Walk(method, depth: 0);
+            }
+        return moves;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="method"/> may have a command move a card into a run's deck (decision #905): it names the deck (PileType.Deck's number), gets a
+    /// pile, or its type, from anything of the game's but a pile named by its type (PileTypeExtensions.GetPile), a fight's own piles
+    /// (PlayerCombatState's) or the pile a card is in (one put where a card already is moved from there), or calls a command that moves cards, isn't given
+    /// the pile and may itself. A command given its pile moves its cards into that one, its caller's to name. Code that can't be read may.
+    /// </summary>
+    private static bool MayMoveIntoTheDeck(Assembly game, MethodBase method, Func<MethodBase, List<CodeOp>> read, int depth = 0)
+    {
+        if (depth > 4) return true;
+        List<CodeOp> code;
+        try { code = read(ProgramReader.BodyOf(method)); }
+        catch { return true; }
+        var pileType = TypesByName(game)[("MegaCrit.Sts2.Core.Entities.Cards", "PileType")].FirstOrDefault();
+        if (pileType?.GetField(nameof(PileType.Deck))?.GetRawConstantValue() is not { } deck) return true;
+        var deckNumber = Convert.ToInt64(deck, System.Globalization.CultureInfo.InvariantCulture);
+        var commands = CommandTypes(game);
+        foreach (var instruction in code)
+        {
+            if (instruction.Integer == deckNumber) return true;
+            if (instruction.Member is not { Kind: CodeMemberKind.Method or CodeMemberKind.Field } member || !member.Namespace.StartsWith("MegaCrit", StringComparison.Ordinal)
+                || member.DeclaringType.StartsWith('<') && member.Kind == CodeMemberKind.Field) continue;
+            if (member.ValueType is "PileType" or "CardPile" && member.DeclaringType is not ("PileTypeExtensions" or "PlayerCombatState")
+                && member is not { DeclaringType: "CardModel", Name: "get_Pile" } and not { DeclaringType: "CardPile", Name: "get_Type" }) return true;
+            if (member.Kind != CodeMemberKind.Method || member.Namespace != CommandsNamespace || member.Name == ".ctor" || !commands.TryGetValue(member.DeclaringType, out var types)) continue;
+            if (ProgramReader.Called(types.SelectMany(type => type.GetMethods(AllMembers)).ToList(), member) is not { } called) return true;
+            if (called.GetParameters().Any(parameter => parameter.ParameterType.Name is "PileType" or "CardPile")) continue;
+            if (HooksTold(game, called, read) is { } hooks && !hooks.Any(hook => hook.StartsWith("AfterCardChangedPiles", StringComparison.Ordinal))) continue;
+            if (MayMoveIntoTheDeck(game, called, read, depth + 1)) return true;
         }
         return false;
     }
@@ -321,6 +398,7 @@ public static partial class ReadModels
     internal static SkipListener Listener(Type type, string hook, Func<MethodBase, List<CodeOp>> read)
     {
         var commands = ForecastCommands(type, new[] { hook }, read);
+        var moves = MovesIn(type, new[] { hook }, read);
         HookValue? guard;
         try { guard = HookReader.Guard(type, hook, read); }
         catch { guard = null; }
@@ -334,8 +412,8 @@ public static partial class ReadModels
             OnlyItsOwn = facts.Contains(HookFact.PowerIsThis),
             NotOnTheHandDraw = refused.Contains(HookFact.HandDraw),
             OnlyIntoTheDeck = facts.Contains(HookFact.MovedIntoTheDeck),
-            Tells = commands == null ? null : ForecastTells(type.Assembly, commands, read),
-            PowerTold = commands == null ? null : ForecastPowerTold(type, commands, read),
+            Tells = commands == null ? null : ForecastTells(type.Assembly, commands, read, moves.NewCards),
+            PowerTold = commands == null ? null : ForecastPowerTold(type, commands, read), NotIntoTheDeck = commands is { Count: > 0 } && !moves.IntoTheDeck,
         };
     }
 

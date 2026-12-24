@@ -1,6 +1,6 @@
 # The game methods the simulator still follows by hand (HandModelledTests: SPIREQOL_UPDATE_SNAPSHOT=1 regenerates; decision #209).
 # A game update's diff of these methods (both branches) is what to review: each one's simulator code follows it by hand.
-# 58 engine rules naming 280 game methods; 2 adapter rules; 7 hand-written models.
+# 59 engine rules naming 282 game methods; 2 adapter rules; 7 hand-written models.
 
 ## The engine's rules (HandModelled.Engine)
 
@@ -114,7 +114,7 @@ Doom's kill (decision #310): each creature of the list the code worked out kille
   simulator: SimEngine.KillEach, SimEngine.RunKillEach, SimEngine.TellDiedToDoom, SimEngine.DeathSetsOffFatal
 A play's store on other cards' replay counts and on the power it applied (decision #434): the replays a later play in the turn meets (an auto-play from your hand), unknown where which card isn't known; the applied copy's value
   game: CardModel.BaseReplayCount, CardModel.GetEnchantedReplayCount, DynamicVar.BaseValue
-  simulator: SimEngine.AddReplays, SimEngine.PlayedLater, SimEngine.SetAppliedPowerVar
+  simulator: SimEngine.AddReplays, SimEngine.AddReplaysToClass, SimEngine.PlayedLater, SimEngine.SetAppliedPowerVar
 Poison: Outbreak's trigger of every enemy's poison, and its trigger count's Accelerant summed over the owner's living opponents (the tick itself is PoisonPower's code: decision #201; the preview of the next ticks too: decision #562)
   game: PoisonPower.Trigger, PoisonPower.TriggerCount
   simulator: SimEngine.RunModelCommand, SimEngine.OpponentsPowerAmount
@@ -130,6 +130,9 @@ The players' turn's end: its hooks in their places, Ethereal cards, the cards th
 Who takes an extra turn as the players' turn is over (decision #319): each player asked of every listener, Early first; the first that says yes is the source
   game: CombatManager.SwitchFromPlayerToEnemySide, Hook.ShouldTakeExtraTurn
   simulator: SimEngine.ExtraTurns, SimEngine.ExtraTurnSource
+The extra turns a projection's players take before the enemies act (decision #906): each one's source told, then the start and end of a turn of theirs alone, the same round, no enemy rolling, asked again as it ends
+  game: CombatManager.SwitchFromPlayerToEnemySide, CombatManager.SwitchSides, CombatManager.StartTurn, CombatManager.EndPlayerTurnPhaseOneInternal, Hook.AfterTakingExtraTurn, Hook.ShouldTakeExtraTurn
+  simulator: SimEngine.TakeExtraTurns, SimEngine.ExtraTurnTakers, SimEngine.ExtraTurnStarts
 The bonuses the players' next turn's start pays, judged on the turn's outcome (decision #483): each listener's for its owner asked as the players' turn is over, its condition as it stands then (the next turn's start's stores before it put in place), or the extra turn the ask just gave it
   game: CombatManager.StartTurn, CombatManager.SetupPlayerTurn, Hook.ModifyHandDraw
   simulator: SimEngine.NextTurnPayouts

@@ -155,7 +155,7 @@ public static partial class SimEngine
             foreach (var id in state.PlayerIds)
             {
                 var simPlayer = state.Player(id);
-                if (simPlayer == null) continue;
+                if (simPlayer == null || !state.TurnIsFor(id)) continue;
                 var fight = simPlayer.Fight;
                 var moved = fight.With(query.Key, fight[key], data: fight.DataOf(key)).With(key, 0, data: 0);
                 if (!ReferenceEquals(moved, fight)) state.MutablePlayer(id).Fight = moved;

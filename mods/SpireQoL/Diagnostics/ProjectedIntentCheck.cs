@@ -57,4 +57,28 @@ public static class ProjectedIntentCheck
         : !sameMove ? Hold.MoveChanged
         : cardPlayedSinceRoll ? Hold.CardPlayed
         : Hold.Compare;
+
+    /// <summary>What a held landing (a projected move's hits as they land) is checked as in its turn's window, as that turn of yours ends.</summary>
+    public enum LandingHold
+    {
+        /// <summary>Compared: your turn left what it counts as the projection had it.</summary>
+        Compare,
+        /// <summary>Its enemy died: it makes no hit.</summary>
+        ItsEnemyDied,
+        /// <summary>Its intent reads otherwise than as your turn's play began (or its move changed): your plays did it, which a projection leaves out.</summary>
+        IntentChanged,
+        /// <summary>Another enemy died on your turn, and its hits as they land aren't its intent's: what the enemies do before them was part of it.</summary>
+        AnotherDied,
+    }
+
+    /// <summary>
+    /// What a held landing is checked as (decision #907), in this order. A projection works out no death (decision #308), but one on your turn changes only what
+    /// comes between your turn and the hits: where the projection had nothing change them there (they land as the intent read when your play began) and the intent
+    /// still reads the same, they're held as any other.
+    /// </summary>
+    public static LandingHold AtTurnEnd(bool itsEnemyDied, bool sameIntent, bool anotherDied, bool landsAsItReads) =>
+        itsEnemyDied ? LandingHold.ItsEnemyDied
+        : !sameIntent ? LandingHold.IntentChanged
+        : anotherDied && !landsAsItReads ? LandingHold.AnotherDied
+        : LandingHold.Compare;
 }

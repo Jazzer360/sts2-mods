@@ -421,6 +421,7 @@ public class ReadModelParityTests
         nameof(SimModel.ModifyPreBlockDamageTarget), nameof(SimModel.ModifyUnblockedDamageTarget), nameof(SimModel.ShouldAllowHitting), nameof(SimModel.ShouldPlay),
         nameof(SimModel.ShouldCreatureBeRemovedFromCombatAfterDeath), nameof(SimModel.StaysOnDeadOwner), nameof(SimModel.ShouldPowerBeRemovedOnDeath), nameof(SimModel.ShouldStopCombatFromEnding),
         nameof(SimModel.AfterBlockGained), nameof(SimModel.AfterBlockCleared), nameof(SimModel.AfterBlockBroken), nameof(SimModel.ShouldClearBlock), nameof(SimModel.ShouldTakeExtraTurnEarly), nameof(SimModel.ShouldTakeExtraTurn),
+        nameof(SimModel.AfterTakingExtraTurn),
         nameof(SimModel.ShouldDraw), nameof(SimModel.AfterPreventingDraw), nameof(SimModel.AfterPreventingBlockClear), nameof(SimModel.ShouldFlush),
         nameof(SimModel.ShouldDieLate), nameof(SimModel.AfterPreventingDeath),
         nameof(SimModel.ModifyCardPlayResultLocation), nameof(SimModel.AfterModifyingCardPlayResultLocation),
@@ -924,6 +925,11 @@ public class ReadModelParityTests
                 foreach (var player in new[] { Who.You, Who.Teammate(0) })
                     yield return ($"asked of {player}", (model, state) =>
                         $"{model.ShouldTakeExtraTurnEarly(state, owner, player)} {model.ShouldTakeExtraTurn(state, owner, player)}");
+                break;
+            case nameof(SimModel.AfterTakingExtraTurn):
+                // The extra turn it gave each player begins (SimEngine.TakeExtraTurns, decision #906).
+                foreach (var player in new[] { Who.You, Who.Teammate(0) })
+                    yield return ($"the extra turn of {player} begins", (model, state) => Branches(model.AfterTakingExtraTurn(state, owner, player)));
                 break;
             case nameof(SimModel.ShouldDraw) or nameof(SimModel.AfterPreventingDraw):
                 // Asked of every player's draw (SimEngine.DrawStopper, decision #702), on the players' side and the enemies'; one it stops told AfterPreventingDraw.

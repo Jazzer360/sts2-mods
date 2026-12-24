@@ -70,4 +70,19 @@ public class ProjectedIntentCheckTests
         // A death: a projection works out none (decision #308), and it can set a move.
         Assert.Equal(ProjectedIntentCheck.Hold.EnemyDied, ProjectedIntentCheck.Held(enemyDiedSinceRoll: true, sameMove: false, cardPlayedSinceRoll: true));
     }
+
+    [Fact]
+    public void AnEnemysDeathOnYourTurnLeavesOutOnlyTheHitsItChanges()
+    {
+        // Decision #907: a death on your turn left every held move unchecked, the survivors' whose hits it couldn't change too.
+        static ProjectedIntentCheck.LandingHold Held(bool itsEnemyDied = false, bool sameIntent = true, bool anotherDied = true, bool landsAsItReads = true) =>
+            ProjectedIntentCheck.AtTurnEnd(itsEnemyDied, sameIntent, anotherDied, landsAsItReads);
+        Assert.Equal(ProjectedIntentCheck.LandingHold.Compare, Held());
+        Assert.Equal(ProjectedIntentCheck.LandingHold.Compare, Held(anotherDied: false, landsAsItReads: false));
+        Assert.Equal(ProjectedIntentCheck.LandingHold.ItsEnemyDied, Held(itsEnemyDied: true, sameIntent: false));
+        // Its intent counted the dead one's aura, or a play of yours changed it.
+        Assert.Equal(ProjectedIntentCheck.LandingHold.IntentChanged, Held(sameIntent: false));
+        // An ally's Strength before its hits (Lands above what its intent read) that the ally may not have lived to give.
+        Assert.Equal(ProjectedIntentCheck.LandingHold.AnotherDied, Held(landsAsItReads: false));
+    }
 }

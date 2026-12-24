@@ -762,6 +762,15 @@ public static class ProgramReader
     /// <summary>The reason an unknown step gives for a store on another of the game's objects ("a store on another object: ExtraRunFields.TestSubjectKills").</summary>
     public const string OtherStoreReason = "a store on another object: ";
 
+    /// <summary>A card's replays (CardModel.BaseReplayCount), as a store on another object names the property.</summary>
+    public const string ReplayCountStore = "CardModel.BaseReplayCount";
+
+    /// <summary>
+    /// The stores on another object in a power's or a relic's hook that its translation reads (decision #903: Sword Sage's replays on its owner's Sovereign
+    /// Blades), each a step (OtherStoreStep) as a card's play's is; any other is an unknown step.
+    /// </summary>
+    private static readonly HashSet<string> HookStoresRead = new(StringComparer.Ordinal) { ReplayCountStore };
+
     /// <summary>
     /// The reason an unknown step gives for a call that changes another of the game's objects in a power's or a relic's code, that no reading names
     /// ("a call on another object: MerchantCardEntry.OnTryPurchaseWrapper").
@@ -1611,7 +1620,9 @@ public static class ProgramReader
                     // An add to the property it reads (x.BaseReplayCount += n, x.BaseReplayCount++ through a local: the code's dup of x leaves the receiver to
                     // the value): the object the value reads, the value with its read unstored. A card's own property so set is its own state, no store on another object.
                     var on = storedOn;
-                    if (IsPlayOrUse && storedValue is ArithmeticValue arithmetic && StepValues.Unstored(arithmetic.Left) is QueryValue { IsProperty: true, Of: { } read } readProperty
+                    // A hook's store its translation reads (decision #903: Sword Sage's replays on each Sovereign Blade) is a step as a play's is.
+                    var stepped = IsPlayOrUse || HookStoresRead.Contains(member.DeclaringType + "." + member.Name[4..]);
+                    if (stepped && storedValue is ArithmeticValue arithmetic && StepValues.Unstored(arithmetic.Left) is QueryValue { IsProperty: true, Of: { } read } readProperty
                         && readProperty.Name == member.Name[4..])
                     {
                         on = read;
@@ -1619,7 +1630,7 @@ public static class ProgramReader
                     }
                     if (IsPlayOrUse && on is NamedValue { Name: "this" }) continue;
                     if (!OtherStoresOutsideTheFight.ContainsKey(OtherStoreKey(_card.Name, member)))
-                        into.Add(IsHookModel ? new UnknownStep(instruction.Offset, OtherStoreReason + member.DeclaringType + "." + member.Name[4..]) { Condition = condition }
+                        into.Add(!stepped ? new UnknownStep(instruction.Offset, OtherStoreReason + member.DeclaringType + "." + member.Name[4..]) { Condition = condition }
                             : new OtherStoreStep(instruction.Offset, member.DeclaringType + "." + member.Name[4..], on, storedValue) { Condition = condition });
                     continue;
                 }
@@ -1839,6 +1850,7 @@ public static class ProgramReader
                 ChoiceStep choice => choice with { Values = choice.Values.Select(value => value.Map(replace)).ToList() },
                 CreateStep create => create with { Values = create.Values.Select(value => value.Map(replace)).ToList() },
                 StoreStep store => store with { Value = store.Value.Map(replace) },
+                OtherStoreStep other => other with { On = other.On.Map(replace), Value = other.Value.Map(replace) },
                 CommandStep command => command with
                 {
                     Values = command.Values.Select(value => value.Map(replace)).ToList(), Inner = command.Inner.Select(inner => Bound(inner, replace)).ToList(),

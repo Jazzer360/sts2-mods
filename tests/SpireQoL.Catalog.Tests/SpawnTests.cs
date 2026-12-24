@@ -1,5 +1,6 @@
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Powers;
@@ -253,6 +254,48 @@ public class SpawnTests
     }
 
     /// <summary>
+    /// The play check holds the creatures a play's kill brings in to the game's (decision #904): the game's own four Wrigglers, made in the slots Infested's code
+    /// names, against what the simulation of the kill adds; one outside its slot, one missing, or one with a power the prediction doesn't have is told.
+    /// </summary>
+    [Fact]
+    public void ThePlayCheckHoldsTheWrigglersAKillBringsInToTheGames()
+    {
+        var fight = InEncounter<PhrogParasiteElite>();
+        fight.Me.PlayerCombatState!.Energy = 3;
+        var parasite = fight.Combat.CreateCreature(ModelDb.Monster<PhrogParasite>().ToMutable(), CombatSide.Enemy, slot: "phrog");
+        fight.Combat.AddCreature(parasite);
+        ModelDb.Power<InfestedPower>().ToMutable().ApplyInternal(parasite, amount: 1m);
+        parasite.SetCurrentHpInternal(5);
+        var strike = fight.Add<StrikeIronclad>();
+        var start = SimAdapter.Build(fight.Me, fight.Combat, out var ids);
+        var play = SimAdapter.Play(strike, fight.Me, fight.Combat, ids, targetId: ids[parasite]);
+        SimEngine.ApplyPlayTo(start, play, out var branches, out _);
+
+        // What each outcome of the kill (a branch per set of HPs) says of the game's creatures: none where that outcome is what happened.
+        List<string> Joined(params string[] slots)
+        {
+            // Each made as the ones before it are in (its HP one none of them took), the parasite taken off after.
+            var added = new List<MegaCrit.Sts2.Core.Entities.Creatures.Creature>();
+            foreach (var slot in slots)
+            {
+                added.Add(fight.Combat.CreateCreature(ModelDb.Monster<Wriggler>().ToMutable(), CombatSide.Enemy, slot));
+                fight.Combat.AddCreature(added[^1]);
+            }
+            if (fight.Combat.Enemies.Contains(parasite)) fight.Combat.RemoveCreature(parasite);
+            var after = SimAdapter.Build(fight.Me, fight.Combat, out var afterIds);
+            foreach (var wriggler in added) fight.Combat.RemoveCreature(wriggler);
+            return branches.Select(branch => Diagnostics.ProcAudit.StateDifferences(branch, after, ids, afterIds, start.You, drawn: null, what: "after play")
+                .SingleOrDefault(difference => difference.StartsWith("after play joined creature", StringComparison.Ordinal)) ?? "").ToList();
+        }
+        var named = Enumerable.Range(0, 4).Select(PhrogParasiteElite.GetWrigglerSlotName).ToArray();
+        Assert.Contains("", Joined(named));
+        var outside = Joined(named[0], named[1], named[2], "elsewhere");
+        Assert.DoesNotContain("", outside);
+        Assert.Contains(outside, difference => difference.EndsWith("is in the encounter's slots, the game's outside", StringComparison.Ordinal));
+        Assert.All(Joined(named[0], named[1], named[2]), difference => Assert.Contains("Wriggler, Wriggler, Wriggler joined, the forecast had", difference));
+    }
+
+    /// <summary>
     /// Each of Infested's Wrigglers is read with its own round's slot, so an encounter that lists only some of them puts only those in one: the counter
     /// the slot's name is made of is the round's (i, from 0), never the same for all four.
     /// </summary>
@@ -295,6 +338,39 @@ public class SpawnTests
         Assert.Contains("StockPower.AfterDeath: this.Owner.SlotName", found);
         Assert.Contains("SurprisePower.AfterDeath: \"fat\"", found);
         Assert.Contains("SurprisePower.AfterDeath: \"sneaky\"", found);
+    }
+
+    /// <summary>
+    /// A projection rolls a creature that joins in it from its monster's rules as they're read on one in no slot (SimAdapter.MonsterRules). Rules that ask
+    /// its own slot (`base.Creature.SlotName == "wriggler1"`) would be wrong for it: no monster's move adds one with such rules, on either branch (only
+    /// Infested's death adds the Wrigglers, and a projection follows no death: decisions #308, #826). A game update whose move does fails here.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void NoMoveAddsACreatureWhoseMovesAskItsSlot(string branch)
+    {
+        const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public
+            | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+        var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
+        if (!File.Exists(path)) return;
+        var code = BranchCode.Of(path);
+        var asksItsSlot = new SortedSet<string>(StringComparer.Ordinal);
+        var named = new List<(string By, string Monster)>();
+        foreach (var monster in code.Models().Where(type => type.Namespace == "MegaCrit.Sts2.Core.Models.Monsters"))
+            foreach (var method in new[] { monster }.Concat(monster.GetNestedTypes(all)).SelectMany(type => type.GetMethods(all)).Where(method => method.GetMethodBody() != null))
+            {
+                var instructions = code.Read(method);
+                for (var i = 0; i < instructions.Count; i++)
+                {
+                    if (instructions[i].Member is not { } member) continue;
+                    if (member.Name == "get_SlotName" && i > 0 && instructions[i - 1].Member is { Name: "get_Creature", DeclaringType: "MonsterModel" }) asksItsSlot.Add(monster.Name);
+                    foreach (var made in member.GenericArguments) named.Add((monster.Name, made));
+                }
+            }
+        Assert.Contains(nameof(Wriggler), asksItsSlot);
+        Assert.Contains(named, add => add == ("Ovicopter", "ToughEgg"));
+        var added = named.Where(add => asksItsSlot.Contains(add.Monster) && add.By != add.Monster).Select(add => $"{add.By} names {add.Monster}").Distinct().ToList();
+        Assert.True(added.Count == 0, "Monsters whose code names one whose moves ask its slot (read that creature's rules with its slot: SimAdapter.MonsterRules): " + string.Join(", ", added));
     }
 
     private static GameFight InEncounter<TEncounter>() where TEncounter : EncounterModel

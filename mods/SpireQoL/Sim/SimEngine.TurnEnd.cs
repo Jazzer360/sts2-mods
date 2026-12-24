@@ -173,14 +173,15 @@ public static partial class SimEngine
             if (listeners[i].Model is ReadModel { PaysNextTurn: true } read && Who.IsPlayer(listeners[i].Owner)) read.PaidNextTurn(state, listeners[i].Owner);
     }
 
-    /// <summary>Hook.ShouldTakeExtraTurn's answer for <paramref name="player"/>: the name of the first listener that says yes (Early first), or null.</summary>
-    private static string? ExtraTurnSource(SimState state, int player)
+    /// <summary>Hook.ShouldTakeExtraTurn's answer for <paramref name="player"/>: the name of the first listener that says yes (Early first), or null; without <paramref name="playsKnown"/>, a listener that asks what was played (SimModel.ExtraTurnAsksPlays) isn't asked.</summary>
+    private static string? ExtraTurnSource(SimState state, int player, bool playsKnown = true)
     {
+        bool Asked(SimModel model) => playsKnown || !model.ExtraTurnAsksPlays;
         var listeners = Listeners(state);
         for (var i = 0; i < listeners.Count; i++)
-            if (listeners[i].Model.ShouldTakeExtraTurnEarly(state, listeners[i].Owner, player)) return listeners[i].Model.Name;
+            if (Asked(listeners[i].Model) && listeners[i].Model.ShouldTakeExtraTurnEarly(state, listeners[i].Owner, player)) return listeners[i].Model.Name;
         for (var i = 0; i < listeners.Count; i++)
-            if (listeners[i].Model.ShouldTakeExtraTurn(state, listeners[i].Owner, player)) return listeners[i].Model.Name;
+            if (Asked(listeners[i].Model) && listeners[i].Model.ShouldTakeExtraTurn(state, listeners[i].Owner, player)) return listeners[i].Model.Name;
         return null;
     }
 }

@@ -81,7 +81,10 @@ public class HookWriteTests
                 // of a step's, not a step.
                 var removals = steps.Any(step => step.Condition?.Literals.Any(literal => ProgramReader.HoldsARemoval(literal.Test)) == true
                     || step is CommandStep command && command.Values.Any(ProgramReader.HoldsARemoval));
-                foreach (var write in Writes(type, ProgramReader.BodyOf(hook), code.Read, asked: BoardQuestions(spec)))
+                // A list a helper of a card's class makes and fills (Soul.Create's, decision #903), given to a command: the call is the command's value, its step makes the cards.
+                var helpers = steps.OfType<CommandStep>().SelectMany(step => step.Values).SelectMany(value => value.Parts()).OfType<QueryValue>()
+                    .Where(query => query is { Name: "Create", Of: null } && spec.Steps().Any(step => step is MakeIntoDrawStep make && make.Card == query.Type)).Select(query => query.Name);
+                foreach (var write in Writes(type, ProgramReader.BodyOf(hook), code.Read, asked: BoardQuestions(spec).Concat(helpers).ToHashSet(StringComparer.Ordinal)))
                     if (!Maps(write, steps) && !(takes && write is { Kind: "data", Name: "Remove" }) && !(keeps && write is { Kind: "data", Name: "Add" }) && !(removals && write is { Kind: "data", Name: "RemoveAll" }) && !OfItsReturn(write) && !OfItsKeywords(write))
                         dropped.Add($"{type.Name}.{hook.Name}: {write} has no step");
                 // A Modify hook is its returns: nothing it runs is a step, so it may change nothing.
@@ -118,7 +121,8 @@ public class HookWriteTests
                     + steps.OfType<CardActionStep>().Count(step => step.Condition is not { IsNever: true }) - folded - told - setUp - retained - freed - filled;
                 // A power kept in a list of its own (decision #494: KeepPowerStep), or a number in a set of its own (decision #763: KeepNumberStep), is its
                 // collection's change, as a binding is its data's: no command. Its owner's HP bar set (decision #718: HpShownStep, Hardened Shell's base.Owner.HpDisplay) is a store to its owner, as a monster's state is.
-                var commandSteps = flat.Count(step => step is not (StoreFieldStep or MonsterStateStep or HpShownStep or BindStep or BindAddStep or UnbindStep or KeepPowerStep or KeepNumberStep or RepeatStep or ForEachStep or LetStep or FlashStep));
+                // Its owner's cards' replays set (decision #903: AddCardReplaysStep) are a store on each card.
+                var commandSteps = flat.Count(step => step is not (StoreFieldStep or MonsterStateStep or HpShownStep or AddCardReplaysStep or BindStep or BindAddStep or UnbindStep or KeepPowerStep or KeepNumberStep or RepeatStep or ForEachStep or LetStep or FlashStep));
                 if (commands != commandSteps) dropped.Add($"{type.Name}.{hook.Name}: {commands} commands, {commandSteps} translated");
                 foreach (var store in steps.OfType<StoreStep>())
                     if (!flat.OfType<StoreFieldStep>().Any(step => step.Field == store.Field) && spec.Fields().Contains(store.Field))
@@ -282,7 +286,7 @@ public class HookWriteTests
 
     /// <summary>
     /// A store on another of the game's objects is a step (decision #429): Sword Sage's AfterPowerAmountChanged sets each Sovereign Blade's replay
-    /// count (BaseReplayCount), which its program has as an unknown step naming it, so the scan maps it; Vital Spark's sets each Tainted card's
+    /// count (BaseReplayCount), which its program has as a step naming it (decision #903), so the scan maps it; Vital Spark's sets each Tainted card's
     /// affliction amount (item.Affliction.Amount = base.Amount), reviewed as shown only (ProgramReader.OtherStoresOutsideTheFight: a Tainted play is
     /// Vital Spark's own AfterCardPlayed, by its own Amount), so it's no write; Panache's count of its own (DynamicVars["CardsLeft"].BaseValue--) is a
     /// store step of its state.
@@ -295,7 +299,7 @@ public class HookWriteTests
         var swordSage = code.Assembly.GetTypes().Single(type => type.Name == PowerId.SwordSage.Name);
         var changed = HookReader.Hooks(swordSage).Single(method => method.Name == nameof(HookName.AfterPowerAmountChanged));
         var swordSageSteps = ProgramReader.Read(swordSage, code.Read, changed.Name).All().ToList();
-        Assert.Contains(swordSageSteps, step => step is SpireQoL.Procs.Programs.UnknownStep { Reason: ProgramReader.OtherStoreReason + "CardModel.BaseReplayCount" });
+        Assert.Contains(swordSageSteps, step => step is OtherStoreStep { Property: ProgramReader.ReplayCountStore });
         Assert.Contains(Writes(swordSage, ProgramReader.BodyOf(changed), code.Read), write => write == new Write("store", "BaseReplayCount") && Maps(write, swordSageSteps));
         var vitalSpark = code.Assembly.GetTypes().Single(type => type.Name == PowerId.VitalSpark.Name);
         var hook = HookReader.Hooks(vitalSpark).Single(method => method.Name == nameof(HookName.AfterPowerAmountChanged));
@@ -339,6 +343,8 @@ public class HookWriteTests
             || write.Name is "MustPerformOnceBeforeTransitioning" or "FollowUpStateId" && steps.OfType<CommandStep>().Any(step => step.Command.FullName == "MonsterModel.SetMoveImmediate"
                 && step.Values.Count > 0 && step.Values[0] is StoredValue { Value: var made } && made.ToString().StartsWith("new MoveState(", StringComparison.Ordinal))
             // A store on another of the game's objects: an unknown step naming it (decision #429: Test Subject's run count read where Adaptable calls it).
+            // A property set on another of the game's objects that the translation reads (Sword Sage's replays: decision #903).
+            || steps.OfType<OtherStoreStep>().Any(step => step.Property.EndsWith("." + write.Name, StringComparison.Ordinal))
             || steps.OfType<SpireQoL.Procs.Programs.UnknownStep>().Any(step => step.Reason.StartsWith(ProgramReader.OtherStoreReason, StringComparison.Ordinal) && step.Reason.EndsWith("." + write.Name, StringComparison.Ordinal)),
         // A list's ForEach with a lambda the code makes is a loop over it, its body the lambda's steps (decision #416: Call for Backup's).
         "data" when write.Name == "ForEach" => steps.OfType<LoopStep>().Any(),

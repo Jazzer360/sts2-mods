@@ -5,9 +5,10 @@ namespace SpireQoL.Diagnostics;
 /// <summary>
 /// A creature that joined the fight in the game during the turn the forecast check holds (decision #596), as it stood when that turn's enemy turn was
 /// over: its monster's class and title, whether it stands in one of the encounter's slots, its HP and max HP, and its powers as the simulator reads
-/// them (SimReaders.Powers); null powers: not compared (it died, and its powers went with it).
+/// them (SimReaders.Powers); null powers: not compared (it died, and its powers went with it). Its block is held after a play (decision #904), not after
+/// an enemy turn (null).
 /// </summary>
-public sealed record JoinedCreature(string Monster, string Name, bool InSlot, int Hp, int MaxHp, PowerSet? Powers);
+public sealed record JoinedCreature(string Monster, string Name, bool InSlot, int Hp, int MaxHp, PowerSet? Powers, int? Block = null);
 
 /// <summary>
 /// The forecast check's creatures that join mid-fight (decision #596): pure, so its rule can be tested outside the game. A branch of the forecast
@@ -29,18 +30,32 @@ public static class JoinedCheck
     }
 
     /// <summary>
+    /// What tells the living creatures a play or a potion brought in (<paramref name="branch"/>'s, none of <paramref name="onBoard"/>: the ids it started with) from
+    /// the game's (<paramref name="after"/>'s, none of <paramref name="onBoardAfter"/>: the ids there of the creatures on the board before), in words, or null
+    /// (decision #904). One that died in the same play is off the game's board, so only the living are held to each other: one side's living against the
+    /// other's dead is one too few there.
+    /// </summary>
+    public static string? AfterAPlay(SimState branch, IReadOnlySet<int> onBoard, SimState after, IReadOnlySet<int> onBoardAfter)
+    {
+        var game = JoinedIn(after, onBoardAfter).Where(enemy => enemy.Hp > 0)
+            .Select(enemy => new JoinedCreature(enemy.Monster, enemy.Name, enemy.InSlot, enemy.Hp, enemy.MaxHp ?? enemy.Hp, enemy.Powers, enemy.Block)).ToList();
+        return Differs(JoinedIn(branch, onBoard).Where(enemy => enemy.Hp > 0).ToList(), game, turnEndKnown: true);
+    }
+
+    /// <summary>
     /// What tells <paramref name="branch"/>'s joined creatures from the game's (<paramref name="joined"/>), in words, or null when every one of the game's is one of
     /// the branch's and none is left over.
     /// </summary>
-    public static string? Differs(SimState branch, IReadOnlySet<int> onBoard, IReadOnlyList<JoinedCreature> joined)
+    public static string? Differs(SimState branch, IReadOnlySet<int> onBoard, IReadOnlyList<JoinedCreature> joined) =>
+        // An unknown the enemies' turn's end met (SimState.UnmodelledAtTheirTurnEnd, decision #302) leaves the state after it unknown: which creatures
+        // joined is still known, but not their HP, their powers or whether they live.
+        Differs(JoinedIn(branch, onBoard), joined, turnEndKnown: branch.UnmodelledAtTheirTurnEnd == null);
+
+    private static string? Differs(IReadOnlyList<SimEnemy> predicted, IReadOnlyList<JoinedCreature> joined, bool turnEndKnown)
     {
-        var predicted = JoinedIn(branch, onBoard);
         if (predicted.Count == 0 && joined.Count == 0) return null;
         if (predicted.Count != joined.Count)
             return $"{(joined.Count == 0 ? "none" : Listed(joined))} joined, the forecast had {(predicted.Count == 0 ? "none" : Listed(predicted))}";
-        // An unknown the enemies' turn's end met (SimState.UnmodelledAtTheirTurnEnd, decision #302) leaves the state after it unknown: which creatures
-        // joined is still known, but not their HP, their powers or whether they live.
-        var turnEndKnown = branch.UnmodelledAtTheirTurnEnd == null;
         // The simulator's with an HP it knows first: one whose HP is a roll matches any, so it's kept for a creature no known HP matches.
         var left = predicted.OrderBy(enemy => enemy.HpRolled ? 1 : 0).ToList();
         foreach (var creature in joined)
@@ -73,6 +88,7 @@ public static class JoinedCheck
         if (alive != creature.Hp > 0) return $"the forecast's {enemy.Name} is {(alive ? "alive" : "dead")} as the enemy turn ends";
         // A dead one's HP is the simulator's past 0 (its overkill), the game's 0: only a living one's is compared.
         if (alive && !enemy.HpRolled && enemy.Hp != creature.Hp) return $"the forecast's {enemy.Name} has {enemy.Hp} HP";
+        if (alive && creature.Block is { } block && enemy.Block != block) return $"the forecast's {enemy.Name} has {enemy.Block} block";
         if (alive && creature.Powers is { } powers && PowersDiffer(enemy.Powers, powers) is { } power)
             return $"the forecast's {enemy.Name} has {(enemy.Powers[power] == 0 ? "no" : enemy.Powers[power].ToString(System.Globalization.CultureInfo.InvariantCulture))} {power.Name}";
         return null;

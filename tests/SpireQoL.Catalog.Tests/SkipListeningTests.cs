@@ -136,6 +136,30 @@ public class SkipListeningTests
         Assert.DoesNotContain("AfterCardEnteredCombat", ReadModels.HooksTold(code.Assembly, draw, code.Read)!);
     }
 
+    /// <summary>
+    /// A body a projection goes past is told apart by the cards it moves and the piles it names (decision #905), read from its code on both branches:
+    /// Aggression's turn's-start code (cards of its owner's discard pile put into their hand) tells no listener a card entered the fight, and neither it
+    /// nor Toasty Mittens' exhaust moves a card into the deck; a made card (AddGeneratedCardsToCombat) does enter it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(HookProgramTests.Branches), MemberType = typeof(HookProgramTests))]
+    public void ABodyGonePastTellsOnlyWhatItsCardsAndPilesDo(string branch)
+    {
+        var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
+        if (!File.Exists(path)) return; // no decompile here (docs/DEVELOPMENT.md "Decompiled game source")
+        var code = BranchCode.Of(path);
+        var types = code.Assembly.GetTypes();
+        var aggression = Assert.Single(ReadModels.TurnStartGaps(types, code.Read), gap => gap.Name == nameof(AggressionPower));
+        Assert.Contains("AfterCardChangedPiles", aggression.Tells!);
+        Assert.DoesNotContain("AfterCardEnteredCombat", aggression.Tells!);
+        Assert.True(aggression.NotIntoTheDeck);
+        var toasty = HookReader.Read(types.Single(type => type.Name == nameof(ToastyMittens)), code.Read).Spec.Hooks.Single(hook => hook.Hook == HookName.AfterPlayerTurnStart)
+            .Steps.OfType<Sim.UnknownStep>().Single();
+        Assert.True(toasty.NotIntoTheDeck);
+        var command = types.Single(type => type is { Name: "CardPileCmd", IsNested: false }).GetMethods().First(method => method.Name == "AddGeneratedCardsToCombat");
+        Assert.Contains("AfterCardEnteredCombat", ReadModels.HooksTold(code.Assembly, command, code.Read)!);
+    }
+
     /// <summary>Every member reviewed as giving only a card already in a pile (ReadModels.CardsFromAPileReviewed, decision #884) is still the game's, on both branches.</summary>
     [Theory]
     [MemberData(nameof(HookProgramTests.Branches), MemberType = typeof(HookProgramTests))]

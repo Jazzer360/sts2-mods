@@ -14,6 +14,9 @@ public sealed record HookReading(string Hook, string? Gap)
     /// <summary>A reason the simulator never runs this hook body (outside fights, past the simulated turns): nothing of it to translate.</summary>
     public string? NotRun { get; init; }
 
+    /// <summary>Where the reader stopped in a body reviewed as one no simulation needs (HookReader.ReviewedHooks, decision #903); null for any other.</summary>
+    public string? ReviewedGap { get; init; }
+
     /// <summary>
     /// The gap of a body read as unknown where it runs (a power's AfterRemoved that doesn't read: UnknownStep), so the class's other hooks stay
     /// read; null for any other.
@@ -44,6 +47,9 @@ public sealed record ModelReading(ModelSpec Spec, IReadOnlyList<HookReading> Hoo
 {
     /// <summary>Every hook body is read: the class can be modelled from its code alone.</summary>
     public bool Whole => Hooks.All(hook => hook.Read);
+
+    /// <summary>The hooks that don't read, by name, where none of its others is read either (each not run for a reason); null where one is (decision #903).</summary>
+    public IReadOnlyList<string>? OnlyGaps => Hooks.All(hook => hook.NotRun != null || !hook.Read) ? Hooks.Where(hook => !hook.Read).Select(hook => hook.Hook).ToList() : null;
 
     public IEnumerable<string> Gaps => Hooks.Where(hook => !hook.Read).Select(hook => hook.ToString());
 
@@ -123,9 +129,6 @@ public static partial class HookReader
         ["AfterObtained"] = "when the relic is obtained: outside the fight's turns",
         // Decision #313: a potion discarded is no decision the simulator follows (a procure is: decision #362, AfterPotionProcured read).
         ["AfterPotionDiscarded"] = "a potion discarded: no simulated decision discards one",
-        // CombatManager.SwitchFromPlayerToEnemySide tells the source as the extra turn it gave begins: past every simulation's horizon, whose players'
-        // turn ends where Hook.ShouldTakeExtraTurn is asked (SimEngine.ExtraTurns).
-        ["AfterTakingExtraTurn"] = "as the extra turn it gave begins: past the simulation's horizon, which ends where the extra turn is decided",
         // PlayerCombatState.MaxEnergy is read only as a player's turn starts (ResetEnergy, AddMaxEnergyToCurrent in CombatManager.SetupPlayerTurn), and a
         // projection of a later turn doesn't follow energy (decision #308).
         ["ModifyMaxEnergy"] = "a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy",
@@ -276,6 +279,10 @@ public static partial class HookReader
     {
         if (Derives(type, "CardModel")) return ReadCard(type, read);
         var kind =Derives(type, "RelicModel") ? ModelKind.Relic : Derives(type, "MonsterModel") ? ModelKind.Monster : ModelKind.Power;
+        // Reviewed whole as changing nothing a simulation follows (decision #903): none of its hooks runs.
+        if (ReviewedClasses.TryGetValue(type.Name, out var whole))
+            return new ModelReading(new ModelSpec(type.Name, kind, Array.Empty<HookProgram>()),
+                RunHooks(type).OrderBy(method => method.Name, StringComparer.Ordinal).Select(hook => new HookReading(hook.Name, null) { NotRun = "reviewed: " + whole }).ToList());
         var reader = new Translation(type, kind, read);
         var programs = new List<HookProgram>();
         var readings = new List<HookReading>();
@@ -283,6 +290,12 @@ public static partial class HookReader
         foreach (var hook in RunHooks(type).Where(hook => kind != ModelKind.Monster || MonsterCode.IsHook(hook)).OrderBy(method => method.Name, StringComparer.Ordinal))
         {
             var (program, gap, notRun) = kind == ModelKind.Monster ? reader.MonsterHook(hook) : reader.Hook(hook);
+            // A hook that doesn't read and was reviewed as changing nothing a simulation follows (decision #903): the class's other hooks run.
+            if (gap != null && ReviewedHooks.TryGetValue($"{type.Name}.{hook.Name}", out var reviewed))
+            {
+                readings.Add(new HookReading(hook.Name, null) { NotRun = "reviewed: " + reviewed, ReviewedGap = gap.Value.Text });
+                continue;
+            }
             // A power's AfterRemoved runs only as it goes (PowerCmd.Remove): one that doesn't read is unknown there (UnknownStep: the simulation
             // carries why, decision #288), and its class's other hooks stay read, since what a simulation does may never remove it.
             if (gap != null && kind == ModelKind.Power && hook.Name == nameof(HookName.AfterRemoved))
@@ -835,10 +848,12 @@ public static partial class HookReader
             }
             if (!EnchantmentRuns.Contains(hook.Name) && !EnchantmentListens.Contains(hook.Name))
             {
+                if (ReviewedHooks.TryGetValue($"{type.Name}.{hook.Name}", out var reviewedHere)) { readings.Add(new HookReading(hook.Name, null) { NotRun = "reviewed: " + reviewedHere }); continue; }
                 readings.Add(new HookReading(hook.Name, $"gap: the engine runs no read EnchantmentModel's {hook.Name}") { Capability = ReaderCapability.EffectNotRun });
                 continue;
             }
             var (program, gap, notRunHere) = reader.Hook(hook);
+            if (gap != null && ReviewedHooks.TryGetValue($"{type.Name}.{hook.Name}", out var reviewed)) (gap, notRunHere) = (null, "reviewed: " + reviewed);
             readings.Add(new HookReading(hook.Name, gap?.Text) { NotRun = notRunHere, Capability = gap?.Capability });
             if (program != null) programs.Add(program);
         }
@@ -851,15 +866,22 @@ public static partial class HookReader
             })).ToList();
         // A store to its own state none of its read programs reads is left out: what the game shows, or what its own card math reads, which the
         // adapter runs live (Momentum's ExtraDamage, Vigorous' Status).
-        // A store that only feeds itself (Momentum's ExtraDamage += Amount) is read by nothing here.
-        var fieldsRead = new ModelSpec(type.Name, ModelKind.Enchantment, programs.Select(program => program with
+        // A store that only feeds itself (Momentum's ExtraDamage += Amount), or whose own test alone asks it (main's Glam marking itself used once), is
+        // read by nothing here.
+        static HookValue? WithoutItself(StoreFieldStep store, HookValue? asked) => asked == null ? null : Mapped(new HookProgram(HookName.AfterCardPlayed, Array.Empty<HookStep>()) { Returns = asked },
+            value => value is HookField { Field: var read } && read == store.Field ? new HookConstant(0m) : null).Returns;
+        // One left out can leave another's field unread (its test asked it): until none more is.
+        for (var stores = -1; stores != programs.Sum(program => program.Steps.Count);)
+        {
+            stores = programs.Sum(program => program.Steps.Count);
+            var fieldsRead = new ModelSpec(type.Name, ModelKind.Enchantment, programs.Select(program => program with
             {
-                Steps = program.Steps.Select(step => step is StoreFieldStep store ? store with { Value = Mapped(new HookProgram(program.Hook, Array.Empty<HookStep>()) { Returns = store.Value },
-                    value => value is HookField { Field: var read } && read == store.Field ? new HookConstant(0m) : null).Returns! } : step).ToList(),
+                Steps = program.Steps.Select(step => step is StoreFieldStep store ? store with { Value = WithoutItself(store, store.Value)!, When = WithoutItself(store, store.When) } : step).ToList(),
             }).ToList())
-            .Values().OfType<HookField>().Select(field => field.Field).ToHashSet(StringComparer.Ordinal);
-        programs = programs.Select(program => program with { Steps = program.Steps.Where(step => step is not StoreFieldStep store || fieldsRead.Contains(store.Field)).ToList() })
-            .Where(program => program.Steps.Count > 0).ToList();
+                .Values().OfType<HookField>().Select(field => field.Field).ToHashSet(StringComparer.Ordinal);
+            programs = programs.Select(program => program with { Steps = program.Steps.Where(step => step is not StoreFieldStep store || fieldsRead.Contains(store.Field)).ToList() })
+                .Where(program => program.Steps.Count > 0).ToList();
+        }
         return new ModelReading(new ModelSpec(type.Name, ModelKind.Enchantment, programs) { OnTopWhenShuffled = onTop }, readings);
     }
 
@@ -1740,6 +1762,10 @@ public static partial class HookReader
                     GivesRetainUnstepped = true;
                     return (null, null, "it gives a card Retain as it enters the fight: only the hand's flush as the turn ends reads it, where a card joining its owner's hand may keep Retain while it's on (decision #709)");
                 }
+                // One that changes nothing but the entering card (decision #903: Ghost Seed's Ethereal, Sword Sage's replays): the board's cards show it, and a card
+                // made in a simulation is profiled as the listener's own code leaves a copy of it.
+                if (hook.Name == "AfterCardEnteredCombat" && ChangesTheEnteringCardOnly(_type, _read))
+                    return (null, null, "it changes only the card entering the fight: the cards the adapter reads show it, and a card made in a simulation is profiled as this hook leaves a copy of it (decision #903: SimAdapter.AsItEntersTheFight)");
                 if (ChangesCostsAtFlushOnly(hook)) return (null, null, CostsAtFlush);
                 if (SetsShownOnly(hook)) return (null, null, "it only sets what its cards show (an affliction's amount): no code a fight runs reads it");
                 if (StartsATurn(hook.Name) && PastTheHorizon(hook) is { } horizon)
@@ -1890,10 +1916,12 @@ public static partial class HookReader
                 // cards, HP, read as TurnStartGap.ForecastIgnores reads it), the projection goes on past it, as it does past a class with no model.
                 // What its commands set off is kept with it (decision #867): a listener on the board may hear it.
                 var skipped = ReadModels.ForecastCommands(_type, new[] { hook.Name }, _read);
+                var moves = ReadModels.MovesIn(_type, new[] { hook.Name }, _read);
                 var unknown = new UnknownStep($"{_type.Name}'s {hook.Name} isn't read ({bodyGap.Text})")
                 {
-                    When = when, ForecastIgnores = skipped != null, Tells = skipped == null ? null : ReadModels.ForecastTells(_type.Assembly, skipped, _read),
+                    When = when, ForecastIgnores = skipped != null, Tells = skipped == null ? null : ReadModels.ForecastTells(_type.Assembly, skipped, _read, moves.NewCards),
                     PowerTold = skipped == null ? null : ReadModels.ForecastPowerTold(_type, skipped, _read),
+                    NotIntoTheDeck = skipped != null && !moves.IntoTheDeck,
                     Keeps = keeps is { Count: > 0 } ? keeps : null,
                 };
                 return (new HookProgram(name, new HookStep[] { unknown }), null, null);
@@ -2041,7 +2069,7 @@ public static partial class HookReader
             catch { return null; }
             // A monster's own model action in its own hook is a step of its own, translated or a gap there (its SetMoveImmediate: decision #427). A power's call
             // to its owner's monster's method stays the change it is here: what that method does is read at the call, every write of it not yet a step.
-            var stepsAt = program.All().Where(step => step is DataStep or StoreStep or CardActionStep
+            var stepsAt = program.All().Where(step => step is DataStep or StoreStep or CardActionStep or OtherStoreStep
                     || _kind == ModelKind.Monster && step is CommandStep { Command: var action } && ProgramReader.IsModelAction(action)
                     // Another power's own method, its steps read as changes to that power's state (decision #451: OtherPowerSteps), or a gap there.
                     || step is CommandStep { Called.Count: > 0 }
@@ -3278,6 +3306,9 @@ public static partial class HookReader
                     if (loop.Items is { } ownersCards && OwnersCardsFilter(ownersCards) is var (isOwnersCards, cardsFilter) && isOwnersCards
                         && OwnersCardsStep(loop.Body, cardsFilter) is { } cardsStep)
                         return new[] { cardsStep with { When = Condition(step.Condition) } };
+                    // A loop over its owner's cards adding to the replays of each of a class (decision #903: Sword Sage's on every Sovereign Blade).
+                    if (loop.Items is { } replayedItems && OwnersCardsFilter(replayedItems) is (true, null) && ReplaysOfEach(loop.Body) is { } replays)
+                        return new HookStep[] { replays with { When = Condition(step.Condition) } };
                     // A loop over its owner's cards (or a Where of them) giving each Retain and nothing else (main's PhantomBladesPower.AfterApplied on its owner's
                     // Shivs, decision #492): Retain only keeps a card from the hand's flush as its owner's turn ends, which moves cards to the discard pile with
                     // no hook: no step, and every card in its owner's hand may keep Retain as it lands (decision #709: ModelSpec.GivesRetain, SimEngine.RetainWholeHand).
@@ -3418,14 +3449,17 @@ public static partial class HookReader
                 // #866), in a body only a projection runs: what it picks and what that sets off are the hand's and the cards', which a projection leaves out
                 // (decisions #306, #308), so it goes on past it, and the rest of the body reads. Its loop over what it picked is read with it (no step of its own).
                 case ChoiceStep handPick when _onlyAsThePlayersTurnStarts && PickOnlyAProjectionLeavesOut(handPick):
+                {
+                    var moves = ReadModels.MovesIn(_type, new[] { _hook }, _read);
                     return new HookStep[]
                     {
                         new UnknownStep($"{_type.Name}'s pick of a card in its owner's hand, which only a projection reaches")
                         {
-                            When = Condition(step.Condition), ForecastIgnores = true, Tells = ReadModels.ForecastTells(_type.Assembly, PickCommands(handPick), _read),
-                            PowerTold = ReadModels.ForecastPowerTold(_type, PickCommands(handPick), _read),
+                            When = Condition(step.Condition), ForecastIgnores = true, Tells = ReadModels.ForecastTells(_type.Assembly, PickCommands(handPick), _read, moves.NewCards),
+                            PowerTold = ReadModels.ForecastPowerTold(_type, PickCommands(handPick), _read), NotIntoTheDeck = !moves.IntoTheDeck,
                         },
                     };
+                }
                 case ChoiceStep:
                     throw new Gap(ReaderCapability.Pick, "gap: a pick");
                 // A card its code makes (CombatState.CreateCard<T>) that a command of the body adds to a pile: that command's step makes it (MakeIntoDrawStep).
@@ -3536,6 +3570,38 @@ public static partial class HookReader
                 default:
                     return null;
             }
+        }
+
+        /// <summary>
+        /// A loop's body over its owner's cards that adds to the replays of each card of a class and does nothing else (decision #903: Sword Sage's
+        /// `if (item is SovereignBlade blade) blade.BaseReplayCount += amount`, a test that the item is its owner's holding for each of them): the class and
+        /// the amount, negative where the code takes them back. Null for any other body.
+        /// </summary>
+        private AddCardReplaysStep? ReplaysOfEach(IReadOnlyList<ProgramStep> body)
+        {
+            static bool IsEachCard(ProgramValue value) => Unstored(value) is NamedValue { Name: "each" } || Unstored(value) is QueryValue { Name: "is", Of: { } cast } && IsEachCard(cast);
+            if (body is not [OtherStoreStep { Property: ProgramReader.ReplayCountStore, Value: ArithmeticValue { Operator: "add" or "sub", Left: QueryValue { Name: "BaseReplayCount" } } changed } store]
+                || !IsEachCard(store.On) || store.Condition is not { Terms: [var tests] }) return null;
+            string? ofClass = null;
+            foreach (var literal in tests)
+                switch (Unstored(literal.Test))
+                {
+                    case QueryValue { Name: "is", Type: var tested, Of: { } typeOf } when literal.Holds && IsEachCard(typeOf) && (ofClass ?? tested) == tested:
+                        ofClass = tested;
+                        break;
+                    case CompareValue { Operator: Comparison.NotEqual, Left: QueryValue { Name: "is", Type: var tested, Of: { } typeOf }, Right: NullValue } when literal.Holds && IsEachCard(typeOf) && (ofClass ?? tested) == tested:
+                        ofClass = tested;
+                        break;
+                    // Each of its owner's cards is its owner's.
+                    case CompareValue { Operator: Comparison.Equal or Comparison.NotEqual } owned when (owned.Operator == Comparison.Equal) == literal.Holds
+                        && (owned.Left is QueryValue { Name: "Owner", Of: { } leftOf } && IsEachCard(leftOf) && IsOwner(owned.Right) || owned.Right is QueryValue { Name: "Owner", Of: { } rightOf } && IsEachCard(rightOf) && IsOwner(owned.Left)):
+                        break;
+                    default:
+                        return null;
+                }
+            if (ofClass == null) return null;
+            var amount = Value(changed.Right);
+            return new AddCardReplaysStep(ofClass, changed.Operator == "add" ? amount : new HookMath(HookOperation.Subtract, new HookConstant(0m), amount));
         }
 
         /// <summary>
@@ -4052,6 +4118,12 @@ public static partial class HookReader
                     return rolled;
                 // An array the code filled element by element with the first cards of rolls, each given Ethereal (Call of the Void's, decision #691): each
                 // card is made in its round, its keyword step's (KeywordOnARollFilledIntoTheHand), so no step here; only where every fill of it was read so.
+                // A number of cards of a class a helper of that class makes (Soul.Create(player, count, state): decision #903, Soulbound's Souls), into a
+                // draw pile at random spots, each through AddGeneratedCardToCombat's own steps in turn.
+                case "CardPileCmd.AddGeneratedCardsToCombat" when values.Count > 0 && Unstored(values[0]) is QueryValue { Name: "Create", Type: var helped, Arguments: [var madeFor, var howMany, ..] } helper
+                    && helper.Of == null && GameClasses.Named(_type.Assembly, helped).Any(candidate => Derives(candidate, "CardModel")):
+                    return MakeIntoDraw(new QueryValue("CombatState", "CreateCard", null, new[] { madeFor }, helped) { GenericArguments = new[] { helped } }, values, types) is MakeIntoDrawStep several
+                        ? several with { Count = Value(howMany) } : throw new Gap(ReaderCapability.CardMade, $"gap: makes {values[0]}");
                 case "CardPileCmd.AddGeneratedCardsToCombat" when IsArrayMadeIntoTheHand(command) && FillsReadAsMade():
                     return null;
                 // A list the code made and a counter loop filled with cards of a class it names, made into its owner's hand (Ennui's Sadness, Infinite Blades'
@@ -5746,7 +5818,9 @@ public static partial class HookReader
                     or nameof(HookName.AfterPreventingBlockClear) or nameof(HookName.ShouldDieLate) or nameof(HookName.AfterPreventingDeath))
                 return new HookCreature(HookWho.Asked);
             if (IsApplier(value)) return new HookCreature(HookWho.Applier);
-            if (value is QueryValue { Name: "Owner", Of: NamedValue { Name: "power" } } && _hook == "AfterPowerAmountChanged") return new HookCreature(HookWho.PowerOwner);
+            // The player who made a card (AfterCardGeneratedForCombat's creator, or its Creature: Soulbound's test of its applier, decision #903).
+            if (_hook == nameof(HookName.AfterCardGeneratedForCombat) && IsCreator(value)) return new HookCreature(HookWho.Creator);
+            if (value is QueryValue { Name: "Owner", Of: NamedValue { Name: "power" } or ParameterValue { Name: "power" } } && _hook == "AfterPowerAmountChanged") return new HookCreature(HookWho.PowerOwner);
             // A creature's monster cast to its class, then that monster's creature (dealer?.Monster is Osty osty, then osty.Creature: Sic 'Em's): the
             // creature itself, where the cast's own test holds.
             if (value is QueryValue { Name: "Creature", Of: { } castValue } && Unstored(castValue) is QueryValue { Name: "is", Of: { } castOf } && CastCreature(castOf) is { } cast) return cast;
@@ -6172,7 +6246,7 @@ public static partial class HookReader
                 return new HookFactValue(HookFact.EventIsOwners);
             // The player asked whether they take an extra turn (ShouldTakeExtraTurn's player): the hook's player, the one the engine asks it for.
             // The player drawing (ShouldDraw's player: decision #702), the player whose hand is flushed (ShouldFlush's: decision #707): the hook's player too.
-            if (other is NamedValue { Name: "player" } or ParameterValue { Name: "player" } && _hook is nameof(HookName.ShouldTakeExtraTurnEarly) or nameof(HookName.ShouldTakeExtraTurn) or nameof(HookName.ShouldDraw) or nameof(HookName.ShouldFlush))
+            if (other is NamedValue { Name: "player" } or ParameterValue { Name: "player" } && _hook is nameof(HookName.ShouldTakeExtraTurnEarly) or nameof(HookName.ShouldTakeExtraTurn) or nameof(HookName.AfterTakingExtraTurn) or nameof(HookName.ShouldDraw) or nameof(HookName.ShouldFlush))
                 return new HookFactValue(HookFact.EventIsOwners);
             // Another creature the code names (a pet's player, a creature's player): the creatures' comparison (CreatureCompare).
             if (CreatureOf(other) != null) return null;
@@ -6301,7 +6375,7 @@ public static partial class HookReader
                     return new HookFactValue(HookFact.SourcePlayIndex);
                 // No cap (ModifyDamageCap's return for a damage it doesn't cap).
                 case NamedValue { Name: "Decimal.MaxValue" }: return new HookConstant(decimal.MaxValue);
-                case NamedValue { Name: "amount" } when _hook == "AfterPowerAmountChanged": return new HookFactValue(HookFact.PowerAmount);
+                case NamedValue { Name: "amount" } or ParameterValue { Name: "amount" } when _hook == "AfterPowerAmountChanged": return new HookFactValue(HookFact.PowerAmount);
                 // The amount a power lands with so far (TryModifyPowerAmountReceived's amount: after the amount given and the listeners before it).
                 case NamedValue { Name: "amount" } or ParameterValue { Name: "amount" } when _hook == nameof(HookName.TryModifyPowerAmountReceived):
                     return new HookFactValue(HookFact.PowerAmount);
@@ -7204,7 +7278,7 @@ public static partial class HookReader
         /// player's turn starting (AfterPlayerTurnStart's player), an orb channeled, a shuffle, gold, an emptied hand, the hand draw, the auto-post-play phase, an extra turn.
         /// </summary>
         private bool PlayerIsTheEvents => _hook is "AfterOrbChanneled" or "AfterShuffle" or "AfterGoldGained" or "AfterHandEmptied" or "ModifyHandDraw"
-            or nameof(HookName.AfterAutoPostPlayPhaseEntered) or nameof(HookName.ShouldTakeExtraTurnEarly) or nameof(HookName.ShouldTakeExtraTurn) || PlayersTurnStartHooks.Contains(_hook);
+            or nameof(HookName.AfterAutoPostPlayPhaseEntered) or nameof(HookName.ShouldTakeExtraTurnEarly) or nameof(HookName.ShouldTakeExtraTurn) or nameof(HookName.AfterTakingExtraTurn) || PlayersTurnStartHooks.Contains(_hook);
 
         /// <summary>
         /// The hook's player's front orb (player.PlayerCombatState.OrbQueue.Orbs[0]: Loop's, decision #587) where every way to the step has tested the

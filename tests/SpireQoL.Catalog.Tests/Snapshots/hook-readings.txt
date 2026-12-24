@@ -73,7 +73,7 @@ power EnvenomPower: AfterDamageGiven: read
 power EscapeArtistPower: AfterSideTurnEnd: read
 power ExplosiveArrowsPower: AfterArrowImpaled: read
 power ExplosivePower: AfterDeath: read
-power ExtraTurnPower: AfterTakingExtraTurn: not run: as the extra turn it gave begins: past the simulation's horizon, which ends where the extra turn is decided | ShouldTakeExtraTurn: read
+power ExtraTurnPower: AfterTakingExtraTurn: read | ShouldTakeExtraTurn: read
 power FastenPower: AfterModifyingBlockAmount: read | ModifyBlockAdditive: read
 power FeelNoPainPower: AfterCardExhausted: read
 power FeralPower: AfterApplied: read | AfterModifyingCardPlayResultLocation: read | AfterSideTurnStart: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ModifyCardPlayResultLocation: read
@@ -99,7 +99,7 @@ power HardToKillPower: AfterModifyingHpLostBeforeOsty: read | ModifyHpLostBefore
 power HardenedShellPower: AfterDamageReceived: read | AfterModifyingHpLostBeforeOsty: read | BeforeSideTurnStart: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them | ModifyHpLostBeforeOstyLate: read
 power HatchPower: AfterSideTurnEnd: read
 power HauntPower: AfterCardPlayed: read
-power HeistPower: BeforeDeath: gap: the simulator runs no read model's BeforeDeath
+power HeistPower: BeforeDeath: not run: reviewed: it adds stolen gold to the fight's rewards: after the fight
 power HelloWorldPower: BeforeHandDraw: read
 power HellraiserPower: AfterCardDrawnEarly: read | AfterSideTurnEnd: read | BeforeAttack: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power HexPower: AfterApplied: read | AfterCardEnteredCombat: not run: it afflicts a card as it enters the fight: the cards the adapter reads show their afflictions, and a card made in a simulation is profiled as it enters the fight, its tests read from this hook (decision #739: SimAdapter.AsItEntersTheFight) | AfterDeath: read | AfterRemoved: read | TryModifyKeywordsInCombat: read
@@ -142,14 +142,14 @@ power NeurosurgePower: AfterSideTurnStart: read
 power NightmarePower: BeforeHandDraw: unknown where it runs: gap: makes card=this.GetInternalData<Data>().selectedCard().CreateClone() | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power NoBlockPower: AfterSideTurnEnd: read | ModifyBlockMultiplicative: read
 power NoDrawPower: AfterSideTurnEnd: read | ShouldDraw: read
-power NoEnergyGainPower: AfterModifyingEnergyGain: gap: the simulator runs no read model's AfterModifyingEnergyGain | AfterSideTurnEnd: read | ModifyEnergyGain: gap: the simulator runs no read model's ModifyEnergyGain
+power NoEnergyGainPower: AfterModifyingEnergyGain: not run: reviewed: nothing in the game applies the power (UnrunHookTests holds it to that) | AfterSideTurnEnd: read | ModifyEnergyGain: not run: reviewed: nothing in the game applies the power (UnrunHookTests holds it to that)
 power NostalgiaPower: AfterModifyingCardPlayResultLocation: read | ModifyCardPlayResultLocation: read
 power NoxiousFumesPower: AfterSideTurnStart: read
 power OblivionPower: AfterCardPlayed: read | AfterSideTurnEnd: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power OneTwoPunchPower: AfterModifyingCardPlayCount: read | AfterSideTurnEnd: read | ModifyCardPlayCount: read
 power OrbitPower: AfterEnergySpent: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power PagestormPower: AfterCardDrawn: read
-power PainfulStabsPower: AfterAttack: gap: a loop
+power PainfulStabsPower: AfterAttack: not run: reviewed: it makes Wounds into the discard pile of each player its attack hit, by no one (creator null: no created-card hook hears them), as a move's status cards are: your next turns' cards
 power PaleBlueDotPower: AfterCardPlayed: read | AfterSideTurnEnd: read | AfterSideTurnStart: not run: nothing in its body acts | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power PanachePower: AfterCardPlayed: read | AfterSideTurnEnd: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power PaperCutsPower: AfterDamageGiven: read
@@ -184,7 +184,7 @@ power SentryModePower: BeforeHandDraw: unknown where it runs: gap: a SweepingGaz
 power SerpentFormPower: AfterApplied: read | AfterCardPlayed: read | AfterRemoved: read | BeforeCardPlayed: read | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
 power ShadowStepPower: AfterSideTurnStart: read
 power ShadowmeldPower: AfterSideTurnEnd: read | ModifyBlockMultiplicative: read
-power ShowOffPower: AfterArrowShot: gap: keeps source in Data.shotSource | AfterAttack: read | AfterCardPlayed: read | AfterDeath: gap: the reader can't follow it: a call on another object: ShowOff.IncreaseAim | BeforeAttack: gap: the value command.ModelSource | InitInternalData: not run: makes the model's own data when it's added: its fields start as the adapter reads them
+power ShowOffPower: AfterArrowShot: not run: reviewed: its hooks follow the shot of its owner's next arrow, raise the Aim of the Show Off card that applied it on a kill (read from the card on its next play), and take the power off | AfterAttack: not run: reviewed: its hooks follow the shot of its owner's next arrow, raise the Aim of the Show Off card that applied it on a kill (read from the card on its next play), and take the power off | AfterCardPlayed: not run: reviewed: its hooks follow the shot of its owner's next arrow, raise the Aim of the Show Off card that applied it on a kill (read from the card on its next play), and take the power off | AfterDeath: not run: reviewed: its hooks follow the shot of its owner's next arrow, raise the Aim of the Show Off card that applied it on a kill (read from the card on its next play), and take the power off | BeforeAttack: not run: reviewed: its hooks follow the shot of its owner's next arrow, raise the Aim of the Show Off card that applied it on a kill (read from the card on its next play), and take the power off | InitInternalData: not run: reviewed: its hooks follow the shot of its owner's next arrow, raise the Aim of the Show Off card that applied it on a kill (read from the card on its next play), and take the power off
 power ShriekPower: AfterDamageReceived: read
 power ShrinkPower: AfterApplied: read | AfterDeath: read | AfterRemoved: read | AfterSideTurnEnd: read | ModifyDamageMultiplicative: read
 power ShroudPower: AfterPowerAmountChanged: read
@@ -201,7 +201,7 @@ power SmoggyPower: AfterCardEnteredCombat: not run: it afflicts a card as it ent
 power SmokestackPower: AfterCardGeneratedForCombat: read
 power SneakyPower: AfterCardPlayed: read
 power SongPathPower: AfterCardPlayed: read
-power SoulboundPower: AfterCardGeneratedForCombat: gap: the value creator.Creature
+power SoulboundPower: AfterCardGeneratedForCombat: read
 power SpectrumShiftPower: BeforeHandDraw: read
 power SpeedsterPower: AfterCardDrawn: read
 power SpinnerPower: AfterEnergyReset: read
@@ -219,8 +219,8 @@ power SuckPower: AfterAttack: read
 power SummonNextTurnPower: AfterPlayerTurnStart: read
 power SurprisePower: AfterDeath: read | ShouldStopCombatFromEnding: read
 power SurroundedPower: AfterDeath: read | BeforeCardPlayed: read | BeforePotionUsed: read | ModifyDamageMultiplicative: read
-power SwipePower: BeforeDeath: gap: the simulator runs no read model's BeforeDeath
-power SwordSagePower: AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat | AfterPowerAmountChanged: gap: the reader can't follow it: a store on another object: CardModel.BaseReplayCount | AfterRemoved: unknown where it runs: gap: the reader can't follow it: a store on another object: CardModel.BaseReplayCount
+power SwipePower: BeforeDeath: not run: reviewed: it adds the stolen card to the fight's rewards: after the fight
+power SwordSagePower: AfterCardEnteredCombat: not run: it changes only the card entering the fight: the cards the adapter reads show it, and a card made in a simulation is profiled as this hook leaves a copy of it (decision #903: SimAdapter.AsItEntersTheFight) | AfterPowerAmountChanged: read | AfterRemoved: read
 power TagTeamPower: AfterModifyingCardPlayCount: read | ModifyCardPlayCount: read
 power TaintedPower: BeforeSideTurnStart: read | ModifyDamageAdditive: read
 power TangledPower: AfterApplied: read | AfterCardEnteredCombat: not run: it afflicts a card as it enters the fight: the cards the adapter reads show their afflictions, and a card made in a simulation is profiled as it enters the fight, its tests read from this hook (decision #739: SimAdapter.AsItEntersTheFight) | AfterRemoved: read | AfterSideTurnEnd: read | TryModifyEnergyCostInCombat: read
@@ -273,7 +273,7 @@ relic BoneFlute: AfterAttack: read
 relic BoneTea: AfterPlayerTurnStart: unknown where it runs: gap: a loop
 relic BookOfFiveRings: AfterCardChangedPiles: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
 relic BookRepairKnife: AfterDiedToDoom: read
-relic Bookmark: AfterFlush: gap: the simulator runs no read model's AfterFlush
+relic Bookmark: AfterFlush: not run: reviewed: it lowers a retained card's cost as the hand is flushed: your next turn's hand
 relic BoomingConch: AfterSideTurnStart: read | ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
 relic BoundPhylactery: AfterEnergyResetLate: read | BeforeCombatStart: not run: before the fight: the state is read after it
 relic Bread: AfterSideTurnStart: read | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
@@ -315,7 +315,7 @@ relic FurCoat: AfterCreatureAddedToCombat: read | AfterObtained: not run: when t
 relic GalacticDust: AfterStarsSpent: read
 relic GamblingChip: AfterPlayerTurnStart: unknown where it runs: gap: a pick
 relic GamePiece: AfterCardPlayed: read
-relic GhostSeed: AfterCardEnteredCombat: gap: the simulator runs no read model's AfterCardEnteredCombat | AfterRoomEntered: not run: entering a room: outside the fight's turns
+relic GhostSeed: AfterCardEnteredCombat: not run: it changes only the card entering the fight: the cards the adapter reads show it, and a card made in a simulation is profiled as this hook leaves a copy of it (decision #903: SimAdapter.AsItEntersTheFight) | AfterRoomEntered: not run: entering a room: outside the fight's turns
 relic GoldPlatedCables: AfterModifyingOrbPassiveTriggerCount: read | ModifyOrbPassiveTriggerCounts: read
 relic GremlinHorn: AfterDeath: read
 relic HandDrill: AfterBlockBroken: read
@@ -323,7 +323,7 @@ relic HappyFlower: AfterCombatEnd: not run: after the fight: no prediction reach
 relic HelicalDart: AfterCardPlayed: read
 relic HistoryCourse: AfterAutoPrePlayPhaseEntered: unknown where it runs: gap: CardCmd.AutoPlay isn't translated
 relic HornCleat: AfterBlockCleared: read
-relic IceCream: ShouldPlayerResetEnergy: gap: the simulator runs no read model's ShouldPlayerResetEnergy
+relic IceCream: ShouldPlayerResetEnergy: not run: reviewed: it keeps unspent energy as a turn starts: energy, which a projection doesn't follow
 relic InfusedCore: AfterSideTurnStart: read | ModifyOrbValue: read
 relic IntimidatingHelmet: BeforeCardPlayed: read
 relic IronClub: AfterCardPlayed: read
@@ -355,7 +355,7 @@ relic OrangeDough: AfterSideTurnStart: read
 relic Orichalcum: BeforeSideTurnEnd: read | BeforeSideTurnEndVeryEarly: read | BeforeSideTurnStart: read
 relic OrnamentalFan: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | BeforeSideTurnStart: read
 relic PaelsBlood: ModifyHandDraw: not run: the players' next turn's hand draw, which no simulation makes: what it adds is read as a bonus that turn pays (decision #483)
-relic PaelsEye: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterObtained: not run: when the relic is obtained: outside the fight's turns | AfterSideTurnStart: read | AfterTakingExtraTurn: not run: as the extra turn it gave begins: past the simulation's horizon, which ends where the extra turn is decided | BeforeCardPlayed: read | BeforeSideTurnEndEarly: read | ShouldTakeExtraTurnEarly: read
+relic PaelsEye: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterObtained: not run: when the relic is obtained: outside the fight's turns | AfterSideTurnStart: read | AfterTakingExtraTurn: read | BeforeCardPlayed: read | BeforeSideTurnEndEarly: read | ShouldTakeExtraTurnEarly: read
 relic PaelsFlesh: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterSideTurnStart: unknown where it runs: gap: the value this.Status | BeforeCombatStart: not run: before the fight: the state is read after it | BeforeSideTurnStart: not run: nothing in its body acts | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 relic PaelsLegion: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterModifyingBlockAmount: read | AfterObtained: not run: when the relic is obtained: outside the fight's turns | AfterSideTurnStart: read | BeforeCombatStart: not run: before the fight: the state is read after it | ModifyBlockMultiplicative: read
 relic PaelsTears: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterSideTurnStart: read | BeforeSideTurnEnd: read
@@ -401,7 +401,7 @@ relic SymbioticVirus: AfterSideTurnStart: read
 relic TheAbacus: AfterShuffle: read
 relic TheBoot: AfterModifyingHpLostAfterOsty: read | ModifyHpLostAfterOstyLate: read
 relic ThrowingAxe: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterModifyingCardPlayCount: read | AfterRoomEntered: not run: entering a room: outside the fight's turns | ModifyCardPlayCount: read
-relic Thumbscrew: ModifyAttackHitCount: gap: the simulator runs no read model's ModifyAttackHitCount
+relic Thumbscrew: ModifyAttackHitCount: not run: reviewed: asked live as a play is read (Hook.ModifyAttackHitCount in BoardCounts.HitsPerPlay), as the card's preview asks it
 relic Tingsha: AfterCardDiscarded: read
 relic ToastyMittens: AfterPlayerTurnStart: read
 relic Toolbox: BeforeHandDraw: read
@@ -418,9 +418,9 @@ relic VelvetChoker: AfterCardPlayed: read | AfterCombatEnd: not run: after the f
 relic VenerableTeaSet: AfterEnergyReset: read | AfterRoomEntered: not run: entering a room: outside the fight's turns
 relic VeryHotCocoa: AfterSideTurnStart: read
 relic VexingPuzzlebox: AfterPlayerTurnStart: read
-relic WhisperingEarring: AfterAutoPrePlayPhaseEnteredLate: gap: the simulator runs no read model's AfterAutoPrePlayPhaseEnteredLate | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
+relic WhisperingEarring: AfterAutoPrePlayPhaseEnteredLate: not run: reviewed: it plays its owner's first hand (TurnNumber 1): before the fight's first decision | ModifyMaxEnergy: not run: a player's max energy, read only to set their energy as a turn starts: no simulation follows a later turn's energy
 relic WhittlingKnife: AfterShuffle: read
-relic Wuppy: AfterCurrentHpChanged: gap: the value this.CombatWuppy.CurrentHp | AfterObtained: not run: when the relic is obtained: outside the fight's turns | BeforeCombatStart: not run: before the fight: the state is read after it | TryModifyRestSiteOptions: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
+relic Wuppy: AfterCurrentHpChanged: not run: reviewed: it keeps the pet's HP on the relic for the next fight | AfterObtained: not run: when the relic is obtained: outside the fight's turns | BeforeCombatStart: not run: before the fight: the state is read after it | TryModifyRestSiteOptions: not run: it acts outside fights (Diagnostics/OutOfCombatHooks.txt)
 card BansheesCry: AfterCardEnteredCombat: not run: reviewed: its own cost as a copy that isn't a clone joins the fight: every card on the board joined before it's read, and one joining during a simulation is a clone (IsClone: it returns) or a card made at random, whose class the simulation doesn't follow | AfterCardPlayed: unknown where it runs: BansheesCry's AfterCardPlayed isn't followed (gap: changes a game object outside a command (CardEnergyCost.AddThisCombat))
 card Bolas: BeforeHandDraw: not run: reviewed: back to its owner's hand as their next turn starts when they played it last turn: only a projection runs that, and a projection leaves the hand out (decision #306)
 card Bombardment: AfterAutoPrePlayPhaseEnteredEarly: not run: reviewed: plays itself from its owner's exhaust pile as their next turn starts: only a projection runs that, and a projection follows no HP, card or pile (decision #304)

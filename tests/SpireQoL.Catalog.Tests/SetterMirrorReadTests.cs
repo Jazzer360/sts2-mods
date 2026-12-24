@@ -29,7 +29,7 @@ public class SetterMirrorReadTests
         // Wuppy's AfterCurrentHpChanged (CurrentHp = CombatWuppy.CurrentHp): its setter reads now; what's left is its pet's HP, which no step reads (the pet's HP
         // is the simulator's own, SimPlayer.WuppyHp; the relic's counter only shows).
         var reading = HookReader.Read(typeof(MegaCrit.Sts2.Core.Models.Relics.Wuppy), RuntimeCode.Read);
-        var gap = Assert.Single(reading.Hooks, hook => hook.Hook == nameof(HookName.AfterCurrentHpChanged)).Gap;
+        var gap = Assert.Single(reading.Hooks, hook => hook.Hook == nameof(HookName.AfterCurrentHpChanged)).ReviewedGap;
         Assert.NotNull(gap);
         Assert.DoesNotContain("setter", gap, StringComparison.Ordinal);
         Assert.Contains("CombatWuppy", gap, StringComparison.Ordinal);

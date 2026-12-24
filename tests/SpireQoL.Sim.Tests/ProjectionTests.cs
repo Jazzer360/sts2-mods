@@ -858,7 +858,10 @@ public class ProjectionTests
         var odd = new ProjectedMove("ODD");
         var projection = SimEngine.Project(Fight(Attacker(id: 0, hp: 50, hit: 5), Attacker(id: 1, hp: 50, hit: 5)),
             Turns(new[] { Certain(enemyId: 0, odd), Certain(enemyId: 1, Attack("JAB", damage: 5)) }));
-        Assert.Equal("what comes before its hits isn't followed", projection.Of(turn: 0, enemyId: 1, move: "JAB")!.Unknown);
+        // With what it was, so the audits count it by its reason.
+        var unknown = projection.Of(turn: 0, enemyId: 1, move: "JAB")!.Unknown!;
+        Assert.StartsWith("what comes before its hits isn't followed: ", unknown, StringComparison.Ordinal);
+        Assert.Contains("ODD", unknown, StringComparison.Ordinal);
     }
 
     [Fact]

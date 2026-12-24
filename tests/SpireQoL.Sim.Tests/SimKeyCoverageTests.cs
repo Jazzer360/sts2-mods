@@ -60,7 +60,7 @@ public class SimKeyCoverageTests
         ["SimState.BoardCountUsed"] = "diagnostics only (decision #675): a logged count the branch took at the board's number, for the audits to count; nothing shown reads it, and a merge keeps either branch's",
         // Inside one step only.
         ["SimState.IndirectNow"] = Scratch, ["SimState.EtherealNow"] = Scratch, ["SimState.PowerCardSource"] = Scratch, ["PlayInProgress.Play"] = Scratch, ["SimState.AttackSerial"] = Scratch,
-        ["SimState.CurrentAttack"] = Scratch, ["SimState.CurrentHit"] = Scratch, ["SimState.EnemyTurnNow"] = Scratch, ["SimState.SideEnding"] = Scratch, ["SimState.SideStarting"] = Scratch,
+        ["SimState.CurrentAttack"] = Scratch, ["SimState.CurrentHit"] = Scratch, ["SimState.EnemyTurnNow"] = Scratch, ["SimState.SideEnding"] = Scratch, ["SimState.SideStarting"] = Scratch, ["SimState.ExtraTurnPlayers"] = Scratch,
         ["SimState.HandLeftOut"] = "the same in every branch of a search: set as a projection's next turn starts, never in a card's simulation (decision #306)",
         ["SimState.EndOfTurnNow"] = Scratch, ["SimState.Bound"] = Scratch, ["SimState.Pending"] = Scratch, ["SimState.AttackDealt"] = Scratch, ["SimState.ArrowAwayAt"] = Scratch,
         ["SimState._enemyHpLessUnfollowed"] = Scratch,

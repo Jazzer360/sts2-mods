@@ -71,6 +71,41 @@ public static partial class HookReader
         return new EnteringAffliction(affliction, tests, unread);
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> EnteringChanges = new();
+
+    /// <summary>The installed game's <see cref="ChangesTheEnteringCardOnly(Type, Func{MethodBase, List{CodeOp}})"/>, read once a class.</summary>
+    public static bool ChangesTheEnteringCardOnly(Type type) => EnteringChanges.GetOrAdd(type, listener =>
+    {
+        try { return ChangesTheEnteringCardOnly(listener, RuntimeCode.Read); }
+        catch { return false; }
+    });
+
+    /// <summary>
+    /// The class's own AfterCardEnteredCombat changes the card it's given and nothing else (decision #903): every step is a keyword put on that card
+    /// (CardCmd.ApplyKeyword(card, ...): Ghost Seed's Ethereal on a Basic Strike or Defend) or a store the reader follows on it (its replays: Sword Sage's
+    /// on a Sovereign Blade). Such a hook can be run on a copy of a card, which leaves the fight as it is (SimAdapter.AsItEntersTheFight).
+    /// </summary>
+    public static bool ChangesTheEnteringCardOnly(Type type, Func<MethodBase, List<CodeOp>> read)
+    {
+        if (type.GetMethod(nameof(MegaCrit.Sts2.Core.Models.AbstractModel.AfterCardEnteredCombat), Declared) == null) return false;
+        ModelProgram program;
+        try { program = ProgramReader.Read(type, read, "AfterCardEnteredCombat"); }
+        catch (InvalidOperationException) { return false; }
+        static bool IsCard(ProgramValue? value) => StepValues.Unstored(value) switch
+        {
+            ParameterValue { Name: "card" } or NamedValue { Name: "card" } => true,
+            QueryValue { Name: "is", Of: { } cast } => IsCard(cast),
+            _ => false,
+        };
+        var steps = program.All().ToList();
+        return steps.Count > 0 && !program.Unknowns.Any() && steps.All(step => step switch
+        {
+            CommandStep { Command.FullName: "CardCmd.ApplyKeyword", Values: [var card, ..] } => IsCard(card),
+            OtherStoreStep store => IsCard(store.On),
+            _ => false,
+        });
+    }
+
     /// <summary>One literal of the Afflict's condition as a test of the entering card, or null where it isn't one the reading follows.</summary>
     private static EnteringTest? EnteringTestOf(ConditionLiteral literal, Assembly game)
     {

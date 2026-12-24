@@ -2666,6 +2666,7 @@ public static partial class SimEngine
         // their damage to their owner landing as CreatureCmd.Damage goes on once the fight is ending (decision #469).
         foreach (var player in branches.States[0].PlayerIds)
         {
+            if (!branches.States[0].TurnIsFor(player)) continue; // an extra turn's end: its players' alone
             // Each player's id passed beside the step: no closure (decision #543).
             Fighting(branches, player, static (fighting, owner) => OrbPassives(fighting, owner));
             DeathCheck(branches); // kills by orb passives
@@ -3830,7 +3831,7 @@ public static partial class SimEngine
             branch.TheirTurnEndKeptApart = branch.Unmodelled == null;
             branch.SideEnding = TurnSide.Enemies; // the side its hooks are told is ending, and whose creatures take part
             TheirTurnEndGaps(branch);
-            if (branch.Forecasting) TurnsSkippedCodeHeard(branch, (name, enemyOwner) => SimModels.TheirTurnEndSkipped(name, enemyOwner) is { } gap ? (gap.Tells, gap.PowerTold) : null, "turn's-end code");
+            if (branch.Forecasting) TurnsSkippedCodeHeard(branch, (name, enemyOwner) => SimModels.TheirTurnEndSkipped(name, enemyOwner) is { } gap ? (gap.Tells, gap.PowerTold, gap.NotIntoTheDeck) : null, "turn's-end code");
         }
         EnemyTurnEndSteps(branches);
         foreach (var branch in branches.States)

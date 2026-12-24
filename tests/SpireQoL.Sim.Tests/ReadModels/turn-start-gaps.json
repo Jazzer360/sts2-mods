@@ -6,9 +6,9 @@
     "ForecastIgnores": true,
     "Tells": [
       "AfterCardChangedPiles",
-      "AfterCardChangedPilesLate",
-      "AfterCardEnteredCombat"
-    ]
+      "AfterCardChangedPilesLate"
+    ],
+    "NotIntoTheDeck": true
   },
   {
     "Name": "CoolantPower",
@@ -19,7 +19,8 @@
       "AfterBlockGained",
       "AfterModifyingBlockAmount",
       "BeforeBlockGained"
-    ]
+    ],
+    "NotIntoTheDeck": true
   },
   {
     "Name": "FurnacePower",
@@ -32,7 +33,8 @@
       "AfterCardEnteredCombat",
       "AfterCardGeneratedForCombat",
       "AfterForge"
-    ]
+    ],
+    "NotIntoTheDeck": true
   },
   {
     "Name": "RampartPower",
@@ -44,6 +46,7 @@
       "AfterBlockGained",
       "AfterModifyingBlockAmount",
       "BeforeBlockGained"
-    ]
+    ],
+    "NotIntoTheDeck": true
   }
 ]

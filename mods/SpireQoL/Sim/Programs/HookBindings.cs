@@ -141,7 +141,13 @@ public static class HookBindings
             case ChangeDrawnCostStep change when map(change.Amount) is var amount && !ReferenceEquals(amount, change.Amount): result = change with { Amount = amount }; break;
             case SetAmountStep setAmount when map(setAmount.Amount) is var amount && !ReferenceEquals(amount, setAmount.Amount): result = setAmount with { Amount = amount }; break;
             case MakeRandomInHandStep random when map(random.Count) is var count && !ReferenceEquals(count, random.Count): result = random with { Count = count }; break;
-            case MakeIntoDrawStep make when map(make.For) is var made && !ReferenceEquals(made, make.For): result = make with { For = made }; break;
+            case MakeIntoDrawStep make:
+            {
+                var (into, several) = (map(make.For), make.Count is { } count ? map(count) : null);
+                if (!ReferenceEquals(into, make.For) || !ReferenceEquals(several, make.Count)) result = make with { For = into, Count = several };
+                break;
+            }
+            case AddCardReplaysStep replays when map(replays.Amount) is var amount && !ReferenceEquals(amount, replays.Amount): result = replays with { Amount = amount }; break;
             case MakeIntoHandStep intoHand:
             {
                 var (made, count) = (map(intoHand.For), map(intoHand.Count));

@@ -150,4 +150,23 @@ public class JoinedCheckTests
         Assert.Null(JoinedCheck.Differs(branch, onBoard, new[] { living }));
         Assert.Contains("is a Wriggler", JoinedCheck.Differs(branch, onBoard, new[] { living with { Monster = "Zapbot", Name = "Zapbot" } }));
     }
+
+    [Fact]
+    public void AfterAPlayOnlyTheLivingAreHeldToEachOtherWithTheirBlock()
+    {
+        // The play check's (decision #904): the simulation keeps a creature that joined and died in the play, the game takes it off the board.
+        var onBoard = new HashSet<int> { 0 };
+        var died = Wriggler(id: 2, hp: 19);
+        died.Hp = -4;
+        var branch = Fight(new SimEnemy { Id = 0, Name = "Phrog Parasite", Monster = "PhrogParasite", Hp = 0 }, Wriggler(id: 1, hp: 17), died);
+        SimState Game(int block)
+        {
+            var wriggler = Wriggler(id: 0, hp: 17);
+            wriggler.Block = block;
+            return Fight(wriggler);
+        }
+        Assert.Null(JoinedCheck.AfterAPlay(branch, onBoard, Game(block: 0), onBoardAfter: new HashSet<int>()));
+        Assert.EndsWith("the forecast's Wriggler has 0 block", JoinedCheck.AfterAPlay(branch, onBoard, Game(block: 3), onBoardAfter: new HashSet<int>()));
+        Assert.Equal("none joined, the forecast had Wriggler", JoinedCheck.AfterAPlay(branch, onBoard, Game(block: 0), onBoardAfter: new HashSet<int> { 0 }));
+    }
 }

@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Models.Relics;
 using SpireQoL.Procs.Programs;
 using SpireQoL.Sim;
 using Xunit;
@@ -69,6 +70,34 @@ public class EnteringAfflictionTests
         Assert.False(shiv!.Fading);
         Assert.Null(shiv.Unread);
         Assert.Equal(SimAffliction.None, start.You.MadeAfflicted);
+    }
+
+    [Fact]
+    public void ABasicStrikeMadeIntoTheFightWithGhostSeedIsEthereal()
+    {
+        // GhostSeed.AfterCardEnteredCombat: a Basic Strike or Defend of its owner's gets Ethereal as it enters (CardCmd.ApplyKeyword of the card), run on a copy
+        // (decision #903); any other card, and a clone, stay as they are.
+        var fight = new GameFight();
+        fight.Me.AddRelicInternal(ModelDb.Relic<GhostSeed>().ToMutable());
+        var (strike, unread) = SimAdapter.AsItEntersTheFight(ModelDb.Card<StrikeIronclad>(), fight.Me, fight.Combat);
+        Assert.Null(unread);
+        Assert.Contains(CardKeyword.Ethereal, strike.Keywords);
+        Assert.DoesNotContain(CardKeyword.Ethereal, ModelDb.Card<StrikeIronclad>().Keywords);
+        var shiv = ModelDb.Card<Shiv>();
+        Assert.Same(shiv, SimAdapter.AsItEntersTheFight(shiv, fight.Me, fight.Combat).Card);
+    }
+
+    [Fact]
+    public void ASovereignBladeMadeIntoTheFightHasSwordSagesReplays()
+    {
+        // SwordSagePower.AfterCardEnteredCombat: its amount onto the BaseReplayCount of a Sovereign Blade of its owner's that isn't a clone (decision #903).
+        var fight = new GameFight();
+        ModelDb.Power<SwordSagePower>().ToMutable().ApplyInternal(fight.Me.Creature, amount: 2);
+        var blade = ModelDb.Card<SovereignBlade>();
+        var (made, unread) = SimAdapter.AsItEntersTheFight(blade, fight.Me, fight.Combat);
+        Assert.Null(unread);
+        Assert.Equal(blade.BaseReplayCount + 2, made.BaseReplayCount);
+        Assert.Equal(blade.BaseReplayCount, SimAdapter.AsItEntersTheFight(blade, fight.Me, fight.Combat, cloned: true).Card.BaseReplayCount);
     }
 
     [Fact]

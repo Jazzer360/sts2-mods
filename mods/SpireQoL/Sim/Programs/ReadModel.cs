@@ -306,6 +306,9 @@ public sealed class ReadModel : SimModel
     /// <summary>Its ShouldTakeExtraTurn pass gives its owner an extra turn, a bonus judged on the turn's outcome (decision #483: Payout.ExtraTurn, Pael's Eye's).</summary>
     private readonly bool _paysExtraTurn;
 
+    /// <summary>Its ShouldTakeExtraTurn pass reads the fight's card plays (HookHistory: Pael's Eye's AnyCardsPlayedThisTurn).</summary>
+    public override bool ExtraTurnAsksPlays { get; }
+
     /// <summary>
     /// It has a bonus the players' next turn's start pays (or an extra turn) judged on the turn's outcome (decision #483): the engine asks it as the
     /// players' turn is over (SimEngine.NextTurnPayouts, PaidNextTurn), and its tab compares that with ending the turn now (PaidWhere).
@@ -480,6 +483,7 @@ public sealed class ReadModel : SimModel
             if (program.Bound is { Count: > 0 } bound)
                 foreach (var binding in bound) (_bindings ??= new Dictionary<HookBinding, Evaluate>(ReferenceEqualityComparer.Instance))[binding] = Compile(binding.Value);
         foreach (var let in spec.Steps().OfType<LetStep>()) _localSlots.TryAdd(let.Name, _localSlots.Count);
+        ExtraTurnAsksPlays = spec.Hooks.Any(program => program.Hook is HookName.ShouldTakeExtraTurnEarly or HookName.ShouldTakeExtraTurn && ModelSpec.ValuesIn(program.Returns).OfType<HookHistory>().Any());
         foreach (var payout in spec.Payouts ?? Array.Empty<Payout>())
         {
             HookName? hook = EnumNames.TryParse<HookName>(payout.Hook, out var parsed) ? parsed : null;
@@ -827,11 +831,12 @@ public sealed class ReadModel : SimModel
             case MakeIntoDrawStep make:
             {
                 var into = Compile(make.For);
+                var count = make.Count is { } several ? Compile(several) : null;
                 var card = new SimCard(make.Card, make.Type) { Tags = make.Tags.ToHashSet() };
                 return args =>
                 {
                     var player = (int)into(in args);
-                    if (Who.IsPlayer(player)) SimEngine.MadeAsTheFightEnds(args.State, creator: make.ByOwner ? args.Owner : Who.None, owner: player, count: 1, card);
+                    if (Who.IsPlayer(player)) SimEngine.MadeAsTheFightEnds(args.State, creator: make.ByOwner ? args.Owner : Who.None, owner: player, count: count != null ? Math.Max(0, (int)count(in args)) : 1, card);
                     return One(args.State);
                 };
             }
@@ -937,6 +942,7 @@ public sealed class ReadModel : SimModel
         HookName.AfterPreventingDeath => nameof(AfterPreventingDeath),
         HookName.ShouldTakeExtraTurnEarly => nameof(ShouldTakeExtraTurnEarly),
         HookName.ShouldTakeExtraTurn => nameof(ShouldTakeExtraTurn),
+        HookName.AfterTakingExtraTurn => nameof(AfterTakingExtraTurn),
         HookName.ModifyCardPlayResultLocation => nameof(ModifyCardPlayResultLocation),
         HookName.AfterModifyingCardPlayResultLocation => nameof(AfterModifyingCardPlayResultLocation),
         HookName.ModifyPowerAmountGivenAdditive => nameof(ModifyPowerAmountGivenAdditive),
@@ -1833,6 +1839,9 @@ public sealed class ReadModel : SimModel
     /// <summary>Hook.ShouldTakeExtraTurnEarly of <paramref name="player"/>: its code's answer.</summary>
     public override bool ShouldTakeExtraTurnEarly(SimState state, int owner, int player) =>
         _returns[(int)HookName.ShouldTakeExtraTurnEarly] is { } returns && returns(new HookArgs { State = state, Owner = owner, Hook = HookName.ShouldTakeExtraTurnEarly, Player = player }) != 0m;
+
+    /// <summary>Hook.AfterTakingExtraTurn: the extra turn it gave <paramref name="player"/> begins (the hook's player, EventIsOwners).</summary>
+    public override IEnumerable<SimState> AfterTakingExtraTurn(SimState state, int owner, int player) => PlayersTurnStart(HookName.AfterTakingExtraTurn, state, owner, player);
 
     /// <summary>Hook.ShouldTakeExtraTurn of <paramref name="player"/>: its code's answer (Extra Turn's, Ambergris's: while its amount is above 0, for its owner).</summary>
     public override bool ShouldTakeExtraTurn(SimState state, int owner, int player) =>
@@ -2914,9 +2923,10 @@ public sealed class ReadModel : SimModel
                 var tells = skipped.Tells;
                 var source = skipped.Why;
                 var powerTold = skipped.PowerTold;
+                var notIntoTheDeck = skipped.NotIntoTheDeck;
                 return args =>
                 {
-                    SimEngine.SkipHeard(args.State, tells, args.Owner, source, powerTold);
+                    SimEngine.SkipHeard(args.State, tells, args.Owner, source, powerTold, notIntoTheDeck: notIntoTheDeck);
                     return One(args.State);
                 };
             }
@@ -3326,6 +3336,16 @@ public sealed class ReadModel : SimModel
                     return One(args.State);
                 };
             }
+            // Replays on its owner's cards of a class (decision #903: Sword Sage's Sovereign Blades). No tab: the card shows its replays itself.
+            case AddCardReplaysStep replays:
+            {
+                var amount = Compile(replays.Amount);
+                return args =>
+                {
+                    SimEngine.AddReplaysToClass(args.State, args.Owner, replays.Card, (int)amount(in args));
+                    return One(args.State);
+                };
+            }
             // The card a draw hook is told of afflicted (decision #891: Chains of Binding's Bound). No tab: the card shows its affliction itself.
             case AfflictDrawnCardStep afflictDrawn:
             {
@@ -3510,6 +3530,7 @@ public sealed class ReadModel : SimModel
             case MakeIntoDrawStep make:
             {
                 var into = Compile(make.For);
+                var several = make.Count is { } howMany ? Compile(howMany) : null;
                 // The card the created-card hooks hear (its class, type and tags), made once per class's step.
                 var card = new SimCard(make.Card, make.Type) { Tags = make.Tags.ToHashSet() };
                 var counts = Tab == TabKind.CardsMade;
@@ -3522,15 +3543,20 @@ public sealed class ReadModel : SimModel
                         return One(args.State);
                     }
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
-                    if (counts) args.State.LogAmount(Name, amount: 1, args.Owner);
+                    var count = several != null ? Math.Max(0, (int)several(in args)) : 1;
+                    if (counts) args.State.LogAmount(Name, amount: count, args.Owner);
                     var creator = make.ByOwner ? args.Owner : Who.None;
                     // Inside a hit, where hooks can't branch: it joins the pile, and its hook hears it, once the hit is over (SimEngine.DrainPending).
                     if (InHit(args.Hook))
                     {
-                        args.State.Pending = args.State.Pending.Add(new PendingMade(player, make.Card, creator, card));
+                        for (var i = 0; i < count; i++) args.State.Pending = args.State.Pending.Add(new PendingMade(player, make.Card, creator, card));
                         return One(args.State);
                     }
-                    return SimEngine.MadeIntoDrawPile(args.State, new PendingMade(player, make.Card, creator, card));
+                    if (count == 1) return SimEngine.MadeIntoDrawPile(args.State, new PendingMade(player, make.Card, creator, card));
+                    // Each made in turn, its created-card hooks before the next (CardPileCmd.AddGeneratedCardsToCombat).
+                    var branches = new List<SimState> { args.State };
+                    for (var i = 0; i < count; i++) branches = SimEngine.Then(branches, branch => SimEngine.MadeIntoDrawPile(branch, new PendingMade(player, make.Card, creator, card))).ToList();
+                    return branches;
                 };
             }
             case MakeIntoHandStep intoHand:
@@ -5168,6 +5194,7 @@ public sealed class ReadModel : SimModel
             HookWho.Breaker => args.Breaker,
             HookWho.Dead or HookWho.PowerOwner or HookWho.RedirectSoFar or HookWho.Asked => args.Target,
             HookWho.Applier => ApplierOf(in args),
+            HookWho.Creator => args.Player,
             HookWho.Each => args.Each,
             HookWho.Outer => args.Outer,
             HookWho.Attacker => args.Attack?.Dealer ?? Who.None,

@@ -48,6 +48,7 @@ public static partial class SimEngine
         branches.Do(ClearPlayersBlock);
         BlockCleared(branches);
         var players = branches.States.Count > 0 ? branches.States[0].PlayerIds : Array.Empty<int>();
+        if (branches.States.Count > 0 && branches.States[0].ExtraTurnPlayers is { } takingExtra) players = takingExtra;
         foreach (var player in players)
         {
             foreach (var (hook, call) in SetupPlayerTurnHooks)
@@ -90,8 +91,9 @@ public static partial class SimEngine
         state.EnemyTurnNow = false;
         state.SideStarting = TurnSide.Players;
         state.HandLeftOut = true;
-        state.TurnNumber++;
-        state.RoundNumber++;
+        // An extra turn is the same round's (CombatManager.SwitchSides), and adds to the turn count of the players taking it alone (decision #906).
+        if (state.TurnIsFor(Who.You)) state.TurnNumber++;
+        if (state.ExtraTurnPlayers == null) state.RoundNumber++;
         TurnCountsStartOver(state);
         PlayerTurnCountsMoveOn(state);
         foreach (var id in state.PlayerIds)
@@ -111,7 +113,7 @@ public static partial class SimEngine
         }
         state.PowersAsTurnStarted = PowersAsTheyStand(state);
         YourTurnStartGaps(state);
-        TurnsSkippedCodeHeard(state, (name, enemyOwner) => SimModels.YourTurnStartSkipped(name, enemyOwner) is { } gap ? (gap.Tells, gap.PowerTold) : null, "turn's-start code");
+        TurnsSkippedCodeHeard(state, (name, enemyOwner) => SimModels.YourTurnStartSkipped(name, enemyOwner) is { } gap ? (gap.Tells, gap.PowerTold, gap.NotIntoTheDeck) : null, "turn's-start code");
     }
 
     /// <summary>
@@ -137,7 +139,7 @@ public static partial class SimEngine
     private static void ClearPlayersBlock(SimState state)
     {
         foreach (var id in state.PlayerIds)
-            if (!KeepsBlock(state, id)) state.MutablePlayer(id).Block = 0;
+            if (state.TurnIsFor(id) && !KeepsBlock(state, id)) state.MutablePlayer(id).Block = 0;
     }
 
     /// <summary>
@@ -151,7 +153,9 @@ public static partial class SimEngine
     {
         if (branches.States.Count == 0 || !AnyListens(branches, nameof(SimModel.AfterBlockCleared))) return;
         var state = branches.States[0];
-        foreach (var player in state.PlayerIds) Fighting(branches, player, TellBlockCleared);
+        foreach (var player in state.PlayerIds)
+            if (state.TurnIsFor(player)) Fighting(branches, player, TellBlockCleared);
+        if (state.ExtraTurnPlayers != null) return; // an extra turn is its players' alone: their pets don't start it
         foreach (var player in state.PlayerIds)
             foreach (var kind in PetKinds)
                 if (state.Player(player)!.PetHp(kind) > 0) Fighting(branches, Who.PetOf(player, kind), TellBlockCleared);
@@ -168,12 +172,12 @@ public static partial class SimEngine
     /// isn't gone past for an owner of that kind; decision #308): what its commands set off, a listener on the board may hear (SkipHeard, decision #867).
     /// The players' powers, relics and pets' powers, and each living enemy's powers.
     /// </summary>
-    private static void TurnsSkippedCodeHeard(SimState state, Func<string, bool, (IReadOnlyList<string>? Tells, string? PowerTold)?> skipped, string what)
+    private static void TurnsSkippedCodeHeard(SimState state, Func<string, bool, (IReadOnlyList<string>? Tells, string? PowerTold, bool NotIntoTheDeck)?> skipped, string what)
     {
         if (!state.ListenersOfSkipsUnknown) return;
         void Heard(string name, int owner)
         {
-            if (skipped(name, Who.IsEnemy(owner)) is { Tells: { } tells } gap) SkipHeard(state, tells, owner, $"{name}'s {what}", gap.PowerTold);
+            if (skipped(name, Who.IsEnemy(owner)) is { Tells: { } tells } gap) SkipHeard(state, tells, owner, $"{name}'s {what}", gap.PowerTold, notIntoTheDeck: gap.NotIntoTheDeck);
         }
         foreach (var id in state.PlayerIds)
         {

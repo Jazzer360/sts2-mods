@@ -2928,6 +2928,33 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// The replays of every card of a class of <paramref name="player"/>'s changed by <paramref name="added"/> (decision #903: AddCardReplaysStep, Sword Sage's
+    /// Sovereign Blades), as AddReplays follows a tag's: an auto-play from the hand plays each that many times more. A card of that class a later play could
+    /// take from a pile, or one there whose class isn't read, makes the outcome unknown; where none can, nothing the simulation follows changes.
+    /// </summary>
+    internal static void AddReplaysToClass(SimState state, int player, string cardClass, int added)
+    {
+        var holder = state.Player(player);
+        if (added == 0 || holder == null) return;
+        string? unknown = null;
+        if (holder.AutoHand is { Count: > 0 } hand)
+        {
+            if (hand.Any(card => card.Card == null)) unknown = ClassReplaysUnknown;
+            else if (hand.Any(card => card.Card!.Name == cardClass))
+                state.MutablePlayer(player).AutoHand = hand.Select(card => card.Card!.Name == cardClass ? card.WithReplays(added) : card).ToList();
+        }
+        bool CouldBe(SimDrawCard card) => PlayedLater(card)
+            && new[] { card.Auto, card.FromPile, card.FromPileUpgraded, card.PlaysItself }.Where(play => play != null).Select(play => play!.Card?.Name).Append(card.Costed?.Name).Where(name => name != null).ToList() is var classes
+            && (classes.Count == 0 || classes.Contains(cardClass));
+        if (holder.Draw is { } piles && (piles.Top.Any(CouldBe) || piles.Rest.Any(group => CouldBe(group.Card)) || piles.Discard.Any(group => CouldBe(group.Card)))
+            || holder.ExhaustCards?.Cards.Any(exhausted => exhausted.Pile is { } inPile && CouldBe(inPile)) == true)
+            unknown ??= ClassReplaysUnknown;
+        if (unknown != null) state.Unmodelled ??= unknown;
+    }
+
+    internal const string ClassReplaysUnknown = "a replay added to cards of a class, which a play later this turn could take from a pile";
+
+    /// <summary>
     /// A card in a pile the simulation follows for a play later in the turn (drawn into an auto-play, played from its pile, auto-played as it's drawn:
     /// Hellraiser's, its Auto; I Am Invincible).
     /// </summary>

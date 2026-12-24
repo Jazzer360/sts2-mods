@@ -20,10 +20,11 @@ public static partial class SimEngine
     /// <paramref name="draws"/> cards, a listener whose code there counts down a field once a card drawn (ReadModel.CountdownOf: Cacophony's Cards) and can't
     /// reach 0 in that many is followed: its count lowered, and the state known (decision #874). <paramref name="listenersOf"/>: each hook's listeners
     /// (SimModels.SkipListenersOf, the game's code read: skip-listeners.json). Where the source is a draw (<paramref name="aDraw"/>, the hand's included), a
-    /// listener that hears only a card moved into the run's deck (SkipListener.OnlyIntoTheDeck: Book of Five Rings', decision #878) hears none of it.
+    /// listener that hears only a card moved into the run's deck (SkipListener.OnlyIntoTheDeck: Book of Five Rings', decision #878) hears none of it, nor
+    /// anything of a source, or of a listener's code in turn, whose commands move none there (<paramref name="notIntoTheDeck"/>, NotIntoTheDeck: decision #905).
     /// </summary>
     internal static void SkipHeard(SimState state, IReadOnlyList<string>? tells, int owner, string source, string? powerTold, bool handDraw = false, int draws = 0,
-        Func<string, IReadOnlyList<SkipListener>>? listenersOf = null, bool aDraw = false)
+        Func<string, IReadOnlyList<SkipListener>>? listenersOf = null, bool aDraw = false, bool notIntoTheDeck = false)
     {
         if (!state.ListenersOfSkipsUnknown || state.Unmodelled != null || tells is not { Count: > 0 }) return;
         if (tells.Contains(SkipListening.NotRead))
@@ -35,17 +36,19 @@ public static partial class SimEngine
         var enemySide = Who.IsEnemy(owner);
         listenersOf ??= SimModels.SkipListenersOf;
         // Each hook with whether the source itself tells it (the hand's draw's own AfterCardDrawn) or a listener does in turn (Iteration's draw, not the hand's),
-        // and the power class a power's hook it carries is about (decisions #875, #882: the teller's PowerTold, read from the commands its code calls).
-        var heard = new HashSet<(string Hook, bool FromSource, string? Power)>(tells.Select(hook => (hook, true, powerTold)));
-        var waiting = new Queue<(string Hook, bool FromSource, string? Power)>(heard);
+        // the power class a power's hook it carries is about (decisions #875, #882: the teller's PowerTold, read from the commands its code calls), and
+        // whether its commands may move a card into a run's deck (decision #905).
+        var intoTheDeck = !(aDraw || handDraw || notIntoTheDeck);
+        var heard = new HashSet<(string Hook, bool FromSource, string? Power, bool IntoTheDeck)>(tells.Select(hook => (hook, true, powerTold, intoTheDeck)));
+        var waiting = new Queue<(string Hook, bool FromSource, string? Power, bool IntoTheDeck)>(heard);
         while (waiting.Count > 0)
         {
-            var (hook, fromSource, power) = waiting.Dequeue();
+            var (hook, fromSource, power, movesIntoTheDeck) = waiting.Dequeue();
             foreach (var listener in listenersOf(hook))
             {
                 if (listener.OnlyItsOwn && power != listener.Name && power != SkipListening.AnyPower) continue;
                 if (listener.NotOnTheHandDraw && handDraw && fromSource) continue;
-                if (listener.OnlyIntoTheDeck && (aDraw || handDraw) && fromSource) continue;
+                if (listener.OnlyIntoTheDeck && !movesIntoTheDeck) continue;
                 var owners = board.Where(each => each.Name == listener.Name && (!listener.OwnersOnly || Who.IsEnemy(each.Owner) == enemySide)).Select(each => each.Owner).ToList();
                 if (owners.Count == 0) continue;
                 if (listener.Follows || listener.Tells?.Contains(SkipListening.NotRead) == true)
@@ -54,7 +57,8 @@ public static partial class SimEngine
                     state.Unmodelled = $"{listener.Name} hears {hook}, which {source} sets off where a projection goes past it";
                     return;
                 }
-                foreach (var next in listener.Tells ?? Array.Empty<string>()) if (heard.Add((next, false, listener.PowerTold))) waiting.Enqueue((next, false, listener.PowerTold));
+                foreach (var next in listener.Tells ?? Array.Empty<string>())
+                    if (heard.Add((next, false, listener.PowerTold, !listener.NotIntoTheDeck))) waiting.Enqueue((next, false, listener.PowerTold, !listener.NotIntoTheDeck));
             }
         }
     }

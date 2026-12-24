@@ -223,6 +223,11 @@ public enum HookName
     ShouldTakeExtraTurnEarly,
     ShouldTakeExtraTurn,
     /// <summary>
+    /// Hook.AfterTakingExtraTurn (CombatManager.SwitchFromPlayerToEnemySide): the extra turn it gave the hook's player begins, told to the listener that gave
+    /// it alone (Extra Turn goes down by one, Pael's Eye is used for the fight): run in a projection (decision #906), whose simulated turns go on past it.
+    /// </summary>
+    AfterTakingExtraTurn,
+    /// <summary>
     /// Hook.AfterCreatureAddedToCombat: a creature joined the fight mid-fight (CreatureCmd.Add: a death that brings creatures in, SimEngine.Spawn),
     /// told to every listener; the creature added is HookWho.Asked and HookTarget.Added.
     /// </summary>
@@ -851,6 +856,8 @@ public enum HookWho
     PowerOwner,
     /// <summary>Who applied this power (base.Applier, kept as its Data).</summary>
     Applier,
+    /// <summary>The player who made the card a created-card hook is told of (AfterCardGeneratedForCombat's creator: decision #903), none for a card no one made.</summary>
+    Creator,
     /// <summary>No creature (a null the code passes: PowerCmd.Apply with no applier).</summary>
     NoOne,
     /// <summary>The item of the loop the step is in (a ForEachStep's: each player, each enemy).</summary>
@@ -1224,6 +1231,13 @@ public sealed record UnknownStep(string Why) : HookStep
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PowerTold { get; init; }
 
+    /// <summary>
+    /// None of the commands behind its Tells moves a card into a player's run deck (decision #905: the pile each is given, read from its code), so a
+    /// listener that acts on a card moved there alone (SkipListener.OnlyIntoTheDeck) hears nothing of it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NotIntoTheDeck { get; init; }
+
     /// <summary>What it leaves unknown from where it runs (decision #515): the whole simulation (All), or only what reads what its code changes.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public UnknownScope Scope { get; init; }
@@ -1592,6 +1606,13 @@ public sealed record UpgradeCardStep : HookStep;
 public sealed record AfflictCardsStep(SimAffliction Affliction, SimCardType? Type) : HookStep;
 
 /// <summary>
+/// CardModel.BaseReplayCount of each of its owner's cards of a class changed by <paramref name="Amount"/> (decision #903: Sword Sage's loop over
+/// PlayerCombatState.AllCards, every Sovereign Blade's; negative as it's removed): each plays that many times more whenever it's next played
+/// (SimEngine.AddReplaysToClass). Nothing for an owner with no player.
+/// </summary>
+public sealed record AddCardReplaysStep(string Card, HookValue Amount) : HookStep;
+
+/// <summary>
 /// CardCmd.AfflictAndPreview (or Afflict) of the card a draw hook is told of (decision #891: Chains of Binding's Bound on each card its owner draws, up to
 /// its amount a turn by the fight's log): the drawn card then has it, unless it has an affliction already (AfflictionModel.CanAfflict), and the log has it
 /// (SimEngine.AfflictDrawnCard).
@@ -1730,6 +1751,10 @@ public sealed record MakeRandomInHandStep(HookValue Count, SimCardType Type) : H
 /// <param name="For">Whose card and pile it is: a creature id (the owner, the hit's dealer or its pet's player).</param>
 public sealed record MakeIntoDrawStep(string Card, SimCardType Type, IReadOnlyList<SimCardTag> Tags, HookValue For, bool ByOwner) : HookStep
 {
+    /// <summary>How many of them, each made in turn (AddGeneratedCardsToCombat of Soul.Create's: decision #903); null: one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HookValue? Count { get; init; }
+
     /// <summary>A card against the player whose pile it goes into (a Status or a Curse: Dazed, Soot, Wound).</summary>
     public bool Harms => Type is SimCardType.Status or SimCardType.Curse;
 }
@@ -2203,7 +2228,8 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
             RepeatStep repeat => Inside(repeat.Times).Concat(repeat.Steps.SelectMany(OfStep)),
             ForEachStep each => Inside(each.Where).Concat(each.Steps.SelectMany(OfStep)),
             LetStep let => Inside(let.Value),
-            MakeIntoDrawStep make => Inside(make.For),
+            MakeIntoDrawStep make => Inside(make.For).Concat(Inside(make.Count)),
+            AddCardReplaysStep replays => Inside(replays.Amount),
             MakeIntoHandStep intoHand => Inside(intoHand.For).Concat(Inside(intoHand.Count)),
             MakeRandomInHandStep random => Inside(random.Count),
             _ => Array.Empty<HookValue>(),
@@ -2410,6 +2436,13 @@ public sealed record TurnEndGap(string Name, string Why)
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PowerTold { get; init; }
+
+    /// <summary>
+    /// None of the commands behind its Tells moves a card into a player's run deck (decision #905: the pile each is given, read from its code), so a
+    /// listener that acts on a card moved there alone (SkipListener.OnlyIntoTheDeck) hears nothing of it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NotIntoTheDeck { get; init; }
 }
 
 /// <summary>
@@ -2449,6 +2482,13 @@ public sealed record TurnStartGap(string Name, string Why)
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PowerTold { get; init; }
+
+    /// <summary>
+    /// None of the commands behind its Tells moves a card into a player's run deck (decision #905: the pile each is given, read from its code), so a
+    /// listener that acts on a card moved there alone (SkipListener.OnlyIntoTheDeck) hears nothing of it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NotIntoTheDeck { get; init; }
 }
 
 /// <summary>
@@ -2499,6 +2539,13 @@ public sealed record SkipListener(string Name, string Hook)
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PowerTold { get; init; }
+
+    /// <summary>
+    /// None of the commands behind its Tells moves a card into a player's run deck (decision #905: the pile each is given, read from its code), so a
+    /// listener that acts on a card moved there alone (SkipListener.OnlyIntoTheDeck) hears nothing of it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NotIntoTheDeck { get; init; }
 }
 
 /// <summary>

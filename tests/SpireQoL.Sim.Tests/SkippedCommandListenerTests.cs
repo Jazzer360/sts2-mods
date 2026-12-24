@@ -49,8 +49,8 @@ public class SkippedCommandListenerTests
     {
         // DarkstonePeriapt.AfterCardChangedPiles acts only where the card moved is now in its owner's deck (card.Pile.Type == PileType.Deck), as Book of Five
         // Rings', Lucky Fysh's and Bing Bong's do (decision #878). The hand's draw a projection leaves out moves cards from the draw pile into the hand: none of
-        // them hears it, and the audit's projection is known. Darkstone Periapt's own code there isn't read, so a command a projection goes past that isn't a
-        // draw (Toasty Mittens' exhaust, which tells AfterCardChangedPiles too) still leaves it unknown.
+        // them hears it, and the audit's projection is known. Nor Toasty Mittens' exhaust, which tells AfterCardChangedPiles of a card moved into the
+        // exhaust pile (decision #905: the pile its command names).
         var state = Fight();
         state.You.Relics = RelicSet.Empty.With(RelicId.DarkstonePeriapt, 0).With(RelicId.BookOfFiveRings, 0).With(RelicId.LuckyFysh, 0).With(RelicId.BingBong, 0);
         var audited = SimEngine.Project(state, Jabs, listenersOfSkipsUnknown: true).Of(turn: 0, enemyId: 0, move: "JAB")!;
@@ -62,7 +62,21 @@ public class SkippedCommandListenerTests
         Assert.Null(drawn.Unmodelled);
         var exhausted = Board();
         exhausted.You.Relics = exhausted.You.Relics.With(RelicId.DarkstonePeriapt, 0);
-        Assert.Contains(RelicId.DarkstonePeriapt.Name, ToastyMittensActs(exhausted).Unmodelled, StringComparison.Ordinal);
+        Assert.Null(ToastyMittensActs(exhausted).Unmodelled);
+    }
+
+    [Fact]
+    public void ACommandThatMayPutACardInTheDeckIsHeardByItsListeners()
+    {
+        // A source whose pile isn't told apart from the deck (notIntoTheDeck false): Darkstone Periapt, whose own code there isn't read, leaves it unknown.
+        var moved = Board();
+        moved.You.Relics = RelicSet.Empty.With(RelicId.DarkstonePeriapt, 0);
+        SimEngine.SkipHeard(moved, new[] { "AfterCardChangedPiles" }, Who.You, "a card moved", powerTold: null);
+        Assert.Contains(RelicId.DarkstonePeriapt.Name, moved.Unmodelled, StringComparison.Ordinal);
+        var elsewhere = Board();
+        elsewhere.You.Relics = RelicSet.Empty.With(RelicId.DarkstonePeriapt, 0);
+        SimEngine.SkipHeard(elsewhere, new[] { "AfterCardChangedPiles" }, Who.You, "a card moved", powerTold: null, notIntoTheDeck: true);
+        Assert.Null(elsewhere.Unmodelled);
     }
 
     [Fact]

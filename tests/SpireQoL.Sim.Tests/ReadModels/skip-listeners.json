@@ -26,7 +26,8 @@
         "AfterBlockGained",
         "AfterModifyingBlockAmount",
         "BeforeBlockGained"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "JuggernautPower",
@@ -86,7 +87,8 @@
         "AfterBlockGained",
         "AfterModifyingBlockAmount",
         "BeforeBlockGained"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "AutomationPower",
@@ -94,7 +96,8 @@
       "OwnersOnly": true,
       "Tells": [
         "AfterModifyingEnergyGain"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "CacophonyPower",
@@ -118,7 +121,8 @@
         "AfterCardDrawnEarly",
         "AfterPreventingDraw",
         "AfterShuffle"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "PagestormPower",
@@ -131,7 +135,8 @@
         "AfterCardDrawnEarly",
         "AfterPreventingDraw",
         "AfterShuffle"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "SpeedsterPower",
@@ -161,7 +166,8 @@
         "AfterCardChangedPilesLate",
         "AfterCardEnteredCombat",
         "AfterCardGeneratedForCombat"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "CharonsAshes",
@@ -180,7 +186,8 @@
         "AfterCardDrawnEarly",
         "AfterPreventingDraw",
         "AfterShuffle"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "FeelNoPainPower",
@@ -190,7 +197,8 @@
         "AfterBlockGained",
         "AfterModifyingBlockAmount",
         "BeforeBlockGained"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "ForgottenSoul",
@@ -209,7 +217,8 @@
         "AfterCardDrawnEarly",
         "AfterPreventingDraw",
         "AfterShuffle"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "AllIsWellPower",
@@ -219,7 +228,8 @@
         "AfterBlockGained",
         "AfterModifyingBlockAmount",
         "BeforeBlockGained"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "ArsenalPower",
@@ -241,7 +251,8 @@
         "AfterBlockGained",
         "AfterModifyingBlockAmount",
         "BeforeBlockGained"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "Regalite",
@@ -251,7 +262,8 @@
         "AfterBlockGained",
         "AfterModifyingBlockAmount",
         "BeforeBlockGained"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "SmokestackPower",
@@ -267,7 +279,8 @@
         "AfterCardChangedPilesLate",
         "AfterCardEnteredCombat",
         "AfterCardGeneratedForCombat"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "TrashToTreasurePower",
@@ -280,7 +293,8 @@
       "Hook": "AfterCreatureAddedToCombat",
       "Tells": [
         "(not read)"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "PhilosophersStone",
@@ -307,7 +321,8 @@
       "Hook": "AfterDeath",
       "Tells": [
         "AfterModifyingEnergyGain"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "CoveredPower",
@@ -335,7 +350,8 @@
         "AfterModifyingEnergyGain",
         "AfterPreventingDraw",
         "AfterShuffle"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "GuardedPower",
@@ -411,7 +427,8 @@
         "AfterCardEnteredCombat",
         "AfterCardGeneratedForCombat",
         "AfterForge"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "DragonFruit",
@@ -419,7 +436,8 @@
       "OwnersOnly": true,
       "Tells": [
         "(not read)"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "ArtifactPower",
@@ -430,7 +448,8 @@
         "AfterPowerAmountChanged",
         "BeforePowerAmountChanged"
       ],
-      "PowerTold": "ArtifactPower"
+      "PowerTold": "ArtifactPower",
+      "NotIntoTheDeck": true
     },
     {
       "Name": "BeltBuckle",
@@ -574,7 +593,8 @@
         "AfterBlockGained",
         "AfterModifyingBlockAmount",
         "BeforeBlockGained"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "SleightOfFleshPower",
@@ -603,14 +623,16 @@
         "AfterCardDrawnEarly",
         "AfterPreventingDraw",
         "AfterShuffle"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "LizardTail",
       "Hook": "AfterPreventingDeath",
       "Tells": [
         "AfterCurrentHpChanged"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "BiiigHug",
@@ -621,7 +643,8 @@
         "AfterCardChangedPilesLate",
         "AfterCardEnteredCombat",
         "AfterCardGeneratedForCombat"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "StratagemPower",
@@ -631,7 +654,8 @@
         "AfterCardChangedPiles",
         "AfterCardChangedPilesLate",
         "AfterCardEnteredCombat"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "TheAbacus",
@@ -641,7 +665,8 @@
         "AfterBlockGained",
         "AfterModifyingBlockAmount",
         "BeforeBlockGained"
-      ]
+      ],
+      "NotIntoTheDeck": true
     },
     {
       "Name": "WhittlingKnife",

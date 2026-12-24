@@ -2246,6 +2246,13 @@ public sealed class SimState
     /// </summary>
     internal TurnSide SideStarting;
     /// <summary>
+    /// The players taking the extra turn a projection is in (CombatManager's PlayersTakingExtraTurn, decision #906), from its start to its end: they alone
+    /// start and end it, without their pets (StartTurn's creaturesStartingTurn). Null in every other turn, which every player of the side takes. Shared, never changed.
+    /// </summary>
+    internal int[]? ExtraTurnPlayers;
+    /// <summary>The player is among those the players' turn under way is for: everyone, but in an extra turn those taking it.</summary>
+    internal bool TurnIsFor(int player) => ExtraTurnPlayers == null || Array.IndexOf(ExtraTurnPlayers, player) >= 0;
+    /// <summary>
     /// The players' side's powers as their next turn started in a projection (decision #585: Creature.BeforeTurnStart sets each power's AmountOnTurnStart
     /// to its amount, on every creature of the side, before Hook.BeforeSideTurnStart), each player's and each living pet's set by its id: what a hook's
     /// AmountOnTurnStart reads (HookFact.AmountOnTurnStart), 0 for a power put on since. Set as that turn starts, cleared as its start ends (nothing
@@ -2698,7 +2705,7 @@ public sealed class SimState
     /// The creature is among the participants of the side's turn now ending (a SideTurnEnd hook's participants.Contains): a player taking part as
     /// your turn ends, a living enemy as the enemies' turn does (CombatManager.EndEnemyTurnInternal: CreaturesOnCurrentSide).
     /// </summary>
-    public bool EndsTheirTurn(int id) => EnemiesSideNow ? Enemy(id) is { Alive: true } : TakesPart(id);
+    public bool EndsTheirTurn(int id) => EnemiesSideNow ? Enemy(id) is { Alive: true } : TakesPart(id) && TurnIsFor(id);
 
     /// <summary>
     /// The creature is among the participants of the side's turn now starting or ending (a side turn hook's participants.Contains): as the players'
@@ -2707,6 +2714,7 @@ public sealed class SimState
     public bool TakesPartInTheTurn(int id)
     {
         if (SideStarting != TurnSide.Players || !Who.IsPet(id)) return EndsTheirTurn(id);
+        if (ExtraTurnPlayers != null) return false;
         return Player(Who.PetOwnerOf(id)) is { } owner && owner.PetHp(Who.PetKindOf(id)) > 0;
     }
 

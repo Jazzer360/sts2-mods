@@ -441,7 +441,9 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             var move = held.Creature.Monster?.NextMove;
             switch (ProjectedIntentCheck.Held(died, sameMove: move?.Id == held.GameMoveId, cardPlayed))
             {
-                case ProjectedIntentCheck.Hold.EnemyDied: Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionEnemyDied, held.Name); continue;
+                case ProjectedIntentCheck.Hold.EnemyDied:
+                    Telemetry.Audits.Skipped(Telemetry.Audits.Intent, held.Creature.IsAlive ? SkipReason.ProjectionEnemyDied : SkipReason.ProjectionItsEnemyDied, held.Name);
+                    continue;
                 case ProjectedIntentCheck.Hold.MoveChanged: Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionMoveChangedAtTurnStart, held.Name); continue;
                 case ProjectedIntentCheck.Hold.CardPlayed: Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionCardPlayedAtTurnStart, held.Name); continue;
             }
@@ -534,8 +536,8 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
 
     /// <summary>
     /// Your turn ended (<paramref name="frozen"/>: its forecast frozen, so its window will be checked): the held moves whose intents read as they did as
-    /// your turn's play began are due in that window; one your turn changed is left out (a projection follows none of your plays), and every one when
-    /// an enemy died on your turn.
+    /// your turn's play began are due in that window; one your turn changed is left out (a projection follows none of your plays), and so is one whose
+    /// enemy died, or whose hits counted what the enemies do before them where another died (ProjectedIntentCheck.AtTurnEnd, decision #907).
     /// </summary>
     private void LandingsAtTurnEnd(Player me, bool frozen)
     {
@@ -547,18 +549,21 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             foreach (var landing in held) Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ModelsNotRead.Under("projection as it lands"), landing.Name);
             return;
         }
-        if (_aliveAtLanding.Any(creature => !creature.IsAlive))
-        {
-            foreach (var landing in held) Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionEnemyDied, landing.Name);
-            return;
-        }
+        var died = _aliveAtLanding.Any(creature => !creature.IsAlive);
         var targets = combat.PlayerCreatures.ToList();
         var due = new List<Landing>();
         foreach (var landing in held)
         {
-            if (landing.AtPlay is { } atPlay && landing.Creature.Monster?.NextMove is { } move && move.Id == landing.GameMoveId
-                && IntentReading(landing.Creature, move, targets).SequenceEqual(atPlay)) due.Add(landing);
-            else Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionLandedIntentChanged, landing.Name);
+            var alive = landing.Creature.IsAlive;
+            var sameIntent = alive && landing.AtPlay is { } atPlay && landing.Creature.Monster?.NextMove is { } move && move.Id == landing.GameMoveId
+                && IntentReading(landing.Creature, move, targets).SequenceEqual(atPlay);
+            switch (ProjectedIntentCheck.AtTurnEnd(itsEnemyDied: !alive, sameIntent, anotherDied: died, landsAsItReads: landing.AtPlay?.SequenceEqual(landing.Lands) == true))
+            {
+                case ProjectedIntentCheck.LandingHold.Compare: due.Add(landing); break;
+                case ProjectedIntentCheck.LandingHold.ItsEnemyDied: Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionLandedItsEnemyDied, landing.Name); break;
+                case ProjectedIntentCheck.LandingHold.IntentChanged: Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionLandedIntentChanged, landing.Name); break;
+                case ProjectedIntentCheck.LandingHold.AnotherDied: Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionLandedAnotherDied, landing.Name); break;
+            }
         }
         _landingsDue = due;
         _hpLossChanged = BeforeBlockOf == null && HpLossChanged(me, combat);
@@ -583,7 +588,9 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             : null;
         if (all is { } reason)
         {
-            foreach (var landing in due) Telemetry.Audits.Skipped(Telemetry.Audits.Intent, reason, landing.Name);
+            // The dead one itself makes no hit to hold; the others' enemy turn went on without it, which the projection doesn't work out.
+            foreach (var landing in due)
+                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, reason == SkipReason.ProjectionEnemyDied && !landing.Creature.IsAlive ? SkipReason.ProjectionLandedItsEnemyDied : reason, landing.Name);
             return;
         }
         foreach (var landing in due)

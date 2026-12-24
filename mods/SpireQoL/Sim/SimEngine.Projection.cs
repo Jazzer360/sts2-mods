@@ -177,6 +177,8 @@ public static partial class SimEngine
     /// was. Each move's hits on you are read as they land and as its intent reads when your turn starts; where a roll changed them they count only
     /// what's certain (ProjectedHits.Uncertain). What the simulator can't follow there (SimState.Unmodelled, UnmodelledAtTheirTurnEnd, a move whose
     /// code isn't read) leaves the turn unknown.
+    /// An extra turn your side takes as this turn ends (Hook.ShouldTakeExtraTurn: Extra Turn, Pael's Eye) comes before the enemies act: run with no plays
+    /// (TakeExtraTurns, decision #906).
     /// </summary>
     /// <param name="turns">Each forecast turn's moves, by enemy (IntentForecast's turns after the intent on screen, its rules as the game's lambdas
     /// answer now); a living enemy with none that turn (past its first random pick) makes no move the projection counts.</param>
@@ -229,6 +231,8 @@ public static partial class SimEngine
                 if (held != null) HoldTo(branches, held);
             });
             Certainly(branches, uncertain, hitFields, doubts, () => EndOfTurn(branches));
+            // An extra turn that gave is taken before the enemies act (decision #906).
+            TakeExtraTurns(branches, phase => Certainly(branches, uncertain, hitFields, doubts, phase));
             JoinedRolls(branches.States, joining, onBoard, rolling, classRolls, projection, rolledAtAdd: true);
             Certainly(branches, uncertain, hitFields, doubts, () => Fighting(branches, () => EnemyTurnStart(branches)));
             Certainly(branches, uncertain, hitFields, doubts, () => TheirTurn(branches, choices: null, row: null, Rolls));
@@ -917,6 +921,8 @@ public static partial class SimEngine
         var weights = states.Select(state => state.Weight).ToList();
         result.Weight = weights.Sum();
         result.Unmodelled ??= states.Select(state => state.Unmodelled).FirstOrDefault(why => why != null);
+        foreach (var id in result.PlayerIds)
+            if (states.Any(state => state.Player(id)?.ExtraTurnFrom != result.Player(id)?.ExtraTurnFrom)) result.Unmodelled ??= "a roll decides whether an extra turn comes before the enemies act";
         result.UnmodelledAtTheirTurnEnd ??= states.Select(state => state.UnmodelledAtTheirTurnEnd).FirstOrDefault(why => why != null);
         // A creature another branch has and the first doesn't: each branch's as it has it or not, then put in the first's place (decision #601).
         var lacking = LackedByTheFirst(states);
@@ -1394,7 +1400,7 @@ public static partial class SimEngine
                         : branch.Enemies.Skip(branch.EnemiesActing).Count(other => other.AddedBy == choice.EnemyId);
                     if (joined == null || added != null && added != joined) addedKnown = false;
                     added = joined;
-                    if (enemy.LandedUnknown) { unknown = "what comes before its hits isn't followed"; break; }
+                    if (enemy.LandedUnknown) { unknown = branch.Unmodelled is { } reason ? $"what comes before its hits isn't followed: {reason}" : "what comes before its hits isn't followed"; break; }
                     var landed = enemy.LandedOnYou ?? Array.Empty<int>();
                     if (agreed == null) agreed = landed;
                     else if (!agreed.SequenceEqual(landed)) uncertain = "a roll before its hits changes them: only what's certain counts";

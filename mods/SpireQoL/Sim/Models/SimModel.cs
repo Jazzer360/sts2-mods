@@ -708,6 +708,13 @@ public abstract class SimModel
     /// </summary>
     public virtual bool ShouldTakeExtraTurnEarly(SimState state, int owner, int player) => false;
     public virtual bool ShouldTakeExtraTurn(SimState state, int owner, int player) => false;
+    /// <summary>
+    /// Its ShouldTakeExtraTurn answer asks what cards were played (Pael's Eye: none this turn), so in a projected turn, whose plays aren't known, it says
+    /// nothing (SimEngine.TakeExtraTurns, decision #906).
+    /// </summary>
+    public virtual bool ExtraTurnAsksPlays => false;
+    /// <summary>Hook.AfterTakingExtraTurn: the extra turn this listener gave <paramref name="player"/> begins (told to it alone; decision #906).</summary>
+    public virtual IEnumerable<SimState> AfterTakingExtraTurn(SimState state, int owner, int player) => One(state);
     /// <summary>Hook.ShouldAllowHitting: whether <paramref name="creature"/> can be hit and receive powers (Creature.IsHittable, CanReceivePowers). Pure.</summary>
     public virtual bool ShouldAllowHitting(SimState state, int owner, int creature) => true;
     /// <summary>Hook.ShouldPlay: whether <paramref name="play"/>'s card, auto-played, plays (CardCmd.AutoPlay; SimEngine.ShouldPlay asks it: decision #475). Pure.</summary>

@@ -323,7 +323,7 @@ public sealed partial class ProcAudit
 
     /// <summary>
     /// What differs between a predicted state and the one the game left ('<paramref name="what"/>': "after play", "after potion"), each a line: the enemies' HP,
-    /// block, poison, Flutter, stun and intent, your block, HP and max HP, hand (its size, and the cards its end-of-turn picks are among: HandCheck), draws, energy, the powers the simulator keeps as numbers, Osty, your orbs, and each
+    /// block, poison, Flutter, stun and intent, the creatures it brought in (decision #904), your block, HP and max HP, hand (its size, and the cards its end-of-turn picks are among: HandCheck), draws, energy, the powers the simulator keeps as numbers, Osty, your orbs, and each
     /// living teammate's block, HP, energy and orbs.
     /// </summary>
     internal static List<string> StateDifferences(SimState pred, SimState after, IReadOnlyDictionary<Creature, int> ids, IReadOnlyDictionary<Creature, int> afterIds,
@@ -359,6 +359,9 @@ public sealed partial class ProcAudit
                 : enemy.Hits;
             if (!enemy.Stunned && !simEnemy.Stunned && !predHits.SequenceEqual(simEnemy.Hits)) differences.Add($"{what} enemy intent: {name} predicted [{string.Join(", ", predHits)}], actual [{string.Join(", ", simEnemy.Hits)}]");
         }
+        // The creatures it brought in (decision #904: a death's, as Infested's Wrigglers): as many, each in its slot with its HP, block and powers.
+        if (JoinedCheck.AfterAPlay(pred, ids.Values.ToHashSet(), after, ids.Keys.Where(afterIds.ContainsKey).Select(creature => afterIds[creature]).ToHashSet()) is { } joined)
+            differences.Add($"{what} joined creature: {joined}");
         var player = pred.You;
         var simPlayer = after.You;
         // "after play cards in hand": its own name after the check's (a parameter named what, as it once was, hid the check's).

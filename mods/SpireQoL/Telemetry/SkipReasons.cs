@@ -105,6 +105,7 @@ public sealed partial class SkipReason
     public static readonly SkipReason ProjectionCardPlayedAfter = Gap("projection: a card was played once the enemy turn began", IntentItem);
     public static readonly SkipReason ProjectionTeammatePlayed = Gap("projection: a teammate's card was played as the turn ended", MultiplayerItem);
     public static readonly SkipReason ProjectionEnemyDied = Gap("projection: an enemy died, which a projection doesn't work out", IntentItem);
+    public static readonly SkipReason ProjectionItsEnemyDied = NothingToCheck("projection: the enemy died before your turn's play began", "a dead enemy shows no intent");
     public static readonly SkipReason ProjectionMoveNotGiven = Gap("projection: the move rolled isn't one the forecast gave (a stun, a move set)", IntentItem);
     // Between the roll and your turn's play, where the rolled moves' intents are held to the projection (decision #869).
     public static readonly SkipReason ProjectionCardPlayedAtTurnStart = Gap("projection: a card was played as your turn started", IntentItem);
@@ -118,10 +119,14 @@ public sealed partial class SkipReason
     public static readonly SkipReason ProjectionLandedUnknown = Gap("projection as it lands", IntentItem);
     public static readonly SkipReason ProjectionLandedIntentChanged = NothingToCheck("projection as it lands: its intent changed during your turn",
         "the board changed it on your turn (your plays), which a projection leaves out: the forecast shows what lands then");
+    public static readonly SkipReason ProjectionLandedItsEnemyDied = NothingToCheck("projection as it lands: its enemy died first", "a dead enemy makes no hit");
+    public static readonly SkipReason ProjectionLandedAnotherDied = NothingToCheck("projection as it lands: another enemy died on your turn, and what the enemies do before its hits was part of them",
+        "the board changed on your turn (your plays), which a projection leaves out: the forecast shows what lands then");
     public static readonly SkipReason ProjectionLandedYouDied = NothingToCheck("projection as it lands: you died first", "the enemy turn stopped at your death");
     public static readonly SkipReason ProjectionExtraTurn = Gap("projection: an extra turn (no enemy turn, so no move rolled)", ExtraTurnItem);
     public static readonly SkipReason ProjectionLandedExtraTurn = Gap("projection as it lands: an extra turn (no enemy turn to compare)", ExtraTurnItem);
-    public static readonly SkipReason ProjectionLandedCardPlayed = Gap("projection as it lands: a card was played as your turn ended", IntentItem);
+    public static readonly SkipReason ProjectionLandedCardPlayed = NothingToCheck("projection as it lands: a card was played as your turn ended",
+        "the card came from the hand that turn drew, which no one knows a turn ahead: one of your plays, which a projection leaves out");
     public static readonly SkipReason ProjectionLandedRedirected = Gap("projection as it lands: another creature took a share of its hit that can't be read (a hit on a pet itself; Osty or Wuppy on main, or one whose redirect hook isn't told)", IntentItem);
     public static readonly SkipReason ProjectionLandedHpLossUnread = Gap("projection as it lands: main records no hit's damage before its HP-loss changes, and one in the fight can act on a hit on you", IntentItem);
     public static readonly SkipReason MoveRulesUnread = Gap("the enemy's move rules couldn't be read", IntentItem);
