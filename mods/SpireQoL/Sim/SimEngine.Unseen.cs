@@ -25,6 +25,12 @@ public static partial class SimEngine
         if (state.Player(player)?.Unseen is { } unseen) state.MutablePlayer(player).Unseen = unseen.WithUnknown(UnseenChangedWhy);
     }
 
+    /// <summary>A play changed what the cards a teammate's hand could hold cost: only which is the cheapest isn't known any more (Simpleton's pick: any of them).</summary>
+    private static void UnseenCostsChanged(SimState state, int player)
+    {
+        if (state.Player(player)?.Unseen is { CostsUnknown: false } unseen) state.MutablePlayer(player).Unseen = unseen with { CostsUnknown = true };
+    }
+
     /// <summary>
     /// One auto-play from a teammate's hand whose cards aren't known (Stampede's, Simpleton's; decision #892): each card the hand could hold and the pick could
     /// take (SimPlayer.Unseen) followed as its own branches, and no play at all where their hand could hold none. Which it is depends on their hand and a roll,
@@ -93,7 +99,7 @@ public static partial class SimEngine
             else others += card.Count;
         }
         maybeNone = others >= held;
-        if (!cheapest) return options;
+        if (!cheapest || unseen.CostsUnknown) return options;
         // The lowest live cost (SimpletonPower's GroupBy): a card is it only where the rest of the hand could all cost as much or more. A cost not known for
         // certain leaves every card one it could be.
         var costs = options.Select(card => HandCost(state, player, card.Card)).ToList();
@@ -107,6 +113,32 @@ public static partial class SimEngine
             if (beside >= held) cheapestOf.Add(options[i]);
         }
         return cheapestOf;
+    }
+
+    /// <summary>
+    /// A take from a hand whose cards aren't known that takes only some kind of them (TakeFromHandAction.AnyNumber, decision #922): none to as many as it could,
+    /// each a branch. What the hand holds is no roll, so it's recorded as the pick is (SimState.Choices): a chance over it is a range.
+    /// </summary>
+    private static IEnumerable<SimState> TakeAnyNumber(SimState state, int player, TakeFromHandAction take)
+    {
+        var inHand = InHand(state, player);
+        var most = take.Way == HandTakeWay.Each ? inHand : Math.Min(take.Most, inHand);
+        var key = new BranchKey();
+        key.Add(-906); key.Add(player); key.Add(most);
+        foreach (var choice in state.Choices) { key.Add(choice.Point); key.Add(choice.Option); }
+        var weight = state.Weight / (most + 1);
+        var choices = state.Choices;
+        var result = new List<SimState>();
+        for (var count = 0; count <= most; count++)
+        {
+            var branch = state.Branch(last: count == most);
+            branch.Weight = weight;
+            if (most > 0) branch.Choices = [..choices, new SimChoice(key.Value, count, most + 1)];
+            branch.PlayTaken = 0;
+            if (count == 0) result.Add(branch);
+            else result.AddRange(TakeFromHand(branch, take with { AnyNumber = false, Way = HandTakeWay.Pick, Most = count }));
+        }
+        return result;
     }
 
     /// <summary>About the branches this pick would leave: its options and the ones picked before it, each at any hittable enemy.</summary>

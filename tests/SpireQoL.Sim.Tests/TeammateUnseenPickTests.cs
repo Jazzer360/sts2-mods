@@ -215,6 +215,54 @@ public class TeammateUnseenPickTests
     }
 
     [Fact]
+    public void AnUpgradeOfTheirWholeHandIsWhatTheBoardReadOfTheCardsUpgraded()
+    {
+        // Decision #922: Blessing of the Forge thrown at them, the cards their hand could hold read upgraded beside them: a Strike+ (9) for the Strike (6).
+        var before = Unseen(others: 0, (Attack("Strike", damage: 6, cost: 1, targets: [1]), 4));
+        var after = Unseen(others: 0, (Attack("Strike", damage: 9, cost: 1, targets: [1]), 4));
+        var state = Board(hand: 3, stampede: 1, before, Enemy(id: 1, hp: 9, hits: 4));
+        SimEngine.UpgradeCards(state, Mate, UpgradedPiles.Hand, "Blessing of the Forge", unseen: new UnseenUpgrade(before, after));
+        var outcome = SimEngine.Run(state);
+        Assert.False(outcome.AnyUnmodelled);
+        Assert.True(outcome.DeadInAll(enemyId: 1));
+        // Their hand no longer as the board read it (a card drawn since): not followed.
+        state = Board(hand: 3, stampede: 1, before with { Others = 1 }, Enemy(id: 1, hp: 9, hits: 4));
+        SimEngine.UpgradeCards(state, Mate, UpgradedPiles.Hand, "Blessing of the Forge", unseen: new UnseenUpgrade(before, after));
+        Assert.Equal(new[] { SimEngine.UnseenChangedWhy }, SimEngine.Run(state).UnmodelledReasons);
+    }
+
+    [Fact]
+    public void CostsChangedInTheirHandLeaveWhichIsCheapestToAnyOfTheCards()
+    {
+        // Simpleton plays the cheapest: a Strike at 1 before a Bash at 2 where their hand holds both for certain. One of them free this turn, it could be either.
+        SimState Simple(bool changed)
+        {
+            var unseen = Unseen(others: 0, (Attack("Strike", damage: 6, cost: 1, targets: [1]), 1), (Attack("Bash", damage: 8, cost: 2, targets: [1]), 1));
+            var state = Board(hand: 2, stampede: 0, unseen with { CostsUnknown = changed }, Enemy(id: 1, hp: 100, hits: 4));
+            state.Teammates[0].Simpleton = 1;
+            return state;
+        }
+        Assert.Equal(new[] { 94 }, SimEngine.Run(Simple(changed: false)).Branches.Select(branch => branch.Enemy(id: 1)!.Hp).Distinct());
+        var outcome = SimEngine.Run(Simple(changed: true));
+        Assert.False(outcome.AnyUnmodelled);
+        Assert.Equal(new[] { 92, 94 }, outcome.Branches.Select(branch => branch.Enemy(id: 1)!.Hp).Distinct().Order());
+    }
+
+    [Fact]
+    public void ATakeOfSomeKindFromTheirHandIsNoneToAllOfIt()
+    {
+        // Second Wind in a teammate's hand of three: how many of the other two are not Attacks is not known, so 3 block for none, one or two of them.
+        var play = new SimPlay { Name = "Second Wind", HandCard = SimUnseenCards.HandId, HandDelta = -1, Card = new SimCardPlay(new SimCard("SecondWind", SimCardType.Skill), Mate, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: true) };
+        play.Body.Add(new TakeFromHandAction(HandTakeWay.Each) { Event = CardEvent.Exhausted, AnyNumber = true, EachCard = new SimAction[] { new GainBlockAction(Times: 1, Base: 3, SimProps.Move) { To = Mate } } });
+        var unseen = Unseen(others: 0, (new SimHandCard { Id = SimUnseenCards.HandId, Name = "SecondWind", Cost = 1, Plays = { play } }, 3));
+        var state = Board(hand: 3, stampede: 0, unseen, Enemy(id: 1, hp: 100));
+        state.Teammates[0].Simpleton = 1;
+        var outcome = SimEngine.Run(state);
+        Assert.False(outcome.AnyUnmodelled);
+        Assert.Equal(new[] { (0, 0), (1, 3), (2, 6) }, outcome.Branches.Select(branch => (branch.Teammates[0].ExhaustPile, branch.Teammates[0].Block)).Distinct().Order());
+    }
+
+    [Fact]
     public void ACardOfTheirHandAfflictedAsItsDrawnLeavesThePickUnknown()
     {
         // Chains of Binding on them (decision #891): a card they draw is Bound, and which of the cards their hand could hold it is nobody else knows, so

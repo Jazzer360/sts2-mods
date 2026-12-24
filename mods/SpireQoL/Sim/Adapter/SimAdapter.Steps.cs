@@ -497,8 +497,8 @@ public static partial class SimAdapter
         var none = (new List<SimAction>(), (ProgramCondition?)null);
         // A shape of a translated command its translation doesn't follow (a creature other than the one its case reads): unknown where it runs.
         if (ShapeNotFollowed(command, play.Program) is { } shape) return (new List<SimAction> { new NotModelledAction($"{command.Command.FullName}: {shape}") }, null);
-        // A potion thrown at a teammate acting on their cards: their piles aren't simulated (ActsOnCards).
-        if (play.Card == null && Who.TeammateIndex(play.AllyId) >= 0 && ActsOnCards(command)) return (Unknown(play, $"{command.Command.FullName} on a teammate's cards: not followed"), null);
+        // On the cards of the teammate it's aimed at (a potion thrown at them, Tutor): their hand and piles by count.
+        if (ActsOnTheirCards(command, play)) return TheirCardsFrom(found, play);
         switch (command.Command.DeclaringType, command.Command.Name)
         {
             case ("DamageCmd", "Attack"):
@@ -816,7 +816,7 @@ public static partial class SimAdapter
 
     /// <summary>
     /// The player the play is aimed at (cardPlay.Target.Player; a potion's OnUse target.Player, read as a play: Blessing of the Forge's hand): a card's
-    /// is a teammate, whose piles aren't simulated; a potion's is you, or a teammate it's thrown at, unknown before any translation (ActsOnCards).
+    /// is a teammate, whose cards are followed by how many they hold (TheirCardsAction); a potion's is you, or a teammate it's thrown at.
     /// </summary>
     private static bool IsTargetsPlayer(ProgramValue? whose) => StepValues.Unstored(whose)?.ToString() is "cardPlay.Target.Player" or "target.Player";
 
@@ -1250,7 +1250,7 @@ public static partial class SimAdapter
 
     /// <summary>How many rounds the step's loops go on the board, each but the ones it acts on each item of (Rally's players, Piercing Wail's enemies).</summary>
     private static int RoundsOf(CardEffects.Found found, StepPlay play, Func<LoopStep, bool>? skip = null) =>
-        found.Loops.Where(loop => skip == null || !skip(loop)).Aggregate(1, (times, loop) => times * ProgramEvaluator.Rounds(loop, play.Board, play.Program));
+        found.Loops.Where(loop => skip == null || !skip(loop)).Aggregate(1, (times, loop) => times * ProgramEvaluator.Rounds(loop, play.Aiming, play.Program));
 
     /// <summary>The loop goes over the players on your side (GetTeammatesOf: you and your teammates).</summary>
     private static bool OverPlayers(LoopStep loop) => CardEffects.OverYourSide(loop);
@@ -1262,7 +1262,7 @@ public static partial class SimAdapter
     /// </summary>
     private static List<int> PlayersIn(ProgramValue? items, StepPlay play)
     {
-        var mates = Teammates(play.Me, play.Combat);
+        var others = OthersOf(play);
         var players = new List<int>();
         if (items != null && ProgramEvaluator.Items(items, play.Board, play.Program) is { } creatures)
         {
@@ -1271,15 +1271,33 @@ public static partial class SimAdapter
             {
                 if ((item as Creature ?? (item as Player)?.Creature) is not { } creature) continue;
                 if (ReferenceEquals(creature, play.Me.Creature)) players.Add(Who.You);
-                else if (mates.FindIndex(mate => ReferenceEquals(mate.Creature, creature)) is var teammateIndex and >= 0) players.Add(Who.Teammate(teammateIndex));
+                else if (others.Find(other => ReferenceEquals(other.Player.Creature, creature)) is { Player: not null } other) players.Add(other.Id);
             }
             return players;
         }
         players.Add(Who.You);
-        for (var teammateIndex = 0; teammateIndex < mates.Count; teammateIndex++)
-            if (mates[teammateIndex].Creature is { IsAlive: true }) players.Add(Who.Teammate(teammateIndex));
+        players.AddRange(others.Where(other => other.Player.Creature is { IsAlive: true }).Select(other => other.Id));
         return players;
     }
+
+    /// <summary>
+    /// The players beside the one whose card it is, each with the simulator's id for them (decision #923). A play is translated from its owner's side, who is
+    /// Who.You in it until it's given to them (ToOwner); so a teammate's card, which can reach you too (Plot, Rally, One for All played by their Simpleton),
+    /// names you YouBeside, and the other teammates by their places among yours, not among theirs.
+    /// </summary>
+    private static List<(Player Player, int Id)> OthersOf(StepPlay play) => OthersOf(play.Me, play.Owner, play.Combat, play.Ids);
+
+    private static List<(Player Player, int Id)> OthersOf(Player me, int owner, ICombatState combat, IReadOnlyDictionary<Creature, int> ids)
+    {
+        var you = owner != Who.You && ids is BoardIds { You: { } viewer } ? viewer : me;
+        return Teammates(me, combat).ConvertAll(other => (other, ReferenceEquals(other, you) ? YouBeside : Who.Teammate(TeammateIndex(other.Creature, you, combat))));
+    }
+
+    /// <summary>You, in a teammate's card's play while it's translated from their side (OthersOf): Who.You once it's given to them (ToOwner). No creature's id.</summary>
+    private const int YouBeside = int.MinValue + 2;
+
+    /// <summary>The creature of one of the play's players, as its translation names them.</summary>
+    private static Creature? CreatureOf(StepPlay play, int player) => player == Who.You ? play.Me.Creature : OthersOf(play).Find(other => other.Id == player).Player?.Creature;
 
     /// <summary>The players of your side the step's loop goes over (PlayersIn of its innermost loop over them).</summary>
     private static List<int> PlayersOf(CardEffects.Found found, StepPlay play) => PlayersIn(found.Loops.LastOrDefault(OverPlayers)?.Items, play);
@@ -1662,8 +1680,7 @@ public static partial class SimAdapter
         if (creature == null) return null;
         if (ReferenceEquals(creature, play.Me.Creature)) return Who.You;
         if (play.Ids.TryGetValue(creature, out var enemyId)) return enemyId;
-        var index = Teammates(play.Me, play.Combat).FindIndex(mate => ReferenceEquals(mate.Creature, creature));
-        return index >= 0 ? Who.Teammate(index) : null;
+        return OthersOf(play).Find(other => ReferenceEquals(other.Player.Creature, creature)) is { Player: not null } beside ? beside.Id : null;
     }
 
     private static List<SimAction> Unknown(StepPlay play, string why) => new() { new NotModelledAction($"{play.Name}: {why}") };
@@ -1718,10 +1735,9 @@ public static partial class SimAdapter
         if (IsEach(gainer) && found.Loops.Any(OverPlayers))
         {
             var actions = new List<SimAction>();
-            var mates = Teammates(play.Me, play.Combat);
             foreach (var player in PlayersOf(found, play))
             {
-                var creature = player == Who.You ? play.Me.Creature : mates[Who.TeammateIndex(player)].Creature;
+                var creature = CreatureOf(play, player);
                 if (creature != null && BlockFor(found, play, gains, player, creature) is { } block) actions.Add(block);
             }
             return actions;
@@ -2095,7 +2111,7 @@ public static partial class SimAdapter
     /// (ReadModels.CheckedByOtherCode, decision #312: Cruelty, which Vulnerable's damage reads), kept as a power with no behaviour of its own where
     /// nothing models it, so that code finds it. Stampede and Simpleton, kept by name until decision #756 read them, are read models.
     /// </summary>
-    private static bool Simulated(string simPowerName) =>
+    internal static bool Simulated(string simPowerName) =>
         SimModels.Has(simPowerName) || ReadModels.ReadWholeAtReview.Contains(simPowerName) || ReadModels.CheckedByOtherCode.Contains(simPowerName);
 
     /// <summary>What an unknown power amount says: the step's amount isn't one the adapter reads (the card scan and PowerAmountTests hold every card to none).</summary>
@@ -2182,11 +2198,9 @@ public static partial class SimAdapter
             ?? (play.AllyId == Who.You && IsTarget(ValueAt(command, 2)) ? new CardEffects.DrawForYou(command, found.Condition, found.Loops.Where(loop => !OverPlayers(loop)).ToList()) : null);
         if (yours != null && (players == null || players.Contains(Who.You))) actions.AddRange(YourDraws(yours, play));
         var cards = Number(play, ValueAt(command, 1), Sts2State.Var(play.Model, ValueKeys.Cards));
-        var mates = Teammates(play.Me, play.Combat);
-        for (var teammateIndex = 0; teammateIndex < mates.Count; teammateIndex++)
+        foreach (var (other, who) in OthersOf(play))
         {
-            if (mates[teammateIndex].Creature is not { IsAlive: true } mate) continue;
-            var who = Who.Teammate(teammateIndex);
+            if (other.Creature is not { IsAlive: true } mate) continue;
             if (players != null ? !players.Contains(who) : yours != null || mate != play.Ally) continue;
             // Their draws (decision #730): the simulator bounds them by their hand's room and their piles' counts as it runs (SimEngine.DrawCounted), so a
             // replay's second play finds what the first drew, and their draw pile running out shuffles their discard pile in between draws.
@@ -2238,18 +2252,14 @@ public static partial class SimAdapter
         if (IsOwnerPlayer(whom)) return new List<SimAction> { Gain(play.Owner) };
         if (IsTarget(whom)) return Who.IsPlayer(play.AllyId) ? new List<SimAction> { Gain(play.AllyId) } : new List<SimAction>();
         if (!IsEach(whom) || !found.Loops.Any(OverPlayers)) return new List<SimAction> { new NotModelledAction($"{play.Name} gives energy to a player its translation doesn't name ({whom})") };
-        // Teammates are numbered from your side: a teammate's own card (Howl from Beyond) giving you energy isn't followed (it'd need their
-        // numbering of the players).
-        var players = PlayersOf(found, play);
-        return players.Where(player => player == Who.You || play.Owner == Who.You).Select(player => (SimAction)Gain(player == Who.You ? play.Owner : player)).ToList();
+        return PlayersOf(found, play).Select(player => (SimAction)Gain(player == Who.You ? play.Owner : player)).ToList();
     }
 
     // ---------------------------------------------------------------- Osty and heals
 
     /// <summary>
     /// OstyCmd.Summon(choiceContext, summoner, amount, source): its amount (the card value its third argument names) for the player its second
-    /// argument names: you (base.Owner), or each player of your side its loop goes over (Legion of Bone: each, a teammate's own card only for
-    /// itself, as a teammate's numbering isn't followed). Its loops' other rounds repeat it.
+    /// argument names: you (base.Owner), or each player of your side its loop goes over (Legion of Bone: each). Its loops' other rounds repeat it.
     /// </summary>
     private static List<SimAction> SummonsFrom(CardEffects.Found found, StepPlay play)
     {
@@ -2268,7 +2278,7 @@ public static partial class SimAdapter
                 for (var round = 0; round < rounds; round++) actions.Add(new SummonAction(amount) { Player = play.AllyId });
         }
         else if (overPlayers != null)
-            foreach (var player in PlayersIn(overPlayers.Items, play).Where(player => player == Who.You || play.Owner == Who.You))
+            foreach (var player in PlayersIn(overPlayers.Items, play))
                 for (var round = 0; round < rounds; round++) actions.Add(new SummonAction(amount) { Player = player == Who.You ? play.Owner : player });
         else actions.Add(new NotModelledAction($"{play.Name} summons for a player its translation doesn't name ({summoner})"));
         return actions;
@@ -2359,11 +2369,11 @@ public static partial class SimAdapter
             }
             case "AddSlots" or "RemoveSlots":
             {
-                // Slots for the player it's aimed at (Potion of Capacity's target.Player): yours when that's you; a teammate's orb slots aren't followed.
-                if (IsTarget(ValueAt(command, 0)) && play.AllyId != Who.You)
-                    return Who.IsPlayer(play.AllyId) ? (Unknown(play, "orb slots for a teammate: not followed"), null) : none;
+                // Slots for the player it's aimed at (Potion of Capacity's target.Player), or the play's owner.
+                var slotsOf = IsTarget(ValueAt(command, 0)) ? play.AllyId : play.Owner;
+                if (!Who.IsPlayer(slotsOf)) return none;
                 var slots = (command.Command.Name == "RemoveSlots" ? -1 : 1) * Number(play, ValueAt(command, 1), fallback: 1) * RoundsOf(found, play);
-                return slots != 0 ? (new List<SimAction> { new OrbAction(OrbAction.Op.Slots) { Slots = slots } }, null) : none;
+                return slots != 0 ? (new List<SimAction> { new OrbAction(OrbAction.Op.Slots) { Slots = slots, To = slotsOf } }, null) : none;
             }
         }
         return none;
@@ -2753,8 +2763,20 @@ public static partial class SimAdapter
         if (MadeCards.Of(play.Type).FirstOrDefault(make => ReferenceEquals(make.Found?.Command, found.Command)) is not { } make)
             return new List<SimAction> { new NotModelledAction($"{play.Name} makes cards its translation can't read ({found.Command.Command.FullName})") };
         if (make.By == MadeCards.Way.Forged)
-            return MadeCards.HasBlade(play.Model) ? new List<SimAction>()
-                : new List<SimAction> { new FirstPlayOnly(new SimAction[] { new CardEventAction(CardEvent.Generated, Count: 1) { Indirect = true, JoinsHand = true, Card = MadeSimCard(make.Card) } }) };
+        {
+            // For the player it names (King's Courage's target.Player, who makes it too), or the play's owner.
+            var forger = IsTargetsPlayer(ValueAt(found.Command, 1)) && Who.IsPlayer(play.AllyId) ? play.AllyId : play.Owner;
+            var maker = forger == play.Owner ? play.Me : play.Ally?.Player;
+            // HammerTimePower.AfterForge (the one listener of it): its owner's forge is every other living player's too (decision #925).
+            var forging = new List<(int? Id, Player? Player)> { (forger == play.Owner ? null : forger, maker) };
+            if (maker?.Creature.HasPower<HammerTimePower>() == true)
+                foreach (var player in new[] { play.Me }.Concat(Teammates(play.Me, play.Combat)))
+                    if (!ReferenceEquals(player, maker) && player.Creature is { IsAlive: true })
+                        forging.Add((ReferenceEquals(player, play.Me) ? null : IdOf(player.Creature, play), player));
+            var blades = forging.Where(each => each.Id == null && each.Player == maker ? !MadeCards.HasBlade(play.Model) : each.Player == null || !MadeCards.HasBlade(each.Player))
+                .Select(each => (SimAction)new CardEventAction(CardEvent.Generated, Count: 1) { Indirect = true, JoinsHand = true, Player = each.Id, Card = MadeSimCard(make.Card) }).ToArray();
+            return blades.Length == 0 ? new List<SimAction>() : new List<SimAction> { new FirstPlayOnly(blades) };
+        }
         // A list of cards whose count its code doesn't give (filled by calls that aren't steps: Orobic Acid's AddRange of three factories' cards):
         // unknown where it runs, never one.
         if (found.Command.Command.Name == "AddGeneratedCardsToCombat" && make.PerCall == null && make.FilledBy == null)
@@ -2786,6 +2808,8 @@ public static partial class SimAdapter
                 return Unknown(play, $"{found.Command.Command.FullName} into the {make.Pile} pile at a place the simulation doesn't follow ({make.Position?.ToString() ?? "not read"})");
         }
         var pileCard = intoPile != null && make.Cloned ? ClonedPileCard(play) : null;
+        // A potion's pool is the one of the player it's used on (Attack Potion's player.Character.CardPool: the teammate it's thrown at).
+        var pool = make.Card != null ? null : play.Card == null && IsTarget(make.For) && play.Ally?.Player is { } drinker ? MadePoolFor(make.Pool, drinker.Character) : MadePoolOf(make.Pool, play.Model);
         var actions = new List<SimAction>();
         foreach (var player in MadeFor(make, found, play))
         {
@@ -2793,7 +2817,7 @@ public static partial class SimAdapter
             var yours = player == play.Owner;
             actions.Add(new CardEventAction(CardEvent.Generated, count)
             {
-                Card = MadeSimCard(make.Card), Pool = make.Card == null ? MadePoolOf(make.Pool, play.Model) : null, Indirect = true, CountFrom = from, Player = creator == play.Owner ? null : creator, JoinsHand = intoHand,
+                Card = MadeSimCard(make.Card), Pool = pool, Indirect = true, CountFrom = from, Player = creator == play.Owner ? null : creator, JoinsHand = intoHand,
                 YouMaySkip = intoHand && MadeCards.YouMaySkip(make),
                 IntoHandOf = intoHand && player != creator ? player : null,
                 TakenBy = yours ? takenBy : Array.Empty<string>(),
@@ -2991,7 +3015,7 @@ public static partial class SimAdapter
     /// </summary>
     private static IEnumerable<int> MadeFor(MadeCards.Make make, CardEffects.Found found, StepPlay play)
     {
-        if (IsEach(make.For) && found.Loops.Any(OverPlayers)) return PlayersOf(found, play);
+        if (IsEach(make.For) && found.Loops.Any(OverPlayers)) return PlayersOf(found, play).Select(player => player == Who.You ? play.Owner : player);
         if (IsTarget(make.For)) return Who.IsPlayer(play.AllyId) ? new[] { play.AllyId } : Array.Empty<int>();
         return new[] { play.Owner };
     }

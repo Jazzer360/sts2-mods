@@ -404,7 +404,7 @@ public static partial class SimEngine
         state.DrawnCardLeftHand = true;
         // The copy drawn plays (from your hand: it's there once drawn), so its plays are its own.
         var ownPlays = auto.CopyWithId(id).Plays;
-        var plays = AtAHittableEnemy(state, ownPlays);
+        var plays = AtAnyTarget(state, ownPlays);
         // A listener's ShouldPlay says no (Sloth or Velvet Choker past its limit, decision #475): to the discard pile unplayed (CardCmd.AutoPlay).
         var refused = RefusesToPlay(state, ownPlays);
         var simPlayer = state.MutablePlayer(player);
@@ -1180,9 +1180,9 @@ public static partial class SimEngine
         if (RefusesToPlay(state, built.Plays)) return Unplayed(built);
         var target = state.CurrentPlay?.Target ?? Who.None;
         // At the target it's given, alive or not (CardCmd.AutoPlay picks one only when it's given none).
-        var plays = atPlayTarget && !(built.Plays.Count == 1 && built.Plays[0].TargetId < 0)
+        var plays = atPlayTarget && !AimedAtNoOne(built.Plays)
             ? built.Plays.Where(play => play.TargetId == target).ToList()
-            : AtAHittableEnemy(state, built.Plays);
+            : AtAnyTarget(state, built.Plays);
         if (atPlayTarget && plays.Count == 0 && built.Plays.Count > 0)
         {
             if (player == Who.You) state.AutoPlayed++;

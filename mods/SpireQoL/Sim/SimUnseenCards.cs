@@ -11,6 +11,9 @@ public enum SimUnseenPlace { MaybeInHand, DrawPile, DiscardPile, InPlay }
 /// <summary>So many of a teammate's cards of one kind (<paramref name="Kind"/>: its number in the list, the same through a run) in one place, as the card plays from their hand.</summary>
 public sealed record SimUnseenCard(int Kind, SimHandCard Card, int Count, SimUnseenPlace Place);
 
+/// <summary>What an upgrade of a teammate's whole hand makes of the cards it could hold: <paramref name="After"/>, where they're still as the board had them (<paramref name="Before"/>).</summary>
+public sealed record UnseenUpgrade(SimUnseenCards Before, SimUnseenCards After);
+
 /// <summary>
 /// The cards a teammate's hand could hold, as another player knows them (decision #892): what an end-of-turn auto-play from a hand left out of what's shown
 /// (Stampede's, Simpleton's; decision #25) picks from. Every card of theirs that wasn't seen leaving their hand for good, whichever pile it's in, so it's the
@@ -42,6 +45,10 @@ public sealed record SimUnseenCards(IReadOnlyList<SimUnseenCard> Cards)
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Played { get; init; }
 
+    /// <summary>What their hand's cards cost changed in this simulation (one free this turn): which of them is the cheapest isn't known.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CostsUnknown { get; init; }
+
     internal SimUnseenCards WithUnknown(string why) => Unknown != null ? this : this with { Unknown = why };
 
     /// <summary>The cards in the places <paramref name="moves"/> names in the place it gives for them, one entry a kind and place, in the kinds' order.</summary>
@@ -69,6 +76,12 @@ public sealed record SimUnseenCards(IReadOnlyList<SimUnseenCard> Cards)
         if (!joins && UnknownInDrawPile == null) return this;
         return this with { Cards = joins ? Moved(place => place == SimUnseenPlace.DrawPile ? SimUnseenPlace.MaybeInHand : place) : Cards, Unknown = Unknown ?? UnknownInDrawPile };
     }
+
+    /// <summary>Their whole hand left it: none of the cards it could hold is there, but any may be drawn again from a pile of theirs.</summary>
+    internal SimUnseenCards HandGone() => this with
+    {
+        Cards = Moved(place => place == SimUnseenPlace.MaybeInHand ? SimUnseenPlace.DrawPile : place), Unknown = null, UnknownInDrawPile = UnknownInDrawPile ?? Unknown,
+    };
 
     /// <summary>Their discard pile was shuffled into their draw pile.</summary>
     internal SimUnseenCards Shuffled() => this with
@@ -115,9 +128,19 @@ public sealed record SimUnseenCards(IReadOnlyList<SimUnseenCard> Cards)
         return this with { Cards = next };
     }
 
+    /// <summary>The same cards in the same places, by what tells two states apart.</summary>
+    internal bool SameAs(SimUnseenCards other)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        var (mine, theirs) = (new BranchKey(), new BranchKey());
+        Hash(ref mine);
+        other.Hash(ref theirs);
+        return mine.Value == theirs.Value;
+    }
+
     internal void Hash(ref BranchKey key)
     {
-        key.Add(-892); key.Add(Others); key.Add(OthersDiscarded); key.Add(Played ? 1 : 0);
+        key.Add(-892); key.Add(Others); key.Add(OthersDiscarded); key.Add((Played ? 1 : 0) + (CostsUnknown ? 2 : 0));
         key.Add(Unknown == null ? 0 : Unknown.GetHashCode()); key.Add(UnknownInDrawPile == null ? 0 : 1); key.Add(UnknownInDiscardPile == null ? 0 : 1);
         for (var i = 0; i < Cards.Count; i++) { key.Add(Cards[i].Kind * 8L + (int)Cards[i].Place); key.Add(Cards[i].Count); }
     }

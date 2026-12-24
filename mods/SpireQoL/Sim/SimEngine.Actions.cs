@@ -438,15 +438,15 @@ public static partial class SimEngine
 
     /// <summary>
     /// A count the action reads on the state as it runs (decision #189): the number it gives, the cards the play's last take took, or the
-    /// room in the play owner's hand now.
+    /// room in the play owner's hand now (<paramref name="handOf"/>'s, where the cards are for another player).
     /// </summary>
-    internal static int CountOf(SimState state, SimCount from, int given)
+    internal static int CountOf(SimState state, SimCount from, int given, int? handOf = null)
     {
         switch (from)
         {
             case SimCount.CardsTaken: return state.PlayTaken;
             case SimCount.HandRoom:
-                var owner = state.CurrentPlay?.Owner ?? Who.You;
+                var owner = handOf ?? state.CurrentPlay?.Owner ?? Who.You;
                 return state.Player(owner) is { } player ? Math.Min(given, RoomFor(state, player, given)) : given;
             default: return given;
         }
@@ -478,6 +478,7 @@ public static partial class SimEngine
         var owner = state.CurrentPlay?.Owner ?? Who.You;
         var player = state.Player(owner);
         if (player == null) return new[] { state };
+        if (take.AnyNumber) return TakeAnyNumber(state, owner, take);
         int count;
         CardEvent? cardEvent = take.Event;
         if (take.FromDrawPile)
@@ -1385,11 +1386,11 @@ public static partial class SimEngine
     /// The whole hand: what was in it is gone too (its Burns, its Ethereal cards, what Stampede could pick, what acts when exhausted).
     /// Which cards go when it isn't the whole hand isn't kept, but how many is.
     /// </summary>
-    private static void RunLeaveHand(SimState state, LeaveHandAction leave, bool picked = false, SimCopyPile wholeTo = SimCopyPile.Unknown)
+    private static void RunLeaveHand(SimState state, LeaveHandAction leave, bool picked = false, SimCopyPile wholeTo = SimCopyPile.Unknown, int? owner = null)
     {
-        var owner = state.CurrentPlay?.Owner ?? Who.You;
-        if (state.Player(owner) == null) return;
-        var player = state.MutablePlayer(owner);
+        var handOf = owner ?? state.CurrentPlay?.Owner ?? Who.You;
+        if (state.Player(handOf) == null) return;
+        var player = state.MutablePlayer(handOf);
         var inHand = Math.Max(0, player.HandCount - player.PlayingFromHand);
         player.HandCount -= leave.Whole ? inHand : Math.Min(leave.Count, inHand);
         if (!leave.Whole)
@@ -2593,7 +2594,7 @@ public static partial class SimEngine
     private static IEnumerable<SimState> CardEvents(SimState state, CardEventAction cardEventAction)
     {
         var player = cardEventAction.Player ?? state.CurrentPlay?.Owner ?? Who.You;
-        var count = CountOf(state, cardEventAction.CountFrom, cardEventAction.Count);
+        var count = CountOf(state, cardEventAction.CountFrom, cardEventAction.Count, cardEventAction.IntoHandOf);
         IEnumerable<SimState> states = new[] { state };
         for (var i = 0; i < count; i++) states = Then(states, branch => OneCardEvent(branch, cardEventAction, player));
         return states;

@@ -130,7 +130,11 @@ public static class MadeCards
             }
             // A list the code made and filled before the call (Orobic Acid's three AddRanges of a factory's one, Bottled Song's Add in a loop over its three
             // melody tags): what its fills add up to (decision #339).
-            if (perCall == null && filledBy == null && command.Values.Count > 0 && command.Values[0] is StoredValue list) perCall = FillsOf(list, program, command.Offset);
+            if (perCall == null && filledBy == null && command.Values.Count > 0 && command.Values[0] is StoredValue list)
+            {
+                perCall = FillsOf(list, program, command.Offset);
+                whose ??= FilledFor(list, program, command.Offset);
+            }
         }
         return new Make(found, Way.Added, perCall, filledBy, card, whose, Value(2), PileOf(Value(1)))
         {
@@ -171,6 +175,16 @@ public static class MadeCards
         }
         Walk(program.Steps, new ConstantValue(1));
         return readable ? total : null;
+    }
+
+    /// <summary>The player the factories a list is filled from make their cards for (GetDistinctForCombat(player, ...): the drinker's, Orobic Acid); null where they aren't one.</summary>
+    private static ProgramValue? FilledFor(StoredValue list, ModelProgram program, int before)
+    {
+        var key = ProgramReader.LocalKey(list);
+        var players = program.All().OfType<DataStep>().Where(fill => fill.Offset < before && fill.Data == key).SelectMany(fill => fill.Values).SelectMany(value => value.Parts())
+            .OfType<QueryValue>().Where(value => value is { Name: "GetForCombat" or "GetDistinctForCombat", Arguments.Count: > 0 }).Select(value => Unstored(value.Arguments[0]))
+            .OfType<ProgramValue>().GroupBy(player => player.ToString()).ToList();
+        return players is [var only] ? only.First() : null;
     }
 
     private static ProgramValue Times(ProgramValue count, ProgramValue rounds) =>
@@ -265,7 +279,12 @@ public static class MadeCards
     /// </summary>
     public static bool HasBlade(AbstractModel model)
     {
-        if (model.IsCanonical || BoardCounts.OwnerOf(model) is not { } owner) return false;
+        return !model.IsCanonical && BoardCounts.OwnerOf(model) is { } owner && HasBlade(owner);
+    }
+
+    /// <summary>The player has a Sovereign Blade in the fight outside the exhaust pile: a forge of theirs makes none then.</summary>
+    public static bool HasBlade(MegaCrit.Sts2.Core.Entities.Players.Player owner)
+    {
         try
         {
             return owner.PlayerCombatState?.AllCards.Any(other => other is MegaCrit.Sts2.Core.Models.Cards.SovereignBlade && !other.IsDupe && other.Pile?.Type != PileType.Exhaust) ?? true;

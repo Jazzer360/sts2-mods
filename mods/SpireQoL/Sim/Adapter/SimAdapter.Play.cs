@@ -51,11 +51,8 @@ public static partial class SimAdapter
         // Aimed at a teammate: what lands on them goes to them (never to you, even with no teammate to aim at).
         Creature? ally = null;
         var allyId = Who.None;
-        if (card.TargetType == TargetType.AnyAlly && Who.TeammateIndex(targetId) is var aimedAtTeammate and >= 0)
-        {
-            var allies = Teammates(me, combat);
-            if (aimedAtTeammate < allies.Count) { play.AllyTarget = aimedAtTeammate; ally = allies[aimedAtTeammate].Creature; allyId = Who.Teammate(aimedAtTeammate); }
-        }
+        if (card.TargetType == TargetType.AnyAlly && OthersOf(me, owner, combat, ids).Find(other => other.Id == targetId) is { Player: { } aimedAtPlayer })
+            (play.AllyTarget, ally, allyId) = (Who.TeammateIndex(targetId), aimedAtPlayer.Creature, targetId);
         play.HandCard = card.Pile?.Type == PileType.Hand ? HandId(card) : 0;
         // Where its own code sends it once played (decision #412: Mourning Blow's hand).
         (play.OwnResult, play.OwnResultUnknown) = OwnResultLocation(card, me, combat);
@@ -70,7 +67,7 @@ public static partial class SimAdapter
         // Whom its block and channels are for, read from its code (decision #182): a teammate it's aimed at (Lift, Ignition).
         play.BlockToAlly = Procs.Programs.CardEffects.BlocksAnother(card.GetType());
         play.ChannelToAlly = Procs.Programs.CardEffects.ChannelsForTarget(card.GetType());
-        play.TargetId = card.TargetType == TargetType.AnyAlly ? allyId : targetId;
+        play.TargetId = card.TargetType != TargetType.AnyAlly ? targetId : allyId == YouBeside ? Who.You : allyId;
         play.Card = new SimCardPlay(WithEnchantmentBlock(WithEtherealByPasses(SimReaders.Card(card, me), card, combat), card, me, combat), owner, play.TargetId, PlayIndex: 0, plays, CardPlays.ChoiceAutoPlayed(card));
         // Osty makes its attack (an attack built FromOsty in its code).
         play.ByOsty = Procs.Programs.CardEffects.Attacks(card.GetType()).Any(attack => attack.Command.Builder.Contains("FromOsty"));
@@ -174,13 +171,38 @@ public static partial class SimAdapter
         card.Enchantment is { } enchantment && SimModels.Loaded && SimModels.Enchantment(enchantment.GetType().Name) is { } read && SimReaders.EnchantedCard(card) is { } simCard
             ? read.DrawsOnPlay(simCard) : 0;
 
-    /// <summary>A teammate's card's block to you is theirs (an action on a condition too).</summary>
+    /// <summary>
+    /// A teammate's card, translated from their side, on the board as you name its players (an action on a condition too): the block to its player is theirs, and
+    /// what it gives you (YouBeside) is yours.
+    /// </summary>
     private static SimAction ToOwner(SimAction action, int owner) => action switch
     {
         GainBlockAction { To: Who.You } gainBlockAction => gainBlockAction with { To = owner },
-        WhenAction whenAction => whenAction with { Then = whenAction.Then.Select(guarded => ToOwner(guarded, owner)).ToList() },
+        GainBlockAction { To: YouBeside } yours => yours with { To = Who.You },
+        ApplyPowerAction power when power.Applier == YouBeside || power is { To: ApplyPowerAction.Where.Creature, Creature: YouBeside } => power with
+        {
+            Applier = AsYouName(power.Applier), Creature = power.Creature == YouBeside ? Who.You : power.Creature,
+        },
+        CardEventAction told when (told.Player ?? told.IntoHandOf ?? told.IntoPileOf) != null => told with
+        {
+            Player = AsYouName(told.Player), IntoHandOf = AsYouName(told.IntoHandOf), IntoPileOf = AsYouName(told.IntoPileOf),
+        },
+        SummonAction { Player: YouBeside } yours => yours with { Player = Who.You },
+        HealAction { Player: YouBeside } yours => yours with { Player = Who.You },
+        GainMaxHpAction { Player: YouBeside } yours => yours with { Player = Who.You },
+        AddReplaysAction { Player: YouBeside } yours => yours with { Player = Who.You },
+        OrbAction { To: YouBeside } yours => yours with { To = Who.You },
+        WhenAction whenAction => whenAction with { Then = ToOwner(whenAction.Then, owner) },
+        // What it does for each card it takes (Second Wind's block), and a play's own first or later part.
+        TakeFromHandAction { EachCard.Count: > 0 } take => take with { EachCard = ToOwner(take.EachCard, owner) },
+        FirstPlayOnly first => first with { Actions = ToOwner(first.Actions, owner), LaterPlays = first.LaterPlays == null ? null : ToOwner(first.LaterPlays, owner) },
+        DrawnCardAction { Block: { } block } drawn => drawn with { Block = (GainBlockAction)ToOwner(block, owner) },
         _ => action,
     };
+
+    private static int? AsYouName(int? player) => player == YouBeside ? Who.You : player;
+
+    private static List<SimAction> ToOwner(IReadOnlyList<SimAction> actions, int owner) => actions.Select(action => ToOwner(action, owner)).ToList();
 
     /// <summary>
     /// A card that acts on what its own draw gave (decision #118: DrawnCardReaderOf, read from its program): its draw and its reaction

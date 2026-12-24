@@ -110,6 +110,18 @@ public class UnseenCardsTests(ITestOutputHelper output)
                 board.Move(card, PileType.Discard);
                 board.Move(discarded, PileType.Draw);
                 var inDiscard = board.Shown();
+                // Among more kinds of card, as many in each pile: which of them are in their hand changes nothing (a test of the hand's cards read off the board).
+                var defend = board.Deck<DefendIronclad>(PileType.Hand);
+                var inflame = board.Deck<Inflame>(PileType.Draw);
+                var anger = board.Deck<Anger>(PileType.Hand);
+                board.Deck<Demesne>(PileType.Draw);
+                var mixed = board.Shown();
+                board.Move(defend, PileType.Draw);
+                board.Move(inflame, PileType.Hand);
+                board.Move(anger, PileType.Draw);
+                board.Move(discarded, PileType.Hand);
+                var mixedOtherwise = board.Shown();
+                if (mixed.FullKey() != mixedOtherwise.FullKey()) told.Add($"{canonical.GetType().Name}{(upgraded ? "+" : "")} beside other cards: {Combat.BoardProbe.Diff(mixed, mixedOtherwise)}");
                 foreach (var (other, place) in new[] { (inDraw, "draw pile"), (inDiscard, "discard pile") })
                     if (inHand.FullKey() != other.FullKey()) told.Add($"{canonical.GetType().Name}{(upgraded ? "+" : "")} in their {place}: {Combat.BoardProbe.Diff(inHand, other)}");
                 kinds++;

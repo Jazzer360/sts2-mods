@@ -471,10 +471,10 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
     }
 
     /// <summary>
-    /// Why a potion thrown at a teammate isn't compared: the cards it gives go to their hand, and a potion's cards for a teammate's hand aren't followed
-    /// (SimAdapter.ActsOnCards: that use is `?`), so no outcome holds their discard pile; its tag is your own hand's (its use on you).
+    /// Why a potion thrown at a teammate isn't compared: the cards it gives go to their hand, and what a full one turns away to their discard pile (decision
+    /// #921), which this check doesn't watch; its tag is your own hand's (its use on you).
     /// </summary>
-    internal const string TeammateUnchecked = "thrown at a teammate (a potion's cards for their hand aren't followed; its tag is your own hand's)";
+    internal const string TeammateUnchecked = "thrown at a teammate (their discard pile isn't watched; its tag is your own hand's)";
 
     /// <summary>
     /// The hand-full outcome of a potion drunk before its tag's search was done (decision #584), from the search started as it was drunk (decision #901:

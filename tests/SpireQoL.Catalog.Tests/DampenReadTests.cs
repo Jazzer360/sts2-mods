@@ -37,4 +37,40 @@ public class DampenReadTests
         Assert.Equal(0, fields[SimKeys.PerHandCard(PowerId.Dampen.Name, Data, SimAdapter.HandId(plainInHand))]);
         Assert.Equal(0, fields[SimKeys.PerHandCard(PowerId.Dampen.Name, Data, SimAdapter.HandId(downgradedInDrawPile))]);
     }
+
+    [Fact]
+    public void AnEtherealHandCardStillEtherealWithItsUpgradeBackIsRead()
+    {
+        SimPlayer You(bool defileDowngraded, bool apparitionDowngraded)
+        {
+            var gameFight = new GameFight();
+            var defile = gameFight.Add<Defile>();
+            var apparition = gameFight.Add<Apparition>();
+            Dampened(gameFight, new CardModel[] { defile, apparition }.Where(card => card == defile ? defileDowngraded : apparitionDowngraded).ToArray());
+            return SimAdapter.Build(gameFight.Me, gameFight.Combat, out _).You;
+        }
+        // Defile+ is Ethereal too; the Apparition wasn't upgraded, so it gets nothing back.
+        Assert.Equal((2, 2), (You(defileDowngraded: true, apparitionDowngraded: false).UpgradableAtTurnEnd, You(defileDowngraded: true, apparitionDowngraded: false).GiveBackRead));
+        // Apparition+ isn't Ethereal: whether it exhausts as the turn ends isn't followed.
+        Assert.True(You(defileDowngraded: false, apparitionDowngraded: true).GiveBackRead < 0);
+    }
+
+    /// <summary>Decision #924 follows no change to a card that acts in hand as the turn ends: none of the game's can be upgraded.</summary>
+    [Fact]
+    public void NoCardThatActsInHandAsTheTurnEndsCanBeUpgraded()
+    {
+        GameModels.EnsureLoaded();
+        Assert.Empty(ModelDb.AllCards.Where(card => card.HasTurnEndInHandEffect && card.MaxUpgradeLevel > 0).Select(card => card.GetType().Name));
+    }
+
+
+    private static DampenPower Dampened(GameFight gameFight, params CardModel[] downgradedCards)
+    {
+        var dampen = (DampenPower)ModelDb.Power<DampenPower>().ToMutable();
+        dampen.ApplyInternal(gameFight.Me.Creature, amount: 1);
+        var data = typeof(PowerModel).GetField("_internalData", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(dampen)!;
+        var downgraded = (Dictionary<CardModel, int>)data.GetType().GetField("downgradedCardsToOldUpgradeLevels", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(data)!;
+        foreach (var card in downgradedCards) downgraded.Add(card, 1);
+        return dampen;
+    }
 }

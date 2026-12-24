@@ -772,6 +772,12 @@ public sealed record TakeFromHandAction(HandTakeWay Way) : SimAction
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool ChoosesHowMany { get; init; }
+    /// <summary>
+    /// From a teammate's hand whose cards aren't known (decision #922): how many of them it finds to take (Thrash's Attack, Second Wind's cards that aren't)
+    /// isn't either, none to as many as it takes at the most, each a way (SimEngine.TakeAnyNumber).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AnyNumber { get; init; }
     /// <summary>What the play does after each card it takes, before the next (the take's loop's other commands).</summary>
     public IReadOnlyList<SimAction> EachCard { get; init; } = Array.Empty<SimAction>();
     /// <summary>
@@ -916,6 +922,34 @@ public sealed record ShuffleDrawPileAction(IReadOnlyList<SimDrawGroup> HandIn) :
     /// at more cards than they are, so it takes every one of them (SimDrawPile.ShuffledBeneath).
     /// </summary>
     public bool KeepsDrawOnTop { get; init; }
+}
+
+/// <summary>What a play of yours does to a teammate's cards (TheirCardsAction).</summary>
+public enum TheirCards
+{
+    /// <summary>Their whole hand into their draw pile (Bottled Potential).</summary>
+    HandIntoDrawPile,
+    /// <summary>Their discard pile shuffled into their draw pile.</summary>
+    DiscardPileIntoDrawPile,
+    /// <summary>Their whole hand exhausted (Glowwater Potion).</summary>
+    HandExhausted,
+    /// <summary>As many cards of their hand as they choose exhausted (Ashwater).</summary>
+    ChosenExhausted,
+    /// <summary>As many cards of their hand as they choose discarded, and as many drawn (Gambler's Brew).</summary>
+    ChosenDiscardedThenDrawn,
+    /// <summary>Cards they pick from their draw pile into their hand (Droplet of Precognition, Tutor).</summary>
+    DrawPileIntoHand,
+    /// <summary>Cards they pick from their discard pile into their hand (Liquid Memories).</summary>
+    DiscardPileIntoHand,
+}
+
+/// <summary>
+/// A play of yours that acts on the cards of a teammate (<paramref name="Player"/>), whose hand and piles are followed by count (decision #920): the counts
+/// everyone sees, and what hears each card, whichever card it is (SimEngine.RunTheirCards). <see cref="Count"/>: how many they pick.
+/// </summary>
+public sealed record TheirCardsAction(int Player, TheirCards Change) : SimAction
+{
+    public int Count { get; init; } = 1;
 }
 
 /// <summary>How a play picks the cards it exhausts (ExhaustFromHandAction).</summary>
@@ -1123,6 +1157,12 @@ public sealed record UpgradeCardsAction(UpgradedPiles Piles, string Source) : Si
     /// lists (AutoHand, UnplayableHand) that one of them could be isn't known (decision #615). Nothing else of the hand changes.
     /// </summary>
     public bool Picked { get; init; }
+    /// <summary>Whose cards, when not the play's owner's: the teammate a potion is thrown at (Blessing of the Forge, decision #920).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Player { get; init; }
+    /// <summary>What it makes of the cards that teammate's hand could hold, where an end-of-turn pick of theirs could take one (decision #922); null: not read.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public UnseenUpgrade? Unseen { get; init; }
 }
 
 /// <summary>

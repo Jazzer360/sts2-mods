@@ -142,7 +142,7 @@ public static partial class SimAdapter
 
     private static SimState BuildFromGame(Player me, ICombatState combat, out Dictionary<Creature, int> ids, bool pileAutoPlays)
     {
-        var idMap = new BoardIds();
+        var idMap = new BoardIds { You = me, Teammates = Teammates(me, combat) };
         ids = idMap;
         var state = new SimState { MainRules = BranchRules.MainRulesNow(), TurnNumber = me.PlayerCombatState?.TurnNumber ?? 0, RoundNumber = combat.RoundNumber, Dread = MoveBranches.DreadRun, EncounterScaling = EncounterScaling(combat),
             HeldOpenByTheDead = HeldOpenByTheDead(combat), EncounterSlots = EncounterSlotsOf(combat) };
@@ -455,7 +455,7 @@ public static partial class SimAdapter
                         LocalCost = LocalCostOf(card), LocalStarCost = LocalStarCostOf(card), CostUnknown = CostUnknownOf(card, me, owner), CostsBeforeModifiers = CostsBeforeModifiersOf(card), Card = SimReaders.CostedFacts(card),
                         Plays = AutoPlays(card, me, combat, ids, owner),
                         AutoPlayedBy = AutoPlayedBy(card, sources),
-                        Upgraded = handUpgraded ? UpgradedHandCard(card, me, combat, ids, owner, sources) : null,
+                        Upgraded = handUpgraded || owner == Who.You && UpgradesTakenOff(me, card) > 0 ? UpgradedHandCard(card, me, combat, ids, owner, sources) : null,
                     });
                 }
             }
@@ -631,6 +631,22 @@ public static partial class SimAdapter
     /// </summary>
     public sealed class BoardIds : Dictionary<Creature, int>
     {
+        /// <summary>Whose board it is ("you"): a teammate's card names the players from their side, and this is which of them is you (OthersOf).</summary>
+        public Player? You { get; init; }
+        /// <summary>Your teammates as the board numbered them (Who.Teammate): the living ones then, whoever dies after.</summary>
+        public IReadOnlyList<Player> Teammates { get; init; } = Array.Empty<Player>();
+
+        /// <summary>The simulator's id of the creature <paramref name="card"/> was played at: an enemy's, or for a card aimed at a teammate (AnyAlly) a player's; none for no target.</summary>
+        public static int AimOf(IReadOnlyDictionary<Creature, int> ids, CardModel card, Creature? target)
+        {
+            if (target == null) return Who.None;
+            if (ids.TryGetValue(target, out var id)) return id;
+            if (card.TargetType != TargetType.AnyAlly || ids is not BoardIds board) return Who.None;
+            if (ReferenceEquals(board.You?.Creature, target)) return Who.You;
+            for (var i = 0; i < board.Teammates.Count; i++)
+                if (ReferenceEquals(board.Teammates[i].Creature, target)) return Who.Teammate(i);
+            return Who.None;
+        }
         public IReadOnlyDictionary<CardModel, SimDrawCard> DrawProfiles { get; internal set; } = EmptyProfiles;
         public bool ProfilesRead { get; internal set; }
         /// <summary>Each card in your hand as it lands in your discard or draw pile once played (decision #392): its profile, or what it turns into after its play.</summary>
@@ -659,8 +675,7 @@ public static partial class SimAdapter
             var profiles = new List<string>(capacity: 4);
             foreach (var read in new[] { board.DrawProfiles, board.PlayedProfiles, board.ExhaustedPlayedProfiles, board.ExhaustProfiles })
                 if (read.TryGetValue(autoPlay.Card, out var profile) && !profiles.Contains(profile.Key)) profiles.Add(profile.Key);
-            var target = autoPlay.Target != null && ids.TryGetValue(autoPlay.Target, out var id) ? id : Who.None;
-            return new SimMadeAutoPlay(HandId(autoPlay.Card), profiles, target);
+            return new SimMadeAutoPlay(HandId(autoPlay.Card), profiles, BoardIds.AimOf(ids, autoPlay.Card, autoPlay.Target));
         }).ToList();
     }
 
@@ -1308,6 +1323,20 @@ public static partial class SimAdapter
         catch { return false; }
     }
 
+    /// <summary>The upgrades Dampen took off a card of its owner's, which its removal gives back (DampenPower.Data: decision #924); 0 for none, or no Dampen.</summary>
+    private static int UpgradesTakenOff(Player me, CardModel card)
+    {
+        if (me.Creature.GetPower<DampenPower>() is not { } dampen || Sts2State.Private(dampen, ReflectedMembers.PowerData, fallback: null) is not { } data) return 0;
+        return Sts2State.Private<object?>(data, SpireQoL.Sim.Models.DampenPower.Downgraded, fallback: null) is Dictionary<CardModel, int> levels ? levels.GetValueOrDefault(card) : 0;
+    }
+
+    /// <summary>
+    /// The upgrade Dampen gives a hand card back changes nothing it does as the turn ends (SimPlayer.GiveBackRead, decision #924): it took none off it, or it doesn't act
+    /// then, or it's Ethereal and still is upgraded once (not Apparition). One that acts in hand would do something else: none of the game's can be upgraded.
+    /// </summary>
+    private static bool GiveBackChangesNothing(CardModel card, Player me, ICombatState combat) =>
+        UpgradesTakenOff(me, card) is var levels && (levels == 0 || TurnEndOf(card) == null && (!IsFading(card, combat) || levels == 1 && UpgradeReadAtTurnEnd(card, combat)));
+
     /// <summary>The card's turn-end action once upgraded (its upgraded copy's), or null where it can't be read or it can't be upgraded.</summary>
     private static TurnEndCard? UpgradedTurnEnd(CardModel card)
     {
@@ -1581,11 +1610,13 @@ public static partial class SimAdapter
     /// <remarks>
     /// With no enemy hittable as the board is read (Test Subject between its lives), the plays at the ones there: a card with no play at all is one that isn't
     /// built, unknown where it's picked, and the simulator finds no hittable enemy itself, so the card leaves the hand unplayed as the game's does
-    /// (SimEngine.AtAHittableEnemy; decision #893).
+    /// (SimEngine.AtAnyTarget; decision #893).
     /// </remarks>
     private static List<SimPlay> AutoPlays(CardModel card, Player me, ICombatState combat, IReadOnlyDictionary<Creature, int> ids, int owner = Who.You)
     {
-        if (card.TargetType == TargetType.AnyAlly) return new List<SimPlay>();
+        // Aimed at a teammate of its owner's (decision #926): the game picks one at random (CardCmd.AutoPlay: a living player beside its owner), each its own play. None
+        // built where teammates aren't simulated: unknown.
+        if (card.TargetType == TargetType.AnyAlly) return OthersOf(me, owner, combat, ids).ConvertAll(other => AutoPlay(card, me, combat, ids, other.Id, owner));
         if (card.TargetType != TargetType.AnyEnemy) return new List<SimPlay> { AutoPlay(card, me, combat, ids, target: Who.None, owner) };
         var targets = ids.Where(entry => entry.Key.IsAlive && BoardReads.Hittable(entry.Key)).ToList();
         if (targets.Count == 0) targets = ids.ToList();
@@ -1682,6 +1713,8 @@ public static partial class SimAdapter
         var handUpgraded = PilesYourCardsUpgrade(me).HasFlag(UpgradedPiles.Hand);
         player.UpgradableAtTurnEnd = hand.Count(card => !SafeBool(() => !card.IsUpgradable) && (IsFading(card, combat) || TurnEndOf(card) != null)
             && !(handUpgraded && UpgradeReadAtTurnEnd(card, combat)));
+        // Dampen's cards (decision #924): what the upgrades it gives back change of them as the turn ends.
+        player.GiveBackRead = !me.Creature.HasPower<DampenPower>() ? 0 : hand.All(card => GiveBackChangesNothing(card, me, combat)) ? player.UpgradableAtTurnEnd : -1;
         player.ExhaustingInHand = hand.Where(card => CardEnergy.WhenExhausted(card) > 0)
             .Select(card => new ExhaustingCard(HandId(card), CardEnergy.WhenExhausted(card), SimReaders.TypeOf(card), CardEnergy.ExhaustTimesOf(card.GetType()).Times, SimReaders.EnchantedReplays(card))).ToList();
         // The cards Ethereal only through a keyword pass the simulator runs (decision #481: Hex's on its owner's Hexed cards), by their facts: the pass is

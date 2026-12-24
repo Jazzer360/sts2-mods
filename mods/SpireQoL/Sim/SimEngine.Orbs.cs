@@ -218,7 +218,11 @@ public static partial class SimEngine
     /// </summary>
     internal static IEnumerable<SimState> OrbBlock(SimState state, OrbCtx orb, bool evoke, int gainer, int amount)
     {
-        if (!Who.IsPlayer(gainer)) return new[] { state };
+        if (!Who.IsPlayer(gainer) || !state.TakesPart(gainer)) return new[] { state };
+        // Through the block's own hooks, as any gain (Hook.ModifyBlock: Shadowmeld doubles an orb's block too, decision #921).
+        var modifiers = TermSources.Kept();
+        amount = CalcBlock(state, amount, new BlockCtx(gainer, SimProps.Unpowered, Card: null, Play: null), captured: null, ref modifiers);
+        if (amount > 0 && modifiers.List is { } changed) foreach (var (model, listenerOwner) in changed) model.AfterModifyingBlockAmount(state, listenerOwner, amount, play: null);
         if (evoke && state.CurrentPlay != null && !state.EndOfTurnNow && amount > 0) state.LogFired(SimKeys.OrbEvokeBlock, amount, gainer);
         var listed = !evoke || state.Log && state.EndOfTurnNow;
         return GainBlock(state, amount, listed && gainer == Who.You ? OrbLabel(orb.Kind, evoke, all: false) : null, gainer);
@@ -496,8 +500,10 @@ public static partial class SimEngine
             case OrbAction.Op.Slots:
                 branches.Do(branch =>
                 {
-                    branch.You.OrbCapacity = Math.Clamp(branch.You.OrbCapacity + orbAction.Slots, 0, Math.Max(MaxOrbSlots, branch.You.OrbCapacity));
-                    while (branch.You.Orbs.Count > branch.You.OrbCapacity) branch.You.OwnOrbs().RemoveAt(branch.You.Orbs.Count - 1);
+                    if (branch.Player(orbAction.To) == null) return;
+                    var player = branch.MutablePlayer(orbAction.To);
+                    player.OrbCapacity = Math.Clamp(player.OrbCapacity + orbAction.Slots, 0, Math.Max(MaxOrbSlots, player.OrbCapacity));
+                    while (player.Orbs.Count > player.OrbCapacity) player.OwnOrbs().RemoveAt(player.Orbs.Count - 1);
                 });
                 break;
         }

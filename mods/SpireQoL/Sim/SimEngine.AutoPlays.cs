@@ -69,17 +69,24 @@ public static partial class SimEngine
 
     /// <summary>
     /// CardCmd.AutoPlay won't play the card (both branches; decisions #820, #823): a listener's ShouldPlay says no, or, given no target
-    /// (<paramref name="atTarget"/> false), it's aimed at an enemy and none is hittable (<see cref="AtAHittableEnemy"/>).
+    /// (<paramref name="atTarget"/> false), it's aimed at an enemy and none is hittable (<see cref="AtAnyTarget"/>).
     /// </summary>
     private static bool WontPlay(SimState state, IReadOnlyList<SimPlay> plays, bool atTarget) =>
-        RefusesToPlay(state, plays) || !atTarget && AtAHittableEnemy(state, plays).Count == 0;
+        RefusesToPlay(state, plays) || !atTarget && AtAnyTarget(state, plays).Count == 0;
 
     /// <summary>
     /// The plays of a card CardCmd.AutoPlay is given no target for (both branches): a card aimed at no one, its one play; one aimed at an enemy, its plays at
-    /// a hittable one (the game picks among CombatState.HittableEnemies at random). None: it finds no target, and goes to its result pile unplayed.
+    /// a hittable one (the game picks among CombatState.HittableEnemies at random), one aimed at a teammate of its owner's, its plays at a living one (decision
+    /// #926: at random too). None: it finds no target, and goes to its result pile unplayed.
     /// </summary>
-    private static IReadOnlyList<SimPlay> AtAHittableEnemy(SimState state, IReadOnlyList<SimPlay> plays) =>
-        plays.Count == 1 && plays[0].TargetId < 0 ? plays : plays.Where(play => state.Enemy(play.TargetId) is { Alive: true, Hittable: true }).ToList();
+    private static IReadOnlyList<SimPlay> AtAnyTarget(SimState state, IReadOnlyList<SimPlay> plays) =>
+        AimedAtNoOne(plays) ? plays
+            : plays.Where(play => AimedAtAPlayer(play) ? state.Player(play.TargetId) is { Hp: > 0 } : state.Enemy(play.TargetId) is { Alive: true, Hittable: true }).ToList();
+
+    private static bool AimedAtNoOne(IReadOnlyList<SimPlay> plays) => plays.Count == 1 && plays[0].TargetId < 0 && !AimedAtAPlayer(plays[0]);
+
+    /// <summary>A card's play at another player: a teammate, or you for a teammate's card.</summary>
+    private static bool AimedAtAPlayer(SimPlay play) => Who.TeammateIndex(play.TargetId) >= 0 || play.TargetId == Who.You && play.Card is { Owner: not Who.You };
 
     /// <summary>
     /// An auto-play none of whose cards is the one the game played next (decision #738): the branch is unknown (AutoPlayNotFollowed), never one the game didn't
@@ -107,7 +114,7 @@ public static partial class SimEngine
             return null;
         }
         state.MadeAutoPlayAt++;
-        if (next.Target == Who.None || plays.All(play => play.TargetId < 0)) return plays;
+        if (next.Target == Who.None || AimedAtNoOne(plays)) return plays;
         var held = plays.Where(play => play.TargetId == next.Target).ToList();
         if (held.Count > 0) return held;
         NotFollowed(state);
@@ -263,9 +270,9 @@ public static partial class SimEngine
                 continue;
             }
             var target = branch.CurrentPlay?.Target ?? Who.None;
-            IReadOnlyList<SimPlay>? plays = action.AtTarget && !(card.Plays.Count == 1 && card.Plays[0].TargetId < 0)
+            IReadOnlyList<SimPlay>? plays = action.AtTarget && !AimedAtNoOne(card.Plays)
                 ? card.Plays.Where(play => play.TargetId == target).ToList()
-                : AtAHittableEnemy(branch, card.Plays);
+                : AtAnyTarget(branch, card.Plays);
             if (plays.Count == 0 && action.AtTarget)
             {
                 // Given the play's target, CardCmd.AutoPlay plays it there, alive or not: a play not built at it is unknown, as a pile's card's (PlayFromPile).

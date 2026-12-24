@@ -1,0 +1,63 @@
+# The boards PlayedTurnTests plays by the game's own code that the simulator says nothing certain of, or that can't be played there
+# (SPIREQOL_UPDATE_SNAPSHOT=1 regenerates). By reason: the boards. A new one is a prediction that shows a `?` it didn't.
+
+not played: ArgumentException in SlumberPower.AfterDamageReceived
+  SlumberPower 3 on me + Strike; SlumberPower 3 on mate + Strike
+not played: ArgumentNullException in PileTypeExtensions.GetPile
+  AggressionPower 3 on enemy + Strike
+not played: InvalidCastException in AsleepPower.AfterDamageReceived
+  AsleepPower 3 on enemy + Strike
+not played: InvalidOperationException in ImitationLearningPower.BeforeCardPlayed
+  ImitationLearningPower 3 on me + Strike; ImitationLearningPower 3 on mate + Strike; ImitationLearningPower 3 on enemy + Strike
+not played: NullReferenceException in AsleepPower.AfterDamageReceived
+  AsleepPower 3 on me + Strike; AsleepPower 3 on mate + Strike
+not played: NullReferenceException in CardPileCmd.AddGeneratedCardsToCombat
+  PersonalHivePower 3 on me + Strike; PersonalHivePower 3 on mate + Strike
+not played: NullReferenceException in CardPileCmd.DrawInternal
+  DarkEmbracePower 3 on enemy + Strike
+not played: NullReferenceException in CombatRoom.get_RoomType
+  TormentousCollar of me + Strike; TormentousCollar of mate + Strike
+not played: NullReferenceException in CombatState.CreateCard
+  Jackpot at enemy only; Jackpot at enemy
+not played: NullReferenceException in ConsumingShadowPower.AfterSideTurnEnd
+  ConsumingShadowPower 3 on enemy + Strike
+not played: NullReferenceException in CoolantPower.AfterSideTurnStart
+  CoolantPower 3 on enemy + Strike
+not played: NullReferenceException in CountdownPower.AfterSideTurnStart
+  CountdownPower 3 on enemy + Strike
+not played: NullReferenceException in ForgeCmd.GetSovereignBlades
+  FurnacePower 3 on enemy + Strike
+not played: NullReferenceException in HailstormPower.BeforeSideTurnEnd
+  HailstormPower 3 on enemy + Strike
+not played: NullReferenceException in TangledPower.AfterRemoved
+  TangledPower 3 on enemy + Strike
+not played: NullReferenceException in WitheringPresencePower.AfterCardPlayed
+  WitheringPresencePower 3 on me + Strike; WitheringPresencePower 3 on mate + Strike; WitheringPresencePower 3 on enemy + Strike
+unknown: BlockNextTurnPower's AfterBlockCleared as the enemies' turn starts (the simulator runs it only as the players' turn starts)
+  BlockNextTurnPower 3 on enemy + Strike
+unknown: DecisionsDecisions: CardCmd.AutoPlay of a card in a pile that isn't yours: not followed
+  1 DecisionsDecisions in mate's Hand + SimpletonPower 2 on mate + nothing, shown
+unknown: DecisionsDecisions: CardCmd.AutoPlay: a card you pick, then played: what it does is your pick's (decision #188 keeps its ?)
+  DecisionsDecisions only; DecisionsDecisions
+unknown: DistilledChaos: CardPileCmd.AutoPlayFromDrawPile on a teammate's cards: not followed
+  DistilledChaos at mate only; DistilledChaos at mate only, shown; DistilledChaos at mate; DistilledChaos at mate, shown
+unknown: SelfFormingClayPower's AfterBlockCleared as the enemies' turn starts (the simulator runs it only as the players' turn starts)
+  SelfFormingClayPower 3 on enemy + Strike
+unknown: ToricToughnessPower's AfterBlockCleared as the enemies' turn starts (the simulator runs it only as the players' turn starts)
+  ToricToughnessPower 3 on enemy + Strike
+unknown: a card auto-played from a draw pile the simulator doesn't read
+  1 TheDevil in mate's Hand + SimpletonPower 2 on mate + nothing, shown
+unknown: a card auto-played from your draw pile whose play isn't built
+  DistilledChaos at me only; DistilledChaos at me only, shown; DistilledChaos at me; DistilledChaos at me, shown
+unknown: a card that acts on what it draws, with no draw pile to draw from
+  1 EscapePlan in mate's Hand + SimpletonPower 2 on mate + nothing, shown
+unknown: a teammate's end-of-turn auto-play from their hand, where a card was made that isn't read
+  1 HiddenDaggers in mate's Hand + SimpletonPower 2 on mate + nothing, shown; 1 JackOfAllTrades in mate's Hand + SimpletonPower 2 on mate + nothing, shown; 1 TheHierophant in mate's Hand + SimpletonPower 2 on mate + nothing, shown; 1 TheLovers in mate's Hand + SimpletonPower 2 on mate + nothing, shown; 1 TheMoon in mate's Hand + SimpletonPower 2 on mate + nothing, shown
+unknown: a teammate's end-of-turn auto-play of a card that reads the cards in their hand or draw pile
+  1 Impatience in mate's Hand + SimpletonPower 2 on mate + nothing, shown; 1 LockedIn in mate's Hand + SimpletonPower 2 on mate + nothing, shown; 1 Restlessness in mate's Hand + SimpletonPower 2 on mate + nothing, shown; 1 SecretTechnique in mate's Hand + SimpletonPower 2 on mate + nothing, shown; 1 SecretWeapon in mate's Hand + SimpletonPower 2 on mate + nothing, shown; 1 TheFool in mate's Hand + SimpletonPower 2 on mate + nothing, shown; 1 WheelOfFortune in mate's Hand + SimpletonPower 2 on mate + nothing, shown; 1 Wish in mate's Hand + SimpletonPower 2 on mate + nothing, shown
+unknown: an extra turn
+  TheHangedMan; Ambergris at me; Ambergris at me, shown; Ambergris at mate; Ambergris at mate, shown; ExtraTurnPower 3 on me + Strike; ExtraTurnPower 3 on mate + Strike; PaelsEye of mate + Strike; 1 TheHangedMan in mate's Hand + SimpletonPower 2 on mate + nothing, shown
+unknown: you choose how many cards it takes from your hand
+  Purity only; Purity; Ashwater at me only; Ashwater at me only, shown; Ashwater at me; Ashwater at me, shown; GamblersBrew at me only; GamblersBrew at me only, shown; GamblersBrew at me; GamblersBrew at me, shown
+unknown: you choose how many cards it takes into your hand
+  NeowsFury at enemy only; NeowsFury at enemy

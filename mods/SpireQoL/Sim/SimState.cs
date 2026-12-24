@@ -1138,6 +1138,11 @@ public sealed class SimPlayer : IJsonOnDeserialized
     /// </summary>
     public int UpgradableAtTurnEnd;
     /// <summary>
+    /// How many of those (UpgradableAtTurnEnd) are read for what Dampen's removal makes of them (decision #924: Ethereal still with its
+    /// upgrade back, or one it took nothing off); a card that joined the hand since isn't. Below 0: one it took upgrades off isn't.
+    /// </summary>
+    public int GiveBackRead;
+    /// <summary>
     /// Cards in their draw or discard pile were upgraded in this simulation (Apotheosis, Drain Power: SimEngine.UpgradeCards): a card drawn, taken or
     /// played from there whose profile an upgrade could change (SimDrawCard.Upgradable) isn't known then.
     /// </summary>
@@ -1448,7 +1453,7 @@ public sealed class SimPlayer : IJsonOnDeserialized
     {
         key.Add(Block); key.Add(Hp); key.Add(MaxHp); key.Add(Taken); key.Add(Through); key.Add(OstyTaken); key.Add(UnblockableTaken); key.Add(Incoming); key.Add(BlockGained);
         key.Add(WuppyHp); key.Add(WuppyTaken); key.Add(OstyHp); key.Add(OstyMaxHp); key.Add(OstyShields ? 1 : 0); key.Add(Died ? 1 : 0); key.Add(DeathTold ? 1 : 0); key.Add(HeldBackDeathsToTell); key.Add(HeldBackHeal); key.Add(HooksDeactivated ? 1 : 0); key.Add(RevivedBy?.GetHashCode() ?? 0); key.Add(HeldBackBy?.GetHashCode() ?? 0); key.Add(HeldBackByOwner); key.Add(FairiesUsed); key.Add(Fairies); key.Add(Potions);
-        key.Add(BlockGains); key.Add(Energy); key.Add(HandCount); key.Add(PlayingFromHand); key.Add(MaybeSkipped); key.Add(MayRetain); key.Add(RetainIfUpgraded); key.Add(MaybeFlushed); key.Add(Arrows); key.Add(Fading); key.Add(UpgradableAtTurnEnd); key.Add(PilesUpgraded ? 1 : 0); key.Add(Drawn); key.Add(ExhaustPile); key.Add(TakenToHand);
+        key.Add(BlockGains); key.Add(Energy); key.Add(HandCount); key.Add(PlayingFromHand); key.Add(MaybeSkipped); key.Add(MayRetain); key.Add(RetainIfUpgraded); key.Add(MaybeFlushed); key.Add(Arrows); key.Add(Fading); key.Add(UpgradableAtTurnEnd); key.Add(GiveBackRead); key.Add(PilesUpgraded ? 1 : 0); key.Add(Drawn); key.Add(ExhaustPile); key.Add(TakenToHand);
         key.Add(DrawPileCount ?? -1); key.Add(DiscardPileCount ?? -1);
         key.Add(OrbCapacity); key.Add(InvincibleTop?.Key.GetHashCode() ?? 0); key.Add(InvincibleDrawPile);
         if (ExtraTurnFrom != null) key.Add(ExtraTurnFrom.GetHashCode());
@@ -2167,9 +2172,9 @@ public sealed class SimState
     /// <summary>
     /// A power its own hook took off its owner (PowerCmd.Remove(this)) and the amount it had: the game's instance keeps its Amount once it's off
     /// (PowerModel.RemoveInternal), so the rest of that hook reads it (TemporaryStrengthPower.AfterSideTurnEnd removes itself, then gives back
-    /// -Sign * base.Amount: decision #400). The engine's scratch: set by the removal, read only while the power is off, cleared as the hook's steps end.
+    /// -Sign * base.Amount: decision #400). An instanced power's copy keeps its values too (Monologue's -StrengthApplied, decision #921). The engine's scratch: set by the removal, read only while the power is off, cleared as the hook's steps end.
     /// </summary>
-    public (int Owner, PowerId Power, int Amount)? RemovedByItsHook;
+    public RemovedPower? RemovedByItsHook;
     /// <summary>
     /// An enemy's hit is landing on every living player in turn (one CreatureCmd.Damage of them all): the players it kills, a death held back
     /// among them, are taken once every result is in (CreatureCmd.Kill after the results loop: the caller's SimEngine.PlayerDeaths), not as each
@@ -2828,7 +2833,7 @@ public sealed class SimState
             var player = shown.MutableTeammate(teammateIndex);
             player.TurnEndCards = new();
             player.ExhaustingInHand = new();
-            player.Fading = player.UpgradableAtTurnEnd = 0;
+            player.Fading = player.UpgradableAtTurnEnd = player.GiveBackRead = 0;
             player.KeywordFading = Array.Empty<SimCard>();
             player.FadingTypes = null;
             player.Draw = null;
@@ -3545,4 +3550,13 @@ internal sealed record MovePlace(ImmutableArray<int> Path, int NextHit, IReadOnl
         key.Add(OuterDeaths);
         key.Add(HitDeaths);
     }
+}
+
+/// <summary>A power its own hook took off its owner (SimState.RemovedByItsHook), with the amount it had.</summary>
+public sealed record RemovedPower(int Owner, PowerId Power, int Amount)
+{
+    /// <summary>Which of an instanced power's copies it was (0: the power's one instance).</summary>
+    public int Copy { get; init; }
+    /// <summary>Its owner's fields before it went, where a copy's own values are kept (ReadModel.CopyFieldKey).</summary>
+    public NamedCounts Fields { get; init; } = NamedCounts.Empty;
 }

@@ -2294,6 +2294,13 @@ public sealed class ReadModel : SimModel
         return copy == 1 && powers.Has(ThisPower) ? (powers[ThisPower], powers.DataOf(ThisPower)) : (0, 0);
     }
 
+    /// <summary>The copy of this instanced power the hook running took off its owner (SimState.RemovedByItsHook): the game's instance keeps its values.</summary>
+    private RemovedPower? RemovedCopy(in HookArgs args)
+    {
+        var removed = args.Copy > 0 ? args.State.RemovedByItsHook : null;
+        return removed != null && removed.Copy == args.Copy && removed.Owner == args.Owner && removed.Power == ThisPower ? removed : null;
+    }
+
     /// <summary>Its copies listed in its owner's fields (the power's entry as copy 1 when none were), so one can change on its own.</summary>
     private void ListCopies(SimState state, int owner)
     {
@@ -3295,10 +3302,14 @@ public sealed class ReadModel : SimModel
                 return args =>
                 {
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
-                    if (args.Copy > 0) ChangeCopy(args.State, args.Owner, args.Copy, delta: null);
+                    if (args.Copy > 0)
+                    {
+                        args.State.RemovedByItsHook = new RemovedPower(args.Owner, ThisPower, CopyOf(args.State, args.Owner, args.Copy).Amount) { Copy = args.Copy, Fields = SimEngine.FieldsOf(args.State, args.Owner) };
+                        ChangeCopy(args.State, args.Owner, args.Copy, delta: null);
+                    }
                     else
                     {
-                        args.State.RemovedByItsHook = (args.Owner, ThisPower, SimEngine.PowerOn(args.State, args.Owner, ThisPower));
+                        args.State.RemovedByItsHook = new RemovedPower(args.Owner, ThisPower, SimEngine.PowerOn(args.State, args.Owner, ThisPower));
                         SimEngine.RemovePower(args.State, args.Owner, ThisPower);
                     }
                     return One(args.State);
@@ -4520,7 +4531,7 @@ public sealed class ReadModel : SimModel
                 var canonical = field.Canonical;
                 return (in HookArgs args) =>
                 {
-                    var fields = SimEngine.FieldsOf(args.State, args.Owner);
+                    var fields = RemovedCopy(in args)?.Fields ?? SimEngine.FieldsOf(args.State, args.Owner);
                     var at = args.Copy > 0 ? CopyFieldKey(args.Copy, name) : key;
                     if (!fields.TryGet(at, out var stored, out var higherBy)) return canonical;
                     if (higherBy != 0) args.State.Unmodelled ??= $"{Name}'s {name} counted draws a projection leaves out, and how many isn't known";
@@ -4608,9 +4619,9 @@ public sealed class ReadModel : SimModel
                 // As it comes off (AfterRemoved), the amount it had: it's off its owner by then.
                 return Spec.Kind == ModelKind.Power
                     ? (in HookArgs args) => args.Hook == HookName.AfterRemoved ? args.PowerAmount
-                        : args.Copy > 0 ? CopyOf(args.State, args.Owner, args.Copy).Amount
+                        : args.Copy > 0 ? RemovedCopy(in args)?.Amount ?? CopyOf(args.State, args.Owner, args.Copy).Amount
                         // Taken off by its own hook: the amount it had, as the game's instance keeps it (decision #400).
-                        : args.State.RemovedByItsHook is { } removed && removed.Owner == args.Owner && removed.Power == ThisPower && !SimEngine.PowersOf(args.State, args.Owner).Has(ThisPower)
+                        : args.State.RemovedByItsHook is { Copy: 0 } removed && removed.Owner == args.Owner && removed.Power == ThisPower && !SimEngine.PowersOf(args.State, args.Owner).Has(ThisPower)
                             ? removed.Amount
                         : SimEngine.PowerOn(args.State, args.Owner, ThisPower)
                     : (in HookArgs args) => SimEngine.RelicsOf(args.State, args.Owner)[ThisRelic];

@@ -48,16 +48,16 @@ public abstract class PossessPowerModel : SimModel
 /// kept in the fight is already unknown), takes it off its casters, and with none left PowerCmd.Remove(this); its AfterRemoved upgrades again each
 /// card its AfterApplied took the upgrades off (CardCmd.Upgrade, as many times as it had). The command runs no hook, so what it changes is what the
 /// simulation reads of those cards later (decision #723): the card being played, if it's one of them (its own later steps and plays read it upgraded,
-/// which isn't followed: unknown; one played from anywhere but your hand may be one), and otherwise the cards of your piles as an upgrade of some of
-/// them, which ones not followed (SimEngine.UpgradeCards, random: what's read of them later that an upgrade could change is unknown there, as an Ethereal
-/// card in your hand, what Stampede could pick, a card drawn that could have been one; nothing else). Its AfterApplied (the downgrade as it lands, in
+/// which isn't followed: unknown; one played from anywhere but your hand may be one), the cards of your hand each as the board reads its upgraded copy
+/// (decision #924: what it does as the turn ends, what Stampede could pick), and those of your piles as an upgrade of some of them, which ones not followed
+/// (SimEngine.UpgradeCards, random: a card drawn that could have been one is unknown; nothing else). Its AfterApplied (the downgrade as it lands, in
 /// the enemies' turn) changes only cards, which nothing after it in a simulation plays. Hand-written: the reader reads neither its own data (a set of
 /// casters, a dictionary of cards) nor the loops over them; the adapter reads both (OwnData: the cards by their count, and each in your hand by its id).
 /// </summary>
 public sealed class DampenPower : SimModel
 {
     private const string Casters = "casters";
-    private const string Downgraded = "downgradedCardsToOldUpgradeLevels";
+    internal const string Downgraded = "downgradedCardsToOldUpgradeLevels";
 
     public override IReadOnlyList<string> OwnData => new[] { Casters, Downgraded };
 
@@ -83,7 +83,8 @@ public sealed class DampenPower : SimModel
             state.Unmodelled ??= "Dampen goes and gives the card being played its upgrades back during its play: what it does after isn't followed";
             return;
         }
-        SimEngine.UpgradeCards(state, owner, UpgradedPiles.Hand | UpgradedPiles.Draw | UpgradedPiles.Discard | UpgradedPiles.Exhaust, source: "Dampen", random: true);
+        SimEngine.UpgradeCards(state, owner, UpgradedPiles.Hand | UpgradedPiles.Draw | UpgradedPiles.Discard | UpgradedPiles.Exhaust, source: "Dampen", random: true,
+            givenBack: handCard => fields[SimKeys.PerHandCard(Name, Downgraded, handCard)]);
     }
 }
 

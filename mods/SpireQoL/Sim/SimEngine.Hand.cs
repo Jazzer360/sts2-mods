@@ -71,12 +71,15 @@ public static partial class SimEngine
     /// its upgraded profile, unknown where random cards are upgraded or that isn't read (decision #734); on one followed, it plays as any card played from that
     /// pile does (its upgraded profile where read, else unknown: decision #657).
     /// </summary>
-    internal static void UpgradeCards(SimState state, int player, UpgradedPiles piles, string source, bool random = false, bool picked = false)
+    internal static void UpgradeCards(SimState state, int player, UpgradedPiles piles, string source, bool random = false, bool picked = false, UnseenUpgrade? unseen = null,
+        Func<int, int>? givenBack = null)
     {
         var simPlayer = state.Player(player);
         if (simPlayer == null) return;
-        // Which of a teammate's cards their hand could hold are upgraded isn't followed (decision #892).
-        UnseenChanged(state, player);
+        // Every card of a teammate's hand: the ones it could hold are upgraded there, where the board read them so (decision #922). Else which of them are isn't
+        // followed (decision #892).
+        if (unseen != null && simPlayer.Unseen is { Unknown: null } held && held.SameAs(unseen.Before)) state.MutablePlayer(player).Unseen = unseen.After;
+        else UnseenChanged(state, player);
         // A card of your hand you pick (decision #615): an end-of-turn pick among the hand's lists one of whose cards could be it isn't known.
         if (picked)
         {
@@ -91,7 +94,7 @@ public static partial class SimEngine
                 state.AutoPlaysUnknown = true;
             return;
         }
-        if (piles.HasFlag(UpgradedPiles.Hand)) UpgradeInHand(state, player, source, every: !random);
+        if (piles.HasFlag(UpgradedPiles.Hand)) UpgradeInHand(state, player, source, every: !random, givenBack);
         if ((piles & (UpgradedPiles.Draw | UpgradedPiles.Discard)) != 0)
         {
             // I Am Invincible alone in a draw pile not followed by card (decision #734): every card there upgraded, its upgraded profile where it's read; one
@@ -335,7 +338,9 @@ public static partial class SimEngine
     /// acting in hand as the turn ends: Burn), and no card Stampede or Simpleton could auto-play from it can be (their plays are built at the
     /// board: SimState.AutoPlaysUnknown then). Anything else of a hand card's (its numbers) is read when it's played, a later decision.
     /// </summary>
-    internal static void UpgradeInHand(SimState state, int player, string source, bool every = false)
+    /// <param name="givenBack">The upgrades each card of the hand takes, by its id there, where that's read (decision #924: Dampen's cards); null: which it
+    /// upgrades isn't known.</param>
+    internal static void UpgradeInHand(SimState state, int player, string source, bool every = false, Func<int, int>? givenBack = null)
     {
         var simPlayer = state.Player(player);
         if (simPlayer == null) return;
@@ -348,7 +353,7 @@ public static partial class SimEngine
             given.RetainIfUpgraded = 0;
             simPlayer = given;
         }
-        if (simPlayer.UpgradableAtTurnEnd > 0)
+        if (simPlayer.UpgradableAtTurnEnd > (givenBack != null ? simPlayer.GiveBackRead : 0))
             state.Unmodelled ??= $"{source} upgrades cards in hand, and one that acts as the turn ends could be one";
         // A copy there that plays itself from the exhaust pile as the turn ends (Howl from Beyond, decision #553): every card upgraded, one whose upgraded
         // profile is read is that profile now (decision #734). Otherwise its play of itself is its profile's, built at the board, not its upgraded copy's:
@@ -357,6 +362,11 @@ public static partial class SimEngine
             state.MutablePlayer(player).Copies = UpgradedCopies(simPlayer.Copies, SimCopyPile.Hand);
         if (state.Player(player)!.Copies is { } copies && copies.Any(UpgradesItsPlayOfItself))
             state.MutablePlayer(player).Copies = copies.Select(copy => UpgradesItsPlayOfItself(copy) ? copy with { Card = copy.Card with { PlaysItself = null } } : copy).ToList();
+        if (givenBack != null)
+        {
+            GiveBackInHand(state, player, source, givenBack);
+            return;
+        }
         if (!every)
         {
             // Random ones (Tune's): which isn't known, so one whose upgrade changes what it does as the turn ends (read at the board) isn't either.
@@ -377,6 +387,25 @@ public static partial class SimEngine
         }
         // An Unplayable card's upgraded copy isn't read (only its cost is followed, for Mummified Hand's pick): one that could change makes the pick unknown.
         if (simPlayer.UnplayableHand?.Any(card => card.Card?.Upgradable != false) == true) state.AutoPlaysUnknown = true;
+    }
+
+    /// <summary>
+    /// The cards of a hand that get back the upgrades a power took off them (decision #924: Dampen's removal, CardCmd.Upgrade of each as many times as it had): one
+    /// Stampede or Simpleton could pick is its upgraded copy (SimHandCard.Upgraded, one upgrade), and one that acts as the turn ends does what it did (SimPlayer.GiveBackRead:
+    /// no card of the game's that acts in hand can be upgraded, so an Ethereal one still Ethereal). One not read, or one that joined the hand since (which of the pile's cards it was isn't followed), isn't known where an upgrade could change it.
+    /// </summary>
+    private static void GiveBackInHand(SimState state, int player, string source, Func<int, int> givenBack)
+    {
+        var hand = state.MutablePlayer(player);
+        if (hand.TurnEndCards.Exists(card => card.Upgraded is { } upgraded && upgraded.Amount != card.Amount))
+            state.Unmodelled ??= $"{source} upgrades random cards in hand, and one that acts as the turn ends could be one";
+        bool Changes(SimHandCard card) => card.Card?.Upgradable != false && (card.Id <= 0 || givenBack(card.Id) > 0);
+        if (hand.AutoHand is { } auto && auto.Exists(Changes))
+        {
+            if (auto.Exists(card => Changes(card) && (card.Upgraded == null || givenBack(card.Id) != 1))) state.AutoPlaysUnknown = true;
+            else hand.AutoHand = auto.ConvertAll(card => Changes(card) ? card.Upgraded! : card);
+        }
+        if (hand.UnplayableHand?.Any(Changes) == true) state.AutoPlaysUnknown = true;
     }
 
     /// <summary>The followed copies with each one in <paramref name="pile"/> that can be upgraded and whose upgraded profile is read as that profile (decision #734).</summary>
@@ -514,7 +543,7 @@ public static partial class SimEngine
     {
         var simPlayer = state.Player(player);
         var hand = simPlayer?.AutoHand;
-        if (hand == null) UnseenChanged(state, player); // a teammate's: which of the cards their hand could hold is free isn't known
+        if (hand == null) UnseenCostsChanged(state, player); // a teammate's: which of the cards their hand could hold is free isn't known
         if (state.AutoPlaysUnknown || simPlayer is not { Simpleton: > 0 } || hand == null) return new[] { state };
         var costing = new List<SimHandCard>();
         var narrowed = new List<SimHandCard>();
@@ -708,7 +737,7 @@ public static partial class SimEngine
         var player = action.Player ?? state.CurrentPlay?.Owner ?? Who.You;
         var holder = state.Player(player);
         if (holder == null) return new[] { state };
-        UnseenChanged(state, player);
+        UnseenCostsChanged(state, player);
         if (action.Of == CostsOf.MadeOfAClass)
         {
             if (action.Made is { } made && holder.MadeCards?.TryGetValue(made, out var profile) == true && (profile.LocalCost != null || profile.Free != null))

@@ -2256,7 +2256,8 @@ public static partial class SimEngine
             // A roll of the discard pile's upgradable cards whose population is read: each way it goes a branch (decision #683).
             case UpgradeCardsAction { RandomCount: { } rolled, Piles: UpgradedPiles.Discard, Picked: false } upgradeRoll:
                 branches.Each(branch => UpgradeRandomDiscarded(branch, branch.CurrentPlay?.Owner ?? Who.You, rolled, upgradeRoll.Source)); break;
-            case UpgradeCardsAction upgradeCardsAction: branches.Do(branch => UpgradeCards(branch, branch.CurrentPlay?.Owner ?? Who.You, upgradeCardsAction.Piles, upgradeCardsAction.Source, upgradeCardsAction.Random, upgradeCardsAction.Picked)); break;
+            case UpgradeCardsAction upgradeCardsAction: branches.Do(branch => UpgradeCards(branch, upgradeCardsAction.Player ?? branch.CurrentPlay?.Owner ?? Who.You, upgradeCardsAction.Piles, upgradeCardsAction.Source, upgradeCardsAction.Random, upgradeCardsAction.Picked, upgradeCardsAction.Unseen)); break;
+            case TheirCardsAction theirCardsAction: RunTheirCards(branches, theirCardsAction); break;
             case SummonAction summonAction: RunSummon(branches, summonAction); break;
             case HealAction healAction: RunHeal(branches, healAction); break;
             case GainMaxHpAction gainMaxHpAction: RunGainMaxHp(branches, gainMaxHpAction); break;
@@ -2541,7 +2542,7 @@ public static partial class SimEngine
             result.Add(branch);
             return;
         }
-        var plays = AtAHittableEnemy(branch, card.Plays);
+        var plays = AtAnyTarget(branch, card.Plays);
         if (plays.Count == 0)
         {
             // No target: it goes to the discard pile unplayed (CardCmd.AutoPlay), no card play logged (decision #823).

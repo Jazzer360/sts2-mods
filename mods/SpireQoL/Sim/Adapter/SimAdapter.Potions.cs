@@ -1,8 +1,10 @@
 using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using SpireQoL.Procs.Programs;
+using static SpireQoL.Procs.Programs.StepValues;
 using Sts2Mods.Core.Game;
 
 namespace SpireQoL.Sim;
@@ -98,13 +100,74 @@ public static partial class SimAdapter
     }
 
     /// <summary>
-    /// The card commands a potion thrown at a teammate can run on their cards (their hand, their piles, a card made or forged for them): a
-    /// teammate's piles aren't simulated, so each is unknown where it runs (decision #335). Their draws are followed as a card's draws for a
-    /// teammate are (TeammateDraws).
+    /// The step acts on the cards of the teammate the play is aimed at: a card command of a potion thrown at them (their hand, their piles, a card made or
+    /// forged for them; their draws are followed as a card's draws for a teammate are, TeammateDraws), or a card's take of one they pick (Tutor's).
     /// </summary>
-    private static bool ActsOnCards(CommandStep command) =>
-        command.Command.DeclaringType is "CardCmd" or "ForgeCmd"
-        || command.Command.DeclaringType == "CardPileCmd" && command.Command.Name is not ("Draw" or "DrawWithoutBlockingOnOtherPlayers");
+    private static bool ActsOnTheirCards(CommandStep command, StepPlay play) =>
+        Who.TeammateIndex(play.AllyId) >= 0 && (play.Card != null
+            ? command.Command is { DeclaringType: "CardPileCmd", Name: "Add" } && PickerOf(ValueAt(command, 0), play) != null
+            : command.Command.DeclaringType is "CardCmd" or "ForgeCmd"
+              || command.Command.DeclaringType == "CardPileCmd" && command.Command.Name is not ("Draw" or "DrawWithoutBlockingOnOtherPlayers"));
+
+    /// <summary>
+    /// The step on the cards of the teammate it's aimed at (ActsOnTheirCards, decision #920): what it does to their hand's size and their piles' counts, which
+    /// everyone sees, the same whichever cards those are (TheirCardsAction), or a card made for them. Unknown where what it does is up to which cards they
+    /// are: their draw pile auto-played (Distilled Chaos), a discard of theirs that could be a Sly card (it plays itself), a command none of these cases reads.
+    /// </summary>
+    private static (List<SimAction> Actions, ProgramCondition? Guard) TheirCardsFrom(CardEffects.Found found, StepPlay play)
+    {
+        var command = found.Command;
+        var player = play.AllyId;
+        (List<SimAction>, ProgramCondition?) Does(TheirCards change, int count = 1) =>
+            (new List<SimAction> { new TheirCardsAction(player, change) { Count = count } }, ProgramCondition.Always);
+        var unknown = (Unknown(play, $"{command.Command.FullName} on a teammate's cards: not followed"), (ProgramCondition?)null);
+        var piles = play.Ally?.Player?.PlayerCombatState;
+        switch (command.Command.DeclaringType, command.Command.Name)
+        {
+            case ("CardPileCmd", "Add"):
+            {
+                if (CardEffects.TakesIntoHandOf(play.Program, potion: true).FirstOrDefault(take => ReferenceEquals(take.Command, command)) is { } intoHand)
+                    return intoHand switch
+                    {
+                        { Way: CardEffects.TakeWay.Picked, ChoosesHowMany: false, PickPile: PileType.Draw } => Does(TheirCards.DrawPileIntoHand, Number(play, intoHand.PerPick, fallback: 1)),
+                        { Way: CardEffects.TakeWay.Picked, ChoosesHowMany: false, PickPile: PileType.Discard } => Does(TheirCards.DiscardPileIntoHand, Number(play, intoHand.PerPick, fallback: 1)),
+                        _ => unknown,
+                    };
+                var drawPile = ((int)PileType.Draw).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                return Argument(command, 1) == drawPile && MovesYourWholeHand(command, play) ? Does(TheirCards.HandIntoDrawPile) : unknown;
+            }
+            case ("CardPileCmd", "Shuffle") when found.Condition.IsAlways:
+                return Does(TheirCards.DiscardPileIntoDrawPile);
+            case ("CardPileCmd", "AutoPlayFromDrawPile"):
+                // With no card to play there, nothing.
+                return piles is { DrawPile.Cards.Count: 0, DiscardPile.Cards.Count: 0 } ? (new List<SimAction>(), null) : unknown;
+            case ("CardCmd", "Exhaust"):
+                return CardEffects.ExhaustsOfOthers(play.Type).FirstOrDefault(take => ReferenceEquals(take.Command, command)) switch
+                {
+                    { Way: CardEffects.TakeWay.Each, ItemTest.IsAlways: true } each when CardEffects.IsYourWholeHand(each.Items) => Does(TheirCards.HandExhausted),
+                    { Way: CardEffects.TakeWay.Picked, ItemTest.IsAlways: true, ChoosesHowMany: true, PickPile: null or PileType.Hand } => Does(TheirCards.ChosenExhausted),
+                    _ => unknown,
+                };
+            case ("CardCmd", "DiscardAndDraw"):
+                return CardEffects.Discards(play.Type).FirstOrDefault(take => ReferenceEquals(take.Command, command)) is
+                           { Way: CardEffects.TakeWay.Picked, ItemTest.IsAlways: true, ChoosesHowMany: true, PickPile: null or PileType.Hand }
+                       && piles != null && !piles.AllCards.Any(BoardReads.Sly)
+                    ? Does(TheirCards.ChosenDiscardedThenDrawn) : unknown;
+            case ("CardCmd", "Upgrade"):
+                return UpgradeTargetOf(command, play.Program) switch
+                {
+                    { Target: UpgradeTarget.Piles, Piles: UpgradedPiles.Hand } when !UpgradesRandomCards(command, play.Program) =>
+                        (new List<SimAction> { new UpgradeCardsAction(UpgradedPiles.Hand, play.Name) { Player = player, Unseen = play.Ally?.Player is { } ally ? UnseenUpgraded(ally, play.Combat, play.Ids, player) : null } }, ProgramCondition.Always),
+                    { Target: UpgradeTarget.MadeCard } => (new List<SimAction>(), null),
+                    _ => unknown,
+                };
+            case ("CardPileCmd", "AddGeneratedCardToCombat" or "AddGeneratedCardsToCombat" or "AddToCombatAndPreview"):
+            case ("ForgeCmd", "Forge"):
+                return (MadeFrom(found, play), null);
+            default:
+                return unknown;
+        }
+    }
 
     /// <summary>
     /// A listener of the run whose class answers <paramref name="hook"/> with no model the simulator runs for it (a read one or a hand-written one):

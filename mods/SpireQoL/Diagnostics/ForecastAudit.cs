@@ -233,7 +233,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     {
         var keys = hand?.ToDictionary(handCard => handCard.Id, handCard => handCard.Key);
         return keys == null ? new List<SimPick>() : autoPlays.Where(started => keys.ContainsKey(SimAdapter.HandId(started.CardPlay.Card)))
-            .Select(started => new SimPick(keys[SimAdapter.HandId(started.CardPlay.Card)], started.CardPlay.Target is { } creature && ids.TryGetValue(creature, out var id) ? id : Who.None)).ToList();
+            .Select(started => new SimPick(keys[SimAdapter.HandId(started.CardPlay.Card)], SimAdapter.BoardIds.AimOf(ids, started.CardPlay.Card, started.CardPlay.Target))).ToList();
     }
 
     /// <summary>

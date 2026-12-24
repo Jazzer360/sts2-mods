@@ -126,7 +126,7 @@ public static partial class SimEngine
         {
             if (!FightOver(branch) || made.FirstPlayOnly && branch.CurrentPlay is { PlayIndex: > 0 }) continue;
             var creator = made.Player ?? branch.CurrentPlay?.Owner ?? Who.You;
-            MadeAsTheFightEnds(branch, creator, made.IntoHandOf ?? creator, CountOf(branch, made.CountFrom, made.Count), made.Card, made.Pool);
+            MadeAsTheFightEnds(branch, creator, made.IntoHandOf ?? creator, CountOf(branch, made.CountFrom, made.Count, made.IntoHandOf), made.Card, made.Pool);
         }
     }
 

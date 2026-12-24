@@ -192,7 +192,8 @@ public class SimJsonTests
     /// </summary>
     private static object Sample(Type type, int depth = 0, IReadOnlySet<Type>? within = null)
     {
-        if (depth > 12) throw new InvalidOperationException($"{type.Name} nests too deep to sample");
+        // An upgrade of a teammate's hand holds the cards it could be, each with its plays (UpgradeCardsAction.Unseen, decision #922): the deepest nesting today.
+        if (depth > 16) throw new InvalidOperationException($"{type.Name} nests too deep to sample");
         within ??= new HashSet<Type>();
         if (Nullable.GetUnderlyingType(type) is { } inner) return Sample(inner, depth, within);
         if (type == typeof(int)) return 3;
