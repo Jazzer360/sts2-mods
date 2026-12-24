@@ -114,7 +114,15 @@ public sealed record DamageSpec(decimal Base, SimProps Props)
 /// Sacrifice's, times 3: kept where its code stores it, KeepAmountAction, decision #663). Count's comparison isn't used: only what it counts
 /// (SimEngine.CountOf).
 /// </summary>
-public sealed record SimMultiplier(CountCondition Count, decimal Per);
+public sealed record SimMultiplier(CountCondition Count, decimal Per)
+{
+    /// <summary>Each this many counted is one, rounded down (No Escape: Math.Floor(the target's Doom / DoomThreshold), decision #939); null: each one is.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? Every { get; init; }
+
+    /// <summary>What a count of <paramref name="counted"/> adds to the value's base.</summary>
+    public decimal Of(int counted) => Per * (Every is { } every and > 0 ? counted / every : counted);
+}
 
 /// <summary>
 /// An amount a calculated value gives (CalculatedVar: base + extra × its multiplier), its multiplier a count of the fight's log (decision
@@ -390,6 +398,12 @@ public sealed record ApplyPowerAction(PowerId Power, int Amount) : SimAction
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PowerId? Temporary { get; init; }
+    /// <summary>
+    /// The amount adds this for what the power's target holds of the counted power as it lands (No Escape's CalculatedDoom, decision #939), so a replay
+    /// counts what the first play gave; Amount is then the value's CalculationBase. Null: Amount alone.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SimMultiplier? Multiplied { get; init; }
     /// <summary>The amount is what the applier has of that power when it lands (Cho Ki: PowerCmd.Apply of your Stretch amount).</summary>
     public bool CopiesOwn { get; init; }
     /// <summary>The amount is what the play's target has of that power when it lands (Molten Fist: PowerCmd.Apply of its Vulnerable amount).</summary>

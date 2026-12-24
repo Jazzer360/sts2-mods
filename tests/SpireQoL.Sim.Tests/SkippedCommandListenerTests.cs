@@ -242,11 +242,11 @@ public class SkippedCommandListenerTests
     [Fact]
     public void WhatATeammatesRelicMakesIsTheirsAlone()
     {
-        // BlessedAntler.BeforeHandDraw makes Dazed into its owner's draw pile; Smokestack hits every enemy for a Status its own owner makes (decision #911).
+        // BlessedAntler.BeforeHandDraw makes Dazed into its owner's draw pile on their first turn; Smokestack hits every enemy for a Status its own owner
+        // makes (decision #911).
         static SimState Antler(bool yours)
         {
             var state = Fight();
-            state.TurnNumber = state.RoundNumber = 3;
             state.Teammates.Add(new SimPlayer { Hp = 60, MaxHp = 60 });
             state.Teammates[0].Relics = RelicSet.Empty.With(RelicId.BlessedAntler, 0);
             var holder = yours ? state.You : state.Teammates[0];

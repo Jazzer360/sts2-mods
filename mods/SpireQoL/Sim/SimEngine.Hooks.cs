@@ -545,10 +545,11 @@ public static partial class SimEngine
     /// <summary>
     /// Whether hits on every enemy in the order a fight shows them (DamageStep.InScreenOrder, decision #574) could land differently in another order: two
     /// or more enemies alive where their HP is followed (a play's turn; a projection's first enemy turn), as a hit's death or reaction could change a later
-    /// hit. A projection past that follows no one's HP (decisions #308, #571): there the order changes nothing it follows.
+    /// hit. A projection past that follows no one's HP (decisions #308, #571), and as your next turn starts no death (decision #937): there the order changes
+    /// nothing it follows.
     /// </summary>
     internal static bool HitsInScreenOrderMatter(SimState state) =>
-        (!state.Forecasting || state.FollowsEnemyHp) && state.Enemies.Count(enemy => enemy.Alive) > 1;
+        (!state.Forecasting || state.FollowsEnemyHp && state.SideStarting != TurnSide.Players) && state.Enemies.Count(enemy => enemy.Alive) > 1;
 
     /// <summary>
     /// An enemy whose HP is a roll (SimEnemy.HpRolled, decision #593: a creature that joined with an HP among several, a hatch's roll) has that HP read or
@@ -605,7 +606,7 @@ public static partial class SimEngine
             return;
         }
         var max = enemy.MaxHp.Value;
-        if (HpRollRead(state, enemy, "a heal changes it")) return;
+        if (!state.FollowsHpOf(enemy) || HpRollRead(state, enemy, "a heal changes it")) return;
         var wasDead = !enemy.Alive;
         enemy = state.MutableEnemy(creature)!;
         // A dead one's HP is 0 in the game whatever killed it (Creature.LoseHpInternal stops at 0), where the simulator keeps the overkill.

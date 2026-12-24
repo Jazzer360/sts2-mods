@@ -47,6 +47,35 @@ public class ExhaustedPlayCountTests
     }
 
     [Fact]
+    public void AnEtherealOneIsAnotherBranch()
+    {
+        // Decision #945: branches whose Drum of Battle gives its energy as the turn ends in one only aren't one branch, one card in hand or two.
+        foreach (var others in new[] { Array.Empty<ExhaustingCard>(), new[] { Drum(id: 23) } })
+        {
+            var keys = new[] { Drum(id: 21), Drum(id: 21) with { Ethereal = true }, Drum(id: 21) with { EtherealByPasses = SimHexTests.HexedCard() } }
+                .Select(drum => Hand(others.Prepend(drum).ToArray()).Key()).ToList();
+            Assert.Equal(3, keys.Distinct().Count());
+        }
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void AnEtherealOneGivesItsEnergyAsYourTurnEnds(bool ofItsOwn, bool hexed)
+    {
+        // Decision #945: CombatManager.DoTurnEnd exhausts the Ethereal cards of your hand (CardCmd.Exhaust, causedByEthereal), and its AfterCardExhausted asks
+        // only that the card is itself. Hex's own cards are Ethereal only while Hex is on you.
+        var state = Hand(Drum(id: 21) with { Ethereal = ofItsOwn, EtherealByPasses = ofItsOwn ? null : SimHexTests.HexedCard() }, Drum(id: 23));
+        state.You.Fading = 1;
+        if (!ofItsOwn) state.You.KeywordFading = new[] { SimHexTests.HexedCard() };
+        if (hexed && !ofItsOwn) state.You.Powers = state.You.Powers.With(PowerId.Hex, 1);
+        var branch = Assert.Single(SimEngine.Run(state).Branches);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal(hexed ? 2 : 0, branch.You.Energy);
+    }
+
+    [Fact]
     public void BurstGivesItTwiceAndIsSpent()
     {
         var state = Hand(Drum(id: 21));

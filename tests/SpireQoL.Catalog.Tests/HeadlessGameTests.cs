@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Models.Relics;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -26,7 +27,7 @@ public class HeadlessGameTests(ITestOutputHelper output)
     public void AStrikeIsPlayedByTheGame()
     {
         GameModels.EnsureLoaded();
-        using var fight = new HeadlessFight(ModelDb.Character<Ironclad>(), "SEED", new (MonsterModel, int)[] { (ModelDb.Monster<Axebot>(), 100) });
+        using var fight = new HeadlessFight(ModelDb.Character<Ironclad>(), "SEED", new (MonsterModel, int?)[] { (ModelDb.Monster<Axebot>(), 100) });
         var strike = fight.Add<StrikeIronclad>();
         var enemy = fight.Combat.Enemies[0];
         fight.Me.PlayerCombatState!.Energy = 3;
@@ -39,7 +40,7 @@ public class HeadlessGameTests(ITestOutputHelper output)
     {
         // The comparison itself: a board changed between the simulator's reading of it and the game's play differs in what the change does.
         GameModels.EnsureLoaded();
-        using var fight = new HeadlessFight(ModelDb.Character<Ironclad>(), "SEED", new (MonsterModel, int)[] { (ModelDb.Monster<Axebot>(), 100) });
+        using var fight = new HeadlessFight(ModelDb.Character<Ironclad>(), "SEED", new (MonsterModel, int?)[] { (ModelDb.Monster<Axebot>(), 100) });
         var strike = fight.Add<StrikeIronclad>();
         fight.Me.PlayerCombatState!.Energy = 3;
         var check = PlayAgainstTheGame.Check(fight, strike, fight.Combat.Enemies[0], onceRead: () => fight.Apply(ModelDb.Power<StrengthPower>(), fight.Me.Creature, 2));
@@ -73,6 +74,46 @@ public class HeadlessGameTests(ITestOutputHelper output)
             }
     }
 
+    /// <summary>What the sweeps found wrong, each case as it was found, whatever the sample picks.</summary>
+    public static TheoryData<string> Found() => new(FoundWrong().Select(play => play.ToString()).ToArray());
+
+    private static IEnumerable<PlayCase> FoundWrong()
+    {
+        GameModels.EnsureLoaded();
+        PlayBoard On(string name) => PlayBoard.All.First(board => board.Name == name);
+        // A replay counts the Doom the first play gave (decision #939).
+        foreach (var board in PlayBoard.All) yield return new PlayCase(ModelDb.Card<NoEscape>(), Upgraded: false, board, ModelDb.Power<DuplicationPower>());
+        // A Strike Hellraiser plays as it's drawn: discarded by the card that drew it, or shuffled in from the discard pile (decisions #940, #941).
+        yield return new PlayCase(ModelDb.Card<Scrape>(), Upgraded: false, On("powers"), ModelDb.Power<HellraiserPower>());
+        yield return new PlayCase(ModelDb.Card<Reboot>(), Upgraded: true, On("thin draw pile"), ModelDb.Power<HellraiserPower>());
+        // Cards upgraded, then played off the draw pile, with a replay on them (decision #942).
+        yield return new PlayCase(ModelDb.Card<TheDevil>(), Upgraded: true, On("orbs and Osty"), ModelDb.Power<BurstPower>());
+        yield return new PlayCase(ModelDb.Card<TheDevil>(), Upgraded: true, On("thin draw pile"), Relic: ModelDb.Relic<ThrowingAxe>());
+    }
+
+    [Theory]
+    [MemberData(nameof(Found))]
+    public void WhatASweepFoundWrongStaysRight(string name)
+    {
+        var check = FoundWrong().First(play => play.ToString() == name).Run();
+        Assert.True(check.Result is PlayResult.Agrees or PlayResult.NotPlayable, $"{check.Result} {string.Join(" | ", check.Lines)}");
+    }
+
+    [Fact]
+    public void ADrawAsHellraiserIsPlayedPlaysTheStrikeItDraws()
+    {
+        // Game Piece draws as a Power is played, with Hellraiser on you by then (decision #943): the Strike drawn plays itself.
+        GameModels.EnsureLoaded();
+        using var fight = new HeadlessFight(ModelDb.Character<Ironclad>(), "SEED", new (MonsterModel, int?)[] { (ModelDb.Monster<Axebot>(), 100) });
+        fight.Me.AddRelicInternal(ModelDb.Relic<GamePiece>().ToMutable(), silent: true);
+        for (var i = 0; i < 3; i++) fight.Add<StrikeIronclad>(PileType.Draw);
+        var hellraiser = fight.Add<Hellraiser>();
+        fight.Me.PlayerCombatState!.Energy = 3;
+        var check = PlayAgainstTheGame.Check(fight, hellraiser, target: null);
+        Assert.True(check.Result == PlayResult.Agrees, string.Join(" | ", check.Lines));
+        Assert.Equal(94, fight.Combat.Enemies[0].CurrentHp);
+    }
+
     [Fact]
     public void EveryCardsPlayIsOneTheSimulatorGives() => Hold(PlaySweep.CardsAlone().GroupBy(play => (play.Card, play.Upgraded)).SelectMany(plays => Sample(plays, BoardsPerCard)));
 
@@ -83,7 +124,7 @@ public class HeadlessGameTests(ITestOutputHelper output)
     [Fact]
     public void TheWholeSweepAgrees()
     {
-        if (Environment.GetEnvironmentVariable("SPIREQOL_PLAY_SWEEP") is not { Length: > 0 } kind) return;
+        if (Environment.GetEnvironmentVariable("SPIREQOL_PLAY_SWEEP") is not { Length: > 0 } kind || kind.StartsWith("turn", StringComparison.Ordinal)) return;
         var shard = (Environment.GetEnvironmentVariable("SPIREQOL_PLAY_SWEEP_SHARD") ?? "0/1").Split('/').Select(int.Parse).ToArray();
         var only = Environment.GetEnvironmentVariable("SPIREQOL_PLAY_SWEEP_ONLY") is { Length: > 0 } text ? new Regex(text) : null;
         GameModels.EnsureLoaded();

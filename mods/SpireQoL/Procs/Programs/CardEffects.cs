@@ -697,6 +697,20 @@ public static class CardEffects
         KeptCounts.GetOrAdd((cardType, key), read => ProgramReader.CalculatedMultipliers(read.Item1, RuntimeCode.Read).TryGetValue(read.Item2, out var multiplier) ? KeptCountOf(multiplier) : null);
 
     /// <summary>
+    /// The count the card's calculated value <paramref name="key"/> multiplies by how many times one of the card's own values goes into it, rounded down, and
+    /// that value's key (No Escape: Math.Floor(the target's Doom / DynamicVars["DoomThreshold"].BaseValue), decision #939); null otherwise.
+    /// </summary>
+    public static (SpireQoL.Sim.SimMultiplier Count, string Every)? KeptCountEvery(Type cardType, string key)
+    {
+        if (!ProgramReader.CalculatedMultipliers(cardType, RuntimeCode.Read).TryGetValue(key, out var multiplier)) return null;
+        if (Unstored(multiplier) is not QueryValue { Name: "Floor", Arguments: [var floored] } || Unstored(floored) is not QueryValue { Name: "op_Division", Arguments: [var counted, var divisor] }
+            || Unstored(divisor) is not QueryValue { Name: "BaseValue", Of: QueryValue { Name: "Item" or "get_Item", Of: QueryValue { Name: "DynamicVars" }, Arguments: [NamedValue { Name: var every }] } }
+            || Unstored(counted) is not { } count || KeptCountOf(count) is not { } kept)
+            return null;
+        return (kept, every.Trim('"'));
+    }
+
+    /// <summary>
     /// A calculated value's multiplier that is a count the simulator keeps, asked as the action runs (decision #662), with the multiplier's own factor
     /// (its Per: the card's CalculationExtra multiplies it): the card's owner's block (card.Owner.Creature.Block: Body Slam), the target's amount of a
     /// power (target?.GetPowerAmount&lt;T&gt;() ?? 0: Bully, Time's Up), the cards in its owner's draw, discard or exhaust pile (GetPile(Draw, Discard

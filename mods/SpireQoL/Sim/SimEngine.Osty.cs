@@ -41,11 +41,12 @@ public static partial class SimEngine
 
     /// <summary>
     /// A pet's death (CreatureCmd.Kill once its HP is 0, a pet's death never held back): Hook.AfterDeath told it (every listener, its own powers too,
-    /// which go after it: decision #621), then whether it stays and the powers it keeps (PetDied). A projection follows no one's death (decision #308).
+    /// which go after it: decision #621), then whether it stays and the powers it keeps (PetDied). A projection follows a pet's
+    /// only through the enemy turn ending yours now (decision #936).
     /// </summary>
     private static void PetDeath(SimState state, int pet)
     {
-        if (!state.Forecasting) TellDeath(state, pet, removalPrevented: false);
+        if (state.FollowsPets) TellDeath(state, pet, removalPrevented: false);
         PetDied(state, pet);
     }
 
@@ -56,7 +57,7 @@ public static partial class SimEngine
         if (simPlayer == null || amount <= 0 || simPlayer.OstyHp <= 0) return 0;
         if (player != Who.You) simPlayer = state.MutableTeammate(Who.TeammateIndex(player));
         var lost = Math.Min(amount, simPlayer.OstyHp);
-        if (!state.Forecasting) simPlayer.OstyHp -= lost; // a projection follows no one's HP (decision #308)
+        if (state.FollowsPets) simPlayer.OstyHp -= lost;
         return lost;
     }
 
@@ -71,7 +72,7 @@ public static partial class SimEngine
     private static void TellOstyHit(SimState state, int player, int? dealer, SimProps props, SimCard? card, int lost, bool killed)
     {
         TellHpChanged(state, Who.OstyOf(player), -lost);
-        RecordAttackResult(state, Who.OstyOf(player), lost);
+        RecordAttackResult(state, Who.OstyOf(player), props, lost);
         if (Listeners(state).Count > 0)
         {
             var hit = new DamageEvent(dealer, Who.OstyOf(player), props, card, lost, Blocked: 0, Unblocked: lost, Killed: killed);

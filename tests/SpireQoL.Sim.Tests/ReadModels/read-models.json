@@ -2884,7 +2884,19 @@
             "ForecastIgnores": true,
             "Tells": [],
             "NotIntoTheDeck": true,
-            "About": "ItsOwner"
+            "About": "ItsOwner",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "LessOrEqual",
+              "Left": {
+                "$kind": "HookFactValue",
+                "Fact": "TurnNumber"
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            }
           }
         ]
       }
@@ -3318,7 +3330,19 @@
               "AfterCardGeneratedForCombat"
             ],
             "NotIntoTheDeck": true,
-            "About": "ItsOwner"
+            "About": "ItsOwner",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "LessOrEqual",
+              "Left": {
+                "$kind": "HookFactValue",
+                "Fact": "TurnNumber"
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            }
           }
         ]
       }
@@ -3487,7 +3511,19 @@
               "AfterCardGeneratedForCombat"
             ],
             "NotIntoTheDeck": true,
-            "About": "ItsOwner"
+            "About": "ItsOwner",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "LessOrEqual",
+              "Left": {
+                "$kind": "HookFactValue",
+                "Fact": "TurnNumber"
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            }
           }
         ]
       }
@@ -3883,7 +3919,19 @@
             "ForecastIgnores": true,
             "Tells": [],
             "NotIntoTheDeck": true,
-            "About": "ItsOwner"
+            "About": "ItsOwner",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "LessOrEqual",
+              "Left": {
+                "$kind": "HookFactValue",
+                "Fact": "TurnNumber"
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            }
           }
         ]
       }
@@ -14874,8 +14922,24 @@
             "NotIntoTheDeck": true,
             "About": "ItsOwner",
             "When": {
-              "$kind": "HookFactValue",
-              "Fact": "TakesPart"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              },
+              "Right": {
+                "$kind": "HookMath",
+                "Operation": "LessOrEqual",
+                "Left": {
+                  "$kind": "HookFactValue",
+                  "Fact": "TurnNumber"
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": 1
+                }
+              }
             }
           }
         ]
@@ -15757,6 +15821,7 @@
           },
           {
             "$kind": "StunStep",
+            "NextFollowsLast": true,
             "When": {
               "$kind": "HookBound",
               "Name": "Math#2"
@@ -17424,7 +17489,19 @@
               "AfterCardGeneratedForCombat"
             ],
             "NotIntoTheDeck": true,
-            "About": "ItsOwner"
+            "About": "ItsOwner",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "LessOrEqual",
+              "Left": {
+                "$kind": "HookFactValue",
+                "Fact": "TurnNumber"
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            }
           }
         ]
       }
@@ -17740,7 +17817,19 @@
               "AfterShuffle",
               "BeforeCardAutoPlayed"
             ],
-            "About": "ItsOwner"
+            "About": "ItsOwner",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "LessOrEqual",
+              "Left": {
+                "$kind": "HookFactValue",
+                "Fact": "TurnNumber"
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            }
           }
         ]
       }
@@ -23083,7 +23172,19 @@
               "AfterCardChangedPilesLate"
             ],
             "NotIntoTheDeck": true,
-            "About": "ItsOwner"
+            "About": "ItsOwner",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "LessOrEqual",
+              "Left": {
+                "$kind": "HookFactValue",
+                "Fact": "TurnNumber"
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            }
           }
         ]
       }
@@ -36535,6 +36636,7 @@
           },
           {
             "$kind": "StunStep",
+            "NextMoveOf": "BeastCryState",
             "When": {
               "$kind": "HookBound",
               "Name": "Math#2"
@@ -37287,8 +37389,24 @@
             "NotIntoTheDeck": true,
             "About": "ItsOwner",
             "When": {
-              "$kind": "HookFactValue",
-              "Fact": "TakesPart"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              },
+              "Right": {
+                "$kind": "HookMath",
+                "Operation": "LessOrEqual",
+                "Left": {
+                  "$kind": "HookFactValue",
+                  "Fact": "TurnNumber"
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": 1
+                }
+              }
             }
           }
         ]
@@ -41588,8 +41706,24 @@
             "$kind": "UnknownStep",
             "Why": "RunicCapacitor\u0027s AfterSideTurnStart isn\u0027t read (gap: OrbCmd.AddSlots isn\u0027t translated)",
             "When": {
-              "$kind": "HookFactValue",
-              "Fact": "TakesPart"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              },
+              "Right": {
+                "$kind": "HookMath",
+                "Operation": "LessOrEqual",
+                "Left": {
+                  "$kind": "HookFactValue",
+                  "Fact": "TurnNumber"
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": 1
+                }
+              }
             }
           }
         ]
@@ -59172,8 +59306,120 @@
         "Hook": "AfterPlayerTurnStart",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "YouAreMinePower\u0027s AfterPlayerTurnStart isn\u0027t read (gap: tests player.PlayerCombatState)"
+            "$kind": "ApplyPowerStep",
+            "Power": "WeakPower",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "GoesAtZero": false,
+            "Debuff": true,
+            "By": {
+              "Who": "NoOne",
+              "PetOwner": false
+            },
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Math"
+            }
+          },
+          {
+            "$kind": "ApplyPowerStep",
+            "Power": "VulnerablePower",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "GoesAtZero": false,
+            "Debuff": true,
+            "By": {
+              "Who": "NoOne",
+              "PetOwner": false
+            },
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Math"
+            }
+          },
+          {
+            "$kind": "ApplyPowerStep",
+            "Power": "FrailPower",
+            "Target": "Owner",
+            "Amount": {
+              "$kind": "HookFactValue",
+              "Fact": "Amount"
+            },
+            "GoesAtZero": false,
+            "Debuff": true,
+            "By": {
+              "Who": "NoOne",
+              "PetOwner": false
+            },
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Math"
+            }
+          },
+          {
+            "$kind": "RemovePowerStep",
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Math"
+            }
+          }
+        ],
+        "Bound": [
+          {
+            "Name": "Test",
+            "Value": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterPlayerTurnStart\u003Ed__6.MoveNext:0035",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "EventIsOwners"
+              }
+            }
+          },
+          {
+            "Name": "Math",
+            "Value": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookBound",
+                "Name": "Test"
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterPlayerTurnStart\u003Ed__6.MoveNext:0059",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookBound",
+                    "Name": "Test"
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterPlayerTurnStart\u003Ed__6.MoveNext:0057:value",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "GreaterOrEqual",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "TurnNumber"
+                      },
+                      "Right": {
+                        "$kind": "HookConstant",
+                        "Value": 2
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         ]
       }

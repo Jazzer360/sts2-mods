@@ -363,8 +363,10 @@ public static partial class SimEngine
     /// the memory cap (SimWork.Hold): past it the search stops where it is, and the outcome is Truncated. <paramref name="work"/>
     /// carries the cancellation and the background gate (SimJob). <paramref name="playOnly"/>: the play and its own results alone, no end of
     /// turn or enemy turn after it (a potion's use for its tags: decision #318); its branches are the states right after the play.
+    /// <paramref name="theirBlockAsItEnds"/>: each enemy keeps the block its own turn left it, not put back to what your turn left (a check of the
+    /// enemy turn against the game's; nothing shown reads it).
     /// </summary>
-    internal static SimOutcome Run(SimState start, SimScript? play, SimWork? work, bool playOnly = false)
+    internal static SimOutcome Run(SimState start, SimScript? play, SimWork? work, bool playOnly = false, bool theirBlockAsItEnds = false)
     {
         work ??= new SimWork();
         var first = SimState.StartOfRun(start, work);
@@ -394,7 +396,7 @@ public static partial class SimEngine
                     EnemyTurn(branches);
                     // Then the enemies' side's turn ends, while the fight goes on (CombatManager.ExecuteEnemyTurn: EndEnemyTurn after the last move).
                     Fighting(branches, static fighting => EnemyTurnEnd(fighting));
-                    foreach (var branch in branches.States) TurnEndBlockBack(branch); // not a step of the search: no work counted
+                    if (!theirBlockAsItEnds) foreach (var branch in branches.States) TurnEndBlockBack(branch); // not a step of the search: no work counted
                 }
             }
             catch (SimCapped)
@@ -1166,7 +1168,7 @@ public static partial class SimEngine
         if (toHp > 0)
         {
             // An HP that's a roll (decision #593) isn't followed: what the damage leaves isn't known, where HP is followed.
-            if (!state.Forecasting || state.FollowsEnemyHp) HpRollRead(state, enemy, "damage reaches it");
+            if (state.FollowsHpOf(enemy)) HpRollRead(state, enemy, "damage reaches it");
             // A projection follows no one's HP (decision #308) past its first enemy turn (#571), nor a death there but a certain one (#909): what it didn't
             // follow is kept (#848).
             if (state.EnemyLoses(enemy, toHp)) enemy.Hp -= toHp;
@@ -1179,7 +1181,7 @@ public static partial class SimEngine
         // DamageResult.WasFullyBlocked (CreatureCmd.GetDamageResults): not Unblockable, block before it or block that took some, no HP past the pipeline.
         var fullyBlocked = !props.Has(SimProps.Unblockable) && (hadBlock || absorbed > 0) && toHp == 0;
         var hit = new DamageEvent(dealer, enemy.Id, props, card, absorbed + Math.Min(toHp, Math.Max(0, hpBefore)), absorbed, toHp, hpBefore > 0 && enemy.Hp <= 0, fullyBlocked);
-        RecordAttackResult(state, enemy.Id, toHp);
+        RecordAttackResult(state, enemy.Id, props, toHp);
         var result = new DeferredHit(id, hit, blockBroken, dealer);
         // Its kill waits for the damage's end (CreatureCmd.Kill after the results loop): one with several targets is raised by its caller for them all.
         if (deferred != null)
@@ -1238,26 +1240,28 @@ public static partial class SimEngine
         var hpBefore = enemy.Hp;
         if (toHp > 0)
         {
-            if (!state.Forecasting || state.FollowsEnemyHp) HpRollRead(state, enemy, "damage reaches it"); // decision #593
+            if (state.FollowsHpOf(enemy)) HpRollRead(state, enemy, "damage reaches it"); // decision #593
             if (state.EnemyLoses(enemy, toHp)) enemy.Hp -= toHp;
             else enemy.LosesUnfollowed(toHp);
             enemy.UnblockedInstances++;
         }
         state.AttackDealt += absorbed + toHp;
-        RecordAttackResult(state, enemy.Id, toHp);
+        RecordAttackResult(state, enemy.Id, props, toHp);
         return new DealtDamage(absorbed, toHp, Killed: hpBefore > 0 && enemy.Hp <= 0);
     }
 
     /// <summary>
     /// A damage result of the attack in progress (decision #421: AttackCommand.Results, what its AfterAttack listeners read), on <paramref name="receiver"/>
     /// at its current hit, with the HP it took past block; none outside an attack, or while no listener asks them (SimModel.ReadsAttackResults).
+    /// Only the attack's own damages (AttackCommand.AddResultsInternal, AttackContext.AddHit), each dealt with ValueProp.Move: what a hit sets off (Thorns
+    /// hitting back, Juggernaut) is a damage of its own without it (decision #931).
     /// </summary>
-    internal static void RecordAttackResult(SimState state, int receiver, int unblocked) => RecordAttackResult(state, receiver, unblocked, listeners: null);
+    internal static void RecordAttackResult(SimState state, int receiver, SimProps props, int unblocked) => RecordAttackResult(state, receiver, props, unblocked, listeners: null);
 
     /// <param name="listeners">The listeners as they stand, where the caller has them (decision #502); null: asked here.</param>
-    private static void RecordAttackResult(SimState state, int receiver, int unblocked, List<(SimModel Model, int Owner)>? listeners)
+    private static void RecordAttackResult(SimState state, int receiver, SimProps props, int unblocked, List<(SimModel Model, int Owner)>? listeners)
     {
-        if (state.CurrentAttack == 0) return;
+        if (state.CurrentAttack == 0 || !props.Has(SimProps.Move)) return;
         bool asked = false, eachHit = false;
         foreach (var (model, _) in listeners ?? Listeners(state))
         {
@@ -1619,7 +1623,7 @@ public static partial class SimEngine
     {
         // One check of the listener cache for the result's record and the hooks told first (decision #502): nothing between them changes a set.
         var listeners = Listeners(state);
-        RecordAttackResult(state, player, lost, listeners);
+        RecordAttackResult(state, player, props, lost, listeners);
         if (listeners.Count == 0) return;
         TellHpChanged(state, player, -hpLost);
         var hit = new DamageEvent(dealer, player, props, card, blocked + lost, blocked, lost, Killed: killed, fullyBlocked);
@@ -1697,7 +1701,7 @@ public static partial class SimEngine
         var simPlayer = state.MutablePlayer(player);
         if (toPreBlock > 0)
         {
-            if (!state.Forecasting) simPlayer.WuppyHp = Math.Max(0, simPlayer.WuppyHp - toPreBlock);
+            if (state.FollowsPets) simPlayer.WuppyHp = Math.Max(0, simPlayer.WuppyHp - toPreBlock);
             simPlayer.WuppyTaken += toPreBlock; // not their Incoming Damage: it never reaches them
         }
         if (unblockable)
@@ -1810,7 +1814,7 @@ public static partial class SimEngine
     /// </summary>
     private static void PetDamaged(SimState state, int pet, int? dealer, SimProps props, SimCard? card, int lost, bool killed)
     {
-        RecordAttackResult(state, pet, lost);
+        RecordAttackResult(state, pet, props, lost);
         if (Listeners(state).Count == 0) return;
         TellHpChanged(state, pet, -lost);
         var hit = new DamageEvent(dealer, pet, props, card, lost, Blocked: 0, Unblocked: lost, Killed: killed);
@@ -2647,6 +2651,10 @@ public static partial class SimEngine
                 ? new[] { branch }
                 : ProcCardEvent(LeavesHand(branch, player), CardEvent.Exhausted, count: 1, player, indirect: false, card: card, causedByEthereal: true));
         }
+        // What one of them gives by its own AfterCardExhausted (decision #945: a Hexed Drum of Battle's energy).
+        foreach (var card in simPlayer.ExhaustingInHand)
+            if (card.Ethereal || card.EtherealByPasses is { } facts && KeywordAdded(state, player, facts, SimKeyword.Ethereal))
+                states = Then(states, branch => FightOver(branch) ? new[] { branch } : ExhaustedEnergy(branch, player, card));
         return states;
     }
 
@@ -3210,16 +3218,21 @@ public static partial class SimEngine
         if (AnyListens(branches, nameof(SimModel.AfterBlockCleared))) branches.Do(BlockClearedOnTheEnemiesSide);
         string[] hooks = { nameof(SimModel.BeforeSideTurnStart), nameof(SimModel.AfterSideTurnStart), nameof(SimModel.AfterSideTurnStartLate) };
         if (!branches.States.Any(branch => hooks.Any(hook => AnyMayActOnTheEnemiesSide(branch, hook)))) return; // EnemyTurn starts it
-        branches.Do(StartTheEnemiesTurn);
-        EnemiesSideStep(branches, nameof(SimModel.BeforeSideTurnStart), (model, owner, branch) => model.BeforeSideTurnStart(branch, owner));
+        // Their block is cleared after BeforeSideTurnStart: in the same step where nothing answers it.
+        if (!branches.States.Any(branch => AnyMayActOnTheEnemiesSide(branch, hooks[0]))) branches.Do(static state => { StartTheEnemiesTurn(state); ClearTheirBlock(state); });
+        else
+        {
+            branches.Do(StartTheEnemiesTurn);
+            EnemiesSideStep(branches, hooks[0], (model, owner, branch) => model.BeforeSideTurnStart(branch, owner));
+            branches.Do(ClearTheirBlock);
+        }
         EnemiesSideStep(branches, nameof(SimModel.AfterSideTurnStart), (model, owner, branch) => model.AfterSideTurnStart(branch, owner));
         EnemiesSideStep(branches, nameof(SimModel.AfterSideTurnStartLate), (model, owner, branch) => model.AfterSideTurnStartLate(branch, owner));
     }
 
     /// <summary>
     /// Hook.AfterBlockCleared as the enemies' side's turn starts (decision #567): the game tells every listener once for each enemy, after their blocks
-    /// are cleared and before AfterSideTurnStart. The simulator clears their block as their turn opens (TheirTurnOpens), past that place, so it doesn't
-    /// run the hook there: a listener that may act there (one on an enemy, or one whose steps don't all wait on the creature told being its owner,
+    /// are cleared and before AfterSideTurnStart. The simulator doesn't run the hook there: a listener that may act there (one on an enemy, or one whose steps don't all wait on the creature told being its owner,
     /// SimModel.MayActOnTheEnemiesSide) makes the state unknown, with why. None does today: every listener's own test is its owner's block, and none is
     /// on an enemy.
     /// </summary>
@@ -3256,6 +3269,30 @@ public static partial class SimEngine
         }
     }
 
+    /// <summary>
+    /// Each enemy's block this turn (CombatManager.StartTurn clears it after the side's BeforeSideTurnStart and before its AfterSideTurnStart, decision
+    /// #934: what a poison death there gives another, Crab Rage's 99, stays), unless a listener's ShouldClearBlock says no (Creature.ClearBlock,
+    /// Barricade's and Burrowed's read from their code); its moves' block adds to it: what the damage hitting it back during the turn meets. What your
+    /// turn left them (the outcome reads it) comes back once the turn is over; its count of hits through block goes on through the turn, as the wake
+    /// rules want (SimEnemy.UnblockedInstances). It's held through the enemies' turn's end too, which runs on their block of this turn (Plating's).
+    /// Once per turn: a creature that has joined since keeps what it has.
+    /// </summary>
+    private static void ClearTheirBlock(SimState state)
+    {
+        var cleared = false;
+        foreach (var enemy in state.Enemies) cleared |= enemy.TurnEndBlock >= 0;
+        for (var i = 0; i < state.Enemies.Count; i++)
+        {
+            if (state.Enemies[i].TurnEndBlock >= 0) continue;
+            var (left, leftBroken) = (state.Enemies[i].Block, state.Enemies[i].BlockBroken);
+            // Kept, its preventer is told (KeepsBlock), which may change it.
+            var kept = cleared || KeepsBlock(state, state.Enemies[i].Id);
+            var enemy = state.MutableEnemyAt(i);
+            enemy.Block = (kept ? enemy.Block : 0) + enemy.MoveBlock;
+            (enemy.TurnEndBlock, enemy.TurnEndBlockBroken) = (left, leftBroken);
+        }
+    }
+
     private static void TheirTurnOpens(SimState state)
     {
         if (!state.EnemyTurnNow) StartTheEnemiesTurn(state);
@@ -3279,22 +3316,7 @@ public static partial class SimEngine
         // before acting all the same: the Death Skull's meaning (decision #295).
         for (var i = 0; i < state.Enemies.Count; i++)
             if (state.Enemies[i] is { Revived: true, RevivedBeforeActing: false }) state.MutableEnemyAt(i).RevivedBeforeActing = true;
-        // Each enemy's block this turn (CombatManager.StartTurn clears it unless a listener's ShouldClearBlock says no: Creature.ClearBlock, Barricade's
-        // and Burrowed's read from their code; its moves' block adds to it): what the damage hitting it back during the turn meets. What your turn left
-        // them (the outcome reads it) comes back once the turn is over; its count of hits through block goes on through the turn, as the wake rules
-        // want (SimEnemy.UnblockedInstances). It's held through the enemies' turn's end too, which runs on their block of this turn (Plating's).
-        for (var i = 0; i < state.Enemies.Count; i++)
-        {
-            var (left, leftBroken) = (state.Enemies[i].Block, state.Enemies[i].BlockBroken);
-            // Kept, its preventer is told (KeepsBlock), which may change it.
-            var kept = KeepsBlock(state, state.Enemies[i].Id);
-            var enemy = state.Enemies[i];
-            var block = (kept ? enemy.Block : 0) + enemy.MoveBlock;
-            if (enemy.TurnEndBlock == left && enemy.TurnEndBlockBroken == leftBroken && block == enemy.Block) continue; // nothing to copy it for
-            enemy = state.MutableEnemyAt(i);
-            (enemy.TurnEndBlock, enemy.TurnEndBlockBroken) = (left, leftBroken);
-            enemy.Block = block;
-        }
+        ClearTheirBlock(state);
         // The enemies that act are the ones in the fight as the turn starts (CombatManager.ExecuteEnemyTurn's Enemies.ToList()): one a move adds
         // (MoveSpawnAction) joins after them and makes no move this turn.
         state.EnemiesActing = state.Enemies.Count;
@@ -3346,17 +3368,21 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// Whether <paramref name="enemy"/> makes its move now: not one the turn's start killed, nor one dead since (unless kept in the fight with a move),
+    /// Whether <paramref name="enemy"/> makes its move now: not one the turn's start killed, nor one dead since (either kept in the fight with a move makes
+    /// it: a Test Subject poison killed respawns that turn, decision #932),
     /// nor one whose move isn't followed. A stunned one makes its stunned move here. True: its move runs (SimState.PerformingMove set).
     /// </summary>
     private static bool MoveStarts(SimState state, SimEnemy enemy, int[]? poisoned)
     {
-        if (poisoned != null && Array.IndexOf(poisoned, enemy.Id) >= 0) return false;
         if (!enemy.Alive)
         {
-            enemy = state.MutableEnemy(enemy.Id)!;
-            enemy.DiedBeforeActing = true;
-            if (HitCount(enemy) > 0) state.SkippedEndOfTurn++;
+            // One the turn's start killed is counted already (TheirTurnOpens).
+            if (poisoned == null || Array.IndexOf(poisoned, enemy.Id) < 0)
+            {
+                enemy = state.MutableEnemy(enemy.Id)!;
+                enemy.DiedBeforeActing = true;
+                if (HitCount(enemy) > 0) state.SkippedEndOfTurn++;
+            }
             // Dead and kept in the fight, it takes its turn all the same (decision #431: CombatManager.ExecuteEnemyTurn, every enemy in it): its
             // move read (Decimillipede's Reattach), its heal bringing it back.
             if (!enemy.KeptDead || enemy.Move == null) return false;
@@ -3684,10 +3710,11 @@ public static partial class SimEngine
             foreach (var action in enemy.Move)
                 if (action is WhenAction { AskedAtMoveStart: true } early) (askedNow ??= new Dictionary<WhenAction, bool?>(ReferenceEqualityComparer.Instance))[early] = Holds(state, early.Condition, id);
         askedAtStart ??= askedNow;
-        if (MoveActions(enemy.Move ?? WholeAttack, depth: 0))
+        var steps = from?.Steps ?? enemy.Move ?? WholeAttack;
+        if (MoveActions(steps, depth: 0))
         {
             // Read-only once it's kept (MovePlace): the branches that go on from it share what the move asked as it started.
-            var stoppedAt = new MovePlace(ImmutableArray.Create(stoppedPath!), stoppedHit, from?.AskedAtStart ?? MovePlace.Frozen(askedNow), landed, hitsLanded) { Attack = stoppedAttack };
+            var stoppedAt = new MovePlace(ImmutableArray.Create(stoppedPath!), stoppedHit, from?.AskedAtStart ?? MovePlace.Frozen(askedNow), landed, hitsLanded) { Steps = steps, Attack = stoppedAttack };
             return stoppedInsideTheHit == null ? stoppedAt
                 : stoppedAt with { InsideTheHit = true, NextPlayer = stoppedInsideTheHit.NextPlayer, OuterDeaths = stoppedInsideTheHit.OuterDeaths, HitDeaths = stoppedInsideTheHit.HitDeaths };
         }

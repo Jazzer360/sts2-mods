@@ -305,7 +305,9 @@ public class SimPerformanceTests
         // over without a merge, a proc's single block or hit makes no list of its terms. 17.12 MB to 9.39, 22 ms to 18 alone (30.7 to 17.7 in one run
         // side by side); branch keys worked out 5,919 to 3,925 a simulation (2,490 before decision #559); copies, stepped and steps unchanged. Branch-heavy
         // 108.5 MB to 105.6, four Defects 397.3 to 393.1, typical 255,648 bytes to 252,384. Bytes about 50% over, time about five times.
-        new object[] { "Beacon of Hope and Juggernaut", 760, 420, 29, 13_950_000L },          // 604, 356, 28, 9.61 MB, 18 ms (two players, two enemies)
+        // Its steps 32 from 29 (2026-12-24, decision #934): the enemies' block goes after the hook that starts their turn, a step of its own where something
+        // listens there (Beacon of Hope's player on this board): 30 steps, 406 stepped, 10.21 MB; the other boards' steps unchanged, copies unchanged.
+        new object[] { "Beacon of Hope and Juggernaut", 760, 420, 32, 13_950_000L },          // 604, 406, 30, 9.61 MB, 18 ms (two players, two enemies)
         // A teammate's Stampede twice from eight kinds of Attack they could hold, at three enemies (decision #892): 600 copies, 12,317 stepped, 8,429 steps (each
         // pick's play is a run of its own steps, 24 options at the first pick and 24 for each of its branches at the second), 128.9 MB for its 16
         // simulations, 11 ms each on the Release build. Copies' and stepped limits about 25% over, bytes 50%.

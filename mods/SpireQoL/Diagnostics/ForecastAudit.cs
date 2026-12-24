@@ -486,7 +486,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     }
 
     /// <summary>What an enemy's intent reads now: each hit's GetSingleDamage (the game's own damage math on the board now), as many as it repeats.</summary>
-    private static List<int> IntentReading(MegaCrit.Sts2.Core.Entities.Creatures.Creature creature, MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine.MoveState move,
+    internal static List<int> IntentReading(MegaCrit.Sts2.Core.Entities.Creatures.Creature creature, MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine.MoveState move,
         List<MegaCrit.Sts2.Core.Entities.Creatures.Creature> targets)
     {
         var shown = new List<int>();

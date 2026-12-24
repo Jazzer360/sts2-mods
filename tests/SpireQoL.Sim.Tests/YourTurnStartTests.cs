@@ -59,6 +59,34 @@ public class YourTurnStartTests
     }
 
     [Fact]
+    public void RunicCapacitorsSlotsComeOnTheFirstTurnAloneAndLeaveTheForecastKnown()
+    {
+        // Decision #938: RunicCapacitor.AfterSideTurnStart adds its orb slots where base.Owner.PlayerCombatState.TurnNumber <= 1, before any board you act on.
+        var state = Fight(Attacker(id: 0, hp: 40, hit: 5));
+        state.TurnNumber = 3;
+        state.You.Relics = state.You.Relics.With(RelicId.RunicCapacitor, 0);
+        var hits = SimEngine.Project(state, new[] { JabTurn(damage: 5) }).Of(turn: 0, enemyId: 0, move: "JAB")!;
+        Assert.True(hits.Unknown == null, hits.Unknown);
+        Assert.Equal(new[] { 5 }, hits.Lands);
+    }
+
+    [Theory]
+    [InlineData(1, 0)] // still on you as your turn starts, once: Vulnerable 1 from it then
+    [InlineData(2, 1)] // the Vulnerable you hold already grows
+    public void YouAreMinesVulnerableIsOnYouAsYourNextTurnStarts(int amount, int vulnerable)
+    {
+        // Decision #938: YouAreMinePower.AfterPlayerTurnStart (player == base.Owner.Player, player.PlayerCombatState != null and its TurnNumber >= 2) gives its
+        // owner Weak, Vulnerable and Frail and removes itself: the jab of 10 reads 15 there.
+        var state = Fight(Attacker(id: 0, hp: 40, hit: 4));
+        state.TurnNumber = 3;
+        state.You.Powers = state.You.Powers.With(PowerId.YouAreMine, amount);
+        if (vulnerable > 0) state.You.Powers = state.You.Powers.With(PowerId.Vulnerable, vulnerable);
+        var hits = SimEngine.Project(state, new[] { JabTurn(damage: 10) }).Of(turn: 0, enemyId: 0, move: "JAB")!;
+        Assert.True(hits.Unknown == null, hits.Unknown);
+        Assert.Equal(new[] { 15 }, hits.AtYourTurnStart);
+    }
+
+    [Fact]
     public void BrimstonesStrengthLandsOnAnEnemyThatCantBeHitToo()
     {
         // Its targets are the living opponents, not the hittable enemies (CombatState.HittableEnemies): an enemy that can't be hit (a Reattach

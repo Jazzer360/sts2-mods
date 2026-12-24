@@ -1,27 +1,27 @@
 using System.Text.RegularExpressions;
-using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Characters;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using SpireQoL.Sim;
 
 namespace SpireQoL.Catalog.Tests;
 
 /// <summary>
-/// A co-op board played by the game's own code beside the simulator (decision #919, PlayedFight): the board read, what the simulator says of a play of yours and
+/// A co-op board played by the game's own code beside the simulator (decision #919, HeadlessFight): the board read, what the simulator says of a play of yours and
 /// the turn's end, then the game made to do the same, and the two held together. You and your teammates at 60 of 100 HP with 9 energy, three Defends in hand,
 /// six Strikes in the draw pile and two Defends in the discard pile, against the game's own two test enemies; a test adds the rest (<see cref="Part"/>).
 /// </summary>
 internal static class PlayedBoard
 {
     /// <summary>One thing a board has, by name.</summary>
-    internal sealed record Part(string Name, Action<GameFight> Add);
+    internal sealed record Part(string Name, Action<HeadlessFight> Add);
 
     /// <summary>What you do on it: a card or potion, at a target, and whether the turn ends after it (else what the play alone leaves is held, piles and energy too).</summary>
-    internal sealed record Act(string Name, Func<GameFight, (CardModel? Card, PotionModel? Potion, Creature? Target)> Of, bool EndTurn = true);
+    internal sealed record Act(string Name, Func<HeadlessFight, (CardModel? Card, PotionModel? Potion, Creature? Target)> Of, bool EndTurn = true);
 
     /// <summary>What the game did is one of the simulator's outcomes; the simulator says it doesn't know; it's none of them; or the board couldn't be played.</summary>
     internal enum Verdict { Right, Unknown, Wrong, Failed }
@@ -31,9 +31,9 @@ internal static class PlayedBoard
     {
         try
         {
-            var fight = new GameFight(teammates);
-            foreach (var monster in new MonsterModel[] { ModelDb.Monster<SingleAttackMoveMonster>(), ModelDb.Monster<MultiAttackMoveMonster>() })
-                fight.Combat.AddCreature(fight.Combat.CreateCreature(monster.ToMutable(), CombatSide.Enemy, slot: null));
+            GameModels.EnsureLoaded();
+            using var fight = new HeadlessFight(ModelDb.Character<Deprived>(), "TESTSEED", new (MonsterModel, int?)[] { (ModelDb.Monster<SingleAttackMoveMonster>(), null), (ModelDb.Monster<MultiAttackMoveMonster>(), null) },
+                joined: true, teammates);
             foreach (var player in fight.Combat.Players)
             {
                 player.PlayerCombatState!.Energy = 9;
@@ -43,8 +43,6 @@ internal static class PlayedBoard
                 player.Creature.SetMaxHpInternal(100);
                 player.Creature.SetCurrentHpInternal(60);
             }
-            using var played = new PlayedFight(fight);
-            played.EnemiesReady();
             foreach (var part in parts) part.Add(fight);
             foreach (var player in fight.Combat.Players) IntoTheDeck(player);
             var (card, potion, target) = act.Of(fight);
@@ -58,9 +56,9 @@ internal static class PlayedBoard
             if (act.EndTurn) branches = SimEngine.Run(start, play).Branches;
             else SimEngine.ApplyPlayTo(start, play!, out branches, out _);
 
-            if (card != null) PlayedFight.Play(card, target);
-            else if (potion != null) PlayedFight.Use(potion, target);
-            if (act.EndTurn) PlayedFight.EndTurn();
+            if (card != null) HeadlessFight.Play(card, target);
+            else if (potion != null) HeadlessFight.Use(potion, target);
+            if (act.EndTurn) fight.EndTurn();
             var actual = Summary(SimAdapter.Build(fight.Me, fight.Combat, out _), piles: !act.EndTurn);
 
             var predicted = branches.Where(branch => branch.Unmodelled == null).Select(branch => Summary(branch, piles: !act.EndTurn)).ToList();
@@ -129,9 +127,9 @@ internal static class PlayedBoard
         .Where(card => card.Type is CardType.Attack or CardType.Skill or CardType.Power && !card.Keywords.Contains(CardKeyword.Unplayable));
 
     /// <summary>A creature by name: "me", "mate", "mate2" or "enemy" (the first).</summary>
-    internal static Creature Creature(GameFight fight, string who) => who == "enemy" ? fight.Combat.Enemies[0] : Player(fight, who).Creature;
+    internal static Creature Creature(HeadlessFight fight, string who) => who == "enemy" ? fight.Combat.Enemies[0] : Player(fight, who).Creature;
 
-    internal static Player Player(GameFight fight, string who) => who switch { "me" => fight.Me, "mate" => fight.Teammates[0], _ => fight.Teammates[1] };
+    internal static Player Player(HeadlessFight fight, string who) => who switch { "me" => fight.Me, "mate" => fight.Teammates[0], _ => fight.Teammates[1] };
 
     internal static Part Power(PowerModel power, string who, int amount = 3) =>
         new($"{power.GetType().Name} {amount} on {who}", fight => power.ToMutable().ApplyInternal(Creature(fight, who), amount));

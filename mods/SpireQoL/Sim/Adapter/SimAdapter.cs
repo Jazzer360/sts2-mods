@@ -196,8 +196,8 @@ public static partial class SimAdapter
             enemy.StartedAlive = creature.IsAlive;
             // The creatures its death adds (Surprise's gremlins), read from its powers' AfterDeath code, with every HP each can start with.
             if (creature.IsAlive) enemy.Spawns = SpawnsOf(creature, combat);
-            // Its move rules, where one of its powers' code compares its next move (decision #307: a stun naming the move after it).
-            if (creature.IsAlive && creature.Powers.Any(power => SimModels.Get(power.GetType().Name) is ReadModel { ComparesNextMove: true })) enemy.Rules = MoveRulesOf(creature);
+            // Its move rules, where one of its powers' code stuns it naming the move after it (decisions #307, #930).
+            if (creature.IsAlive && creature.Powers.Any(power => SimModels.Get(power.GetType().Name) is ReadModel { NeedsMoveRules: true })) enemy.Rules = MoveRulesOf(creature);
             if (!creature.IsAlive) enemy.Hp = 0;
             // What a teammate's move rules ask of it (decision #411): its next move, unless its intent hides it, and whether it stands in a slot.
             enemy.InSlot = creature.SlotName != null && combat.Encounter?.Slots.Contains(creature.SlotName) == true;
@@ -556,6 +556,14 @@ public static partial class SimAdapter
     }
 
     /// <summary>
+    /// The powers a card in the hand gives as it plays (PowerCmd.Apply in its OnPlay), whose draw hooks may hear a draw of that same play (decision #943: Game
+    /// Piece's as Hellraiser is played), so the draw pile's profiles hold what they ask of a card drawn as they do for a power already there.
+    /// </summary>
+    private static IEnumerable<AbstractModel> PowersGivenFromHand(Player me) =>
+        Sts2State.Hand(me).SelectMany(card => Diagnostics.CardCoverage.PowersApplied(card.GetType())).Distinct()
+            .Select(power => ModelDb.GetByIdOrNull<AbstractModel>(ModelDb.GetId(power))).OfType<AbstractModel>();
+
+    /// <summary>
     /// A card in your hand whose play auto-plays cards of your piles (decision #360: CardAutoPlaysOf), with what it's read with: its own board and program,
     /// for its filters. Readable: the board can follow it; not when its filter lets an Unplayable card of your hand through (the hand's followed cards,
     /// AutoHand, are the playable ones), as Cho Chorus' tags alone would.
@@ -854,10 +862,10 @@ public static partial class SimAdapter
         try
         {
             // A drawn card's being a Status matters when something on the board asks it (Iteration's count of the Statuses drawn this turn).
-            var statusAsked = AsksDrawnStatus(questions, me.Creature.Powers.Cast<AbstractModel>().Concat(me.Relics));
-            var etherealAsked = AsksDrawnEthereal(me.Creature.Powers.Cast<AbstractModel>().Concat(me.Relics));
+            var drawListeners = me.Creature.Powers.Cast<AbstractModel>().Concat(me.Relics).Concat(PowersGivenFromHand(me)).ToList();
+            var statusAsked = AsksDrawnStatus(questions, drawListeners);
+            var etherealAsked = AsksDrawnEthereal(drawListeners);
             // The drawn card's tags a draw hook of yours tests, and the cards one auto-plays as they're drawn (decision #718: Hellraiser's Strikes).
-            var drawListeners = me.Creature.Powers.Cast<AbstractModel>().Concat(me.Relics).ToList();
             var tagsAsked = DrawnTagsAsked(drawListeners);
             var drawnAutoPlays = DrawnAutoPlays(drawListeners);
             var afflictsDrawn = AfflictsDrawnCards(drawListeners);
@@ -1005,7 +1013,8 @@ public static partial class SimAdapter
                     var id = HandId(original ?? card);
                     // An upgraded copy plays as the card it stands for (its id in your hand).
                     if (original != null) foreach (var play in plays) if (play.HandCard == HandId(card)) play.HandCard = id;
-                    if (card.Pile?.Type == PileType.Draw) foreach (var play in plays) { play.HandDelta -= 1; play.HandCard = id; }
+                    // Nor does one in the discard or exhaust pile, a profile as good as any other of its key (decision #941).
+                    if (card.Pile != null && card.Pile.Type != PileType.Hand) foreach (var play in plays) { play.HandDelta = -1; play.HandCard = id; }
                     // A card made into your hand (in no pile yet: decision #591) plays from there as itself, as a drawn one does (its hand delta already one).
                     else if (card.Pile == null && original?.Pile == null) foreach (var play in plays) play.HandCard = id;
                     auto = new SimHandCard { Id = id, Name = card.GetType().Name, IsAttack = card.Type == CardType.Attack, Cost = cost, LocalCost = LocalCostOf(card), LocalStarCost = LocalStarCostOf(card), CostsBeforeModifiers = CostsBeforeModifiersOf(card),
@@ -1028,7 +1037,7 @@ public static partial class SimAdapter
                 {
                     FromPile = fromPile.Plain, FromPileUpgraded = fromPile.Upgraded, PlaysItself = itself,
                     Listens = listens,
-                    Exhausting = exhaustEnergy > 0 ? new ExhaustingCard(HandCard: 0, exhaustEnergy, SimReaders.TypeOf(card), CardEnergy.ExhaustTimesOf(card.GetType()).Times, SimReaders.EnchantedReplays(card)) : null,
+                    Exhausting = exhaustEnergy > 0 ? new ExhaustingCard(HandCard: 0, exhaustEnergy, SimReaders.TypeOf(card), CardEnergy.ExhaustTimesOf(card.GetType()).Times, SimReaders.EnchantedReplays(card)) { Ethereal = fading && keywordFading == null, EtherealByPasses = keywordFading } : null,
                     TurnEnd = turnEnd, Fading = fading, KeywordFading = keywordFading, Status = status, Ethereal = ethereal, Tags = tags, Afflicted = afflicted,
                     Pickable = pickable, Auto = auto, ActsFromTop = actsFromTop, OnTopWhenShuffled = perfectFit, Type = type, Free = free, LocalCost = localCost, Costed = costed, Enchantment = enchantmentListens, Sly = sly, TakenBy = takenBy, AutoPlayedBy = autoPlayedBy,
                     Retains = retains, RetainsUpgraded = retainsUpgraded,
@@ -1733,7 +1742,11 @@ public static partial class SimAdapter
         // Dampen's cards (decision #924): what the upgrades it gives back change of them as the turn ends.
         player.GiveBackRead = !me.Creature.HasPower<DampenPower>() ? 0 : hand.All(card => GiveBackChangesNothing(card, me, combat)) ? player.UpgradableAtTurnEnd : -1;
         player.ExhaustingInHand = hand.Where(card => CardEnergy.WhenExhausted(card) > 0)
-            .Select(card => new ExhaustingCard(HandId(card), CardEnergy.WhenExhausted(card), SimReaders.TypeOf(card), CardEnergy.ExhaustTimesOf(card.GetType()).Times, SimReaders.EnchantedReplays(card))).ToList();
+            .Select(card => new ExhaustingCard(HandId(card), CardEnergy.WhenExhausted(card), SimReaders.TypeOf(card), CardEnergy.ExhaustTimesOf(card.GetType()).Times, SimReaders.EnchantedReplays(card))
+            {
+                Ethereal = IsFading(card, combat) && !EtherealOnlyFromKeywordPasses(card, combat),
+                EtherealByPasses = IsFading(card, combat) && EtherealOnlyFromKeywordPasses(card, combat) ? SimReaders.CostedFacts(card) with { Name = "" } : null,
+            }).ToList();
         // The cards Ethereal only through a keyword pass the simulator runs (decision #481: Hex's on its owner's Hexed cards), by their facts: the pass is
         // asked again as the turn ends, so their Ethereal goes with Hex as its caster dies (HexPower.AfterDeath).
         var keywordFading = hand.Where(card => IsFading(card, combat) && EtherealOnlyFromKeywordPasses(card, combat)).Select(card => SimReaders.CostedFacts(card) with { Name = "" }).ToList();

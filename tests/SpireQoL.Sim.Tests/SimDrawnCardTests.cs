@@ -312,6 +312,29 @@ public class SimDrawnCardTests
         Assert.Equal(0.5, outcome.Branches.Where(branch => branch.You.Draw!.RestCount == 0).Sum(branch => branch.Weight), 9);
     }
 
+    [Theory]
+    [InlineData(false, 0, 1, null)] // in your discard pile already: your hand loses nothing more, and it's there once
+    [InlineData(true, 0, 1, SimEngine.DrawnPlayedElsewhere)] // the second draw shuffled it into your draw pile, which the discard takes it from: not followed
+    public void ScrapeDiscardsAStrikeHellraiserPlayedFromWhereItWent(bool shuffled, int drawLeft, int inHand, string? unknown)
+    {
+        // Decision #940. The Strike is drawn, plays itself (6 damage) and costs energy, so Scrape discards it (CardPileCmd.Add from the pile it's in); the card
+        // that costs 0 stays in your hand.
+        var strike = HellStrike(targets: 1) with { Free = false };
+        var pile = shuffled ? new SimDrawPile { Top = { strike }, Discard = { new SimDrawGroup(FreeCard, Count: 1) } } : new SimDrawPile { Top = { strike, FreeCard } };
+        var played = ThePlay.Leaves(Hellraised(pile, hand: 1), new SimPlay { Name = "Scrape", HandCard = 7, HandDelta = -1, Body = { new DrawnCardAction(Count: 2) { DiscardUnlessFree = true } } });
+        if (unknown != null)
+        {
+            Assert.Contains(played, branch => branch.Unmodelled == unknown);
+            return;
+        }
+        var branch = Assert.Single(played);
+        Assert.Null(branch.Unmodelled);
+        Assert.Equal((44, inHand, drawLeft), (branch.Enemies[0].Hp, branch.You.HandCount, branch.You.Draw!.Count));
+        Assert.Equal(1, Assert.Single(branch.You.Draw.Discard, group => group.Card.Key == strike.Key).Count); // as the card it was drawn as (decision #941)
+        Assert.Equal(2, branch.You.Draw.DiscardCount); // and Scrape
+        Assert.Equal(1, branch.PlayEvents[CardEvent.Discarded]);
+    }
+
     /// <summary>
     /// A card that draws 1 as the adapter builds it in the draw pile for once it's in your hand (SimAdapter.FillDrawPile): its own
     /// id, which its plays carry, so a copy drawn plays from your hand (each copy takes the plays as its own: SimHandCard.CopyWithId).

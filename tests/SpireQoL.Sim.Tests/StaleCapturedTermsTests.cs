@@ -81,6 +81,23 @@ public class StaleCapturedTermsTests
     }
 
     [Fact]
+    public void UndyingSigilAsksAnHpThatsARollAtEveryValueItMayBe()
+    {
+        // Decision #933: a creature hatched or joined with its HP a roll holds the least of its values in the simulator. With no Doom, or less than that
+        // least, its attack is whole whatever it rolled; with more, which it is isn't known. It was unknown each time, the hit worked out halved.
+        foreach (var (doom, known) in new[] { (0, true), (19, true), (20, false) })
+        {
+            var state = WithBystander(Fight(Attacker(id: 0, hp: 20, hit: 4)));
+            state.You.Relics = state.You.Relics.With(RelicId.UndyingSigil, 0);
+            state.Enemies[0].HpRolled = true;
+            state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Doom, doom);
+            var branch = Only(SimEngine.Run(state));
+            if (known) Assert.Equal((4, null), (branch.Taken, branch.Unmodelled));
+            else Assert.Equal(SimEngine.HpRollSplitsATest, branch.Unmodelled);
+        }
+    }
+
+    [Fact]
     public void OneForAllAddsToAnAttackWhosePlaySpentNoEnergy()
     {
         static SimState Board()

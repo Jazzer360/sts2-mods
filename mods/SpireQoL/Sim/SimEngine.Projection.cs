@@ -345,8 +345,6 @@ public static partial class SimEngine
             Certainly(branches, uncertain, hitFields, doubts, () => TheirTurn(branches, choices: null, row: null, Rolls));
             foreach (var enemy in branches.States[0].Enemies) mayDie |= enemy.MayHaveDiedUnfollowed;
             if (dying != null && !TheirDeathsCame(branches.States[0], start, dying)) return null;
-            // Past the enemy turn ending yours now, what you'd play changes the enemies' HP: no one's is followed (decisions #308, #571).
-            foreach (var state in branches.States) state.FollowsEnemyHp = false;
             for (var turn = 0; turn < turnCount; turn++)
             {
                 // Your next turn starts (CombatManager.StartTurn for the players, its listeners' code: decision #306): what its intents read then.
@@ -358,6 +356,12 @@ public static partial class SimEngine
                     JoinedRolls(branches.States, joining, onBoard, rolling, classRolls, projection, rolledAtAdd: false);
                     choices = Rolled(branches.States, given, rolling, classRolls, projection, turn, doubts);
                 }));
+                if (turn == 0)
+                {
+                    choices = StunnedSinceTheirRoll(branches.States, choices, rolling, projection);
+                    // Past your next turn's start, what you'd play changes the enemies' HP: no one's is followed (decisions #308, #571, #937).
+                    foreach (var following in branches.States) following.FollowsEnemyHp = false;
+                }
                 if (choices.Count == 0) break;
                 var state = branches.States[0];
                 var row = new Dictionary<int, Dictionary<string, ProjectedHits>>();
@@ -366,7 +370,7 @@ public static partial class SimEngine
                 foreach (var choice in choices)
                     row[choice.EnemyId] = choice.Options.ToDictionary(option => option.Move.Id,
                         option => unknown != null ? new ProjectedHits(Lands: null, AtYourTurnStart: null) { Unknown = unknown }
-                            : new ProjectedHits(Lands: null, HitsOnYou(state, choice.EnemyId, option.Move)) { Uncertain = uncertain.GetValueOrDefault(choice.EnemyId) },
+                            : IntentReads(state, choice.EnemyId, option.Move, uncertain.GetValueOrDefault(choice.EnemyId)),
                         StringComparer.Ordinal);
                 if (unknown != null)
                 {
@@ -647,6 +651,30 @@ public static partial class SimEngine
                 (roll.Rules.Moves.GetValueOrDefault(option.Move) ?? new ProjectedMove(option.Move), option.Chance)).ToList()));
         }
         return choices;
+    }
+
+    /// <summary>
+    /// The rolled moves as your next turn's start leaves them (decision #937): one it stunned after the roll (Mercury Hourglass taking a Ceremonial Beast to
+    /// its Plow's threshold) shows the stun in place of its rolled move, as its own stunned move where it has one (SimStunnedMove.OwnMove), else nothing
+    /// (the forecast doesn't draw a stunned turn: AgreedRoll). Its forecast ends there. Stunned in only some outcomes, its move isn't known.
+    /// </summary>
+    private static IReadOnlyList<ProjectedChoice> StunnedSinceTheirRoll(List<SimState> states, IReadOnlyList<ProjectedChoice> choices, Dictionary<int, MoveRoll> rolling, Projection projection)
+    {
+        List<ProjectedChoice>? kept = null;
+        for (var i = 0; i < choices.Count; i++)
+        {
+            var enemyId = choices[i].EnemyId;
+            if (!rolling.TryGetValue(enemyId, out var roll) || !states.Any(state => state.Enemy(enemyId) is { Stunned: true })) { kept?.Add(choices[i]); continue; }
+            kept ??= choices.Take(i).ToList();
+            roll.Over = true;
+            var shown = projection.Moves[enemyId];
+            shown.RemoveAt(shown.Count - 1);
+            var own = states[0].Enemy(enemyId)?.StunnedMove?.OwnMove;
+            if (own == null || !states.All(state => state.Enemy(enemyId) is { Stunned: true, StunnedMove.OwnMove: { } theirs } && theirs == own)) continue;
+            shown.Add(new ForecastTurn(new[] { (own, 1.0) }));
+            kept.Add(new ProjectedChoice(enemyId, new[] { (roll.Rules.Moves.GetValueOrDefault(own) ?? new ProjectedMove(own), 1.0) }));
+        }
+        return kept ?? choices;
     }
 
     /// <summary>The most outcomes of earlier random rolls a later enemy's rules are asked in (decision #411); past it, its roll isn't known.</summary>
@@ -1091,6 +1119,13 @@ public static partial class SimEngine
             var player = result.Player(id)!;
             var lastPlays = SharedLastPlays(player.LastPlays, others.Select(other => other.LastPlays));
             var apart = player.OrbsOrArrowsApart || lastPlays != null && OrbsOrArrowsApart(states, id);
+            // Their pets as they were, where a roll left them apart (decision #936).
+            if (was != null && others.Any(other => other.OstyHp != player.OstyHp || other.WuppyHp != player.WuppyHp || !other.OstyPowers.Items.SequenceEqual(player.OstyPowers.Items)))
+            {
+                var kept = result.MutablePlayer(id);
+                (kept.OstyHp, kept.OstyMaxHp, kept.OstyShields, kept.OstyPowers, kept.WuppyHp, kept.WuppyPowers) = (was.OstyHp, was.OstyMaxHp, was.OstyShields, was.OstyPowers, was.WuppyHp, was.WuppyPowers);
+                player = result.Player(id)!;
+            }
             if (ReferenceEquals(powers, player.Powers) && ReferenceEquals(relics, player.Relics) && ReferenceEquals(fields, player.Fields) && ReferenceEquals(lastPlays, player.LastPlays)
                 && apart == player.OrbsOrArrowsApart) continue;
             var mutable = result.MutablePlayer(id);
@@ -1247,12 +1282,14 @@ public static partial class SimEngine
         var stunAgreed = others.All(other => other.Stunned == first.Stunned && other.NextAfterStun == first.NextAfterStun && other.StunnedMove == first.StunnedMove);
         var nextAgreed = others.All(other => other.NextMoveId == first.NextMoveId);
         var hpRolled = others.Any(other => other.HpRolled || other.Hp != first.Hp || other.MaxHp != first.MaxHp);
+        var leastHp = others.Min(other => other.Hp);
         var enemy = result.MutableEnemyAt(index);
         (enemy.Monster, enemy.ClassRolled, enemy.Name, enemy.Powers, enemy.Fields) = ("", true, name, powers, fields);
         enemy.ClassCandidates = candidates;
         if (!stunAgreed) (enemy.Stunned, enemy.NextAfterStun, enemy.StunnedMove) = (was?.Stunned ?? false, was?.NextAfterStun, was?.StunnedMove);
         if (!nextAgreed) enemy.NextMoveId = null;
-        if (hpRolled) enemy.HpRolled = true;
+        // The least of theirs, as any rolled HP is held (SimEnemy.HpRolled).
+        if (hpRolled) (enemy.HpRolled, enemy.Hp) = (true, leastHp);
     }
 
     /// <summary>
@@ -1440,6 +1477,18 @@ public static partial class SimEngine
             WhenAction conditional when NamesItself(conditional) => conditional with { Then = conditional.Then.Select(inner => OnCreature(inner, id)).ToList() },
             _ => action,
         };
+    }
+
+    /// <summary>
+    /// A projected move's hits as its intent reads as your turn starts, or why they aren't known (decision #933: a rolled HP that Undying Sigil's test of the
+    /// attacker splits). Only what this intent reads: the turn itself isn't unknown for it, and says so where the hit lands.
+    /// </summary>
+    private static ProjectedHits IntentReads(SimState state, int enemyId, ProjectedMove move, string? uncertain)
+    {
+        var hits = HitsOnYou(state, enemyId, move);
+        var unknown = state.Unmodelled;
+        state.Unmodelled = null;
+        return unknown != null ? new ProjectedHits(Lands: null, AtYourTurnStart: null) { Unknown = unknown } : new ProjectedHits(Lands: null, hits) { Uncertain = uncertain };
     }
 
     /// <summary>

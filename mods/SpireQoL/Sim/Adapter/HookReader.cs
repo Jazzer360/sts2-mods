@@ -1926,6 +1926,12 @@ public static partial class HookReader
             if (body.Gap is { } bodyGap)
             {
                 UnknownWhereItRuns = bodyGap.Text;
+                // One that acts as the fight's first turn starts alone (Runic Capacitor's orb slots, decision #938) is unknown there and nowhere later.
+                if (ActsOnTheFirstTurnOnly(hook))
+                {
+                    var firstTurn = new HookMath(HookOperation.LessOrEqual, new HookFactValue(HookFact.TurnNumber), new HookConstant(1m));
+                    when = when == null ? firstTurn : new HookMath(HookOperation.And, when, firstTurn);
+                }
                 // Only a projection runs it; where what its code does there changes nothing a projection follows (decision #308: a player's energy,
                 // cards, HP, read as TurnStartGap.ForecastIgnores reads it), the projection goes on past it, as it does past a class with no model.
                 // What its commands set off is kept with it (decision #867): a listener on the board may hear it.
@@ -2194,11 +2200,12 @@ public static partial class HookReader
         /// <summary>
         /// A player's turn-start hook whose every step waits on a player's turn number being one at most (Imbued's AfterAutoPrePlayPhaseEntered:
         /// <c>player.PlayerCombatState.TurnNumber &lt;= 1</c>): it acts only as the fight's first turn starts, before any board a simulation starts from,
-        /// and a projection's next turn is the second at the earliest (decision #726). Read whole to tell; what its steps do isn't read.
+        /// and a projection's next turn is the second at the earliest (decision #726). Read whole to tell; what its steps do isn't read. A relic's
+        /// side turn-start hook too, where OnlyAsThePlayersTurnStarts asks: its every step waits on its owner taking part (Runic Capacitor's, decision #938).
         /// </summary>
         internal bool ActsOnTheFirstTurnOnly(MethodInfo hook)
         {
-            if (!PlayersTurnStartHooks.Contains(hook.Name)) return false;
+            if (!PlayersTurnStartHooks.Contains(hook.Name) && !SideTurnStartHooks.Contains(hook.Name)) return false;
             ModelProgram program;
             try { program = ProgramReader.Read(_type, _read, hook.Name); }
             catch (InvalidOperationException) { return false; }
@@ -2452,12 +2459,24 @@ public static partial class HookReader
             : (_type.GetProperty(member, Declared)?.PropertyType ?? _type.GetField(member, Declared)?.FieldType) is { Name: "CardPlay" };
 
         /// <summary>
-        /// The property of its owner's monster a move state's id is read from (((TerrorEel)base.Owner.Monster).TerrorState.StateId: "TerrorState"); null
-        /// for anything else.
+        /// The property of its owner's monster a move state's id is read from (((TerrorEel)base.Owner.Monster).TerrorState.StateId: "TerrorState"), the
+        /// monster cast or tested (base.Owner.Monster is CeremonialBeast ceremonialBeast: Plow's BeastCryState, decision #930); null for anything else.
         /// </summary>
         private static string? MonsterStateId(ProgramValue value) =>
             Unstored(value) is QueryValue { Name: "StateId" or "Id", Of: { } state } && Unstored(state) is QueryValue { IsProperty: true, Name: var property, Of: { } monster }
-            && Unstored(monster) is QueryValue { Name: "Monster", Of: { } owner } && IsOwner(owner) ? property : null;
+            && IsOwnersMonster(monster) ? property : null;
+
+        private static bool IsOwnersMonster(ProgramValue value) => Unstored(value) switch
+        {
+            QueryValue { Name: "Monster", Of: { } owner } => IsOwner(owner),
+            QueryValue { Name: "is", Of: { } tested } => IsOwnersMonster(tested),
+            _ => false,
+        };
+
+        /// <summary>What follows the last move its owner's monster rolled (base.Owner.Monster.MoveStateMachine.StateLog.Last().GetNextState(...): Flutter's).</summary>
+        private static bool FollowsItsLastMove(ProgramValue value) =>
+            Unstored(value) is QueryValue { Name: "GetNextState", Of: { } last } && Unstored(last) is QueryValue { Name: "Last", Arguments: [var log] }
+            && Unstored(log) is QueryValue { Name: "StateLog", Of: QueryValue { Name: "MoveStateMachine", Of: { } monster } } && IsOwnersMonster(monster);
 
         /// <summary>The card play the hook is given (its cardPlay: a play hook's, a Modify or AfterModifying hook's block's or damage's).</summary>
 
@@ -4252,8 +4271,8 @@ public static partial class HookReader
                 // Its owner stunned (CreatureCmd.Stun(base.Owner, stunMove, nextMoveId)): the stunned move's code is the delegate it's given (the reader
                 // reads a delegate's code: its commands are the command's Inner), run as its owner acts in the enemy turn: its own monster's method
                 // (Slumbering Beetle's WakeUpMove: its base.Creature its owner) translated on its owner (StunStep.Move). The next move's id it's given (a
-                // constant: Asleep's "SLASH_MOVE") is the move it rolls after the stunned one (decision #307); one the code works out (Flutter's, Plow's)
-                // is left out (null: its last move's, which the comparison doesn't ask).
+                // constant: Asleep's "SLASH_MOVE") is the move it rolls after the stunned one (decision #307); one its monster keeps (Shriek's, Plow's) is read
+                // with the creature, one that follows its last move (Flutter's) goes on from there, and any other is a gap (decision #930). None given: its last move again.
                 case "CreatureCmd.Stun":
                 {
                     if (!IsOwner(values[0])) throw new Gap(Other(values[0]), $"gap: stuns {values[0]}");
@@ -4265,6 +4284,9 @@ public static partial class HookReader
                     // A move state its owner's monster keeps (Shriek's ((TerrorEel)base.Owner.Monster).TerrorState.StateId, decision #571): its id is read
                     // with the creature (SimMoveRules.States).
                     var nextOf = next == null && nextAt >= 0 && nextAt < values.Count ? MonsterStateId(values[nextAt]) : null;
+                    var followsLast = false;
+                    if (next == null && nextOf == null && nextAt >= 0 && nextAt < values.Count && Unstored(values[nextAt]) is not NullValue && !(followsLast = FollowsItsLastMove(values[nextAt])))
+                        throw new Gap(ReaderCapability.StunOrKill, $"gap: a stun whose next move is {values[nextAt]}");
                     List<HookStep>? move = null;
                     if (command.Inner.Count > 0)
                     {
@@ -4274,7 +4296,7 @@ public static partial class HookReader
                         if (move.Any(step => step is not (RemovePowerStep or ApplyPowerStep or GainBlockStep or MonsterStateStep)))
                             throw new Gap(ReaderCapability.StunOrKill, "gap: a stunned move that does more than change its own powers, block or state");
                     }
-                    return new StunStep { NextMove = next, NextMoveOf = nextOf, Move = move is { Count: > 0 } ? move : null };
+                    return new StunStep { NextMove = next, NextMoveOf = nextOf, NextFollowsLast = followsLast, Move = move is { Count: > 0 } ? move : null };
                 }
                 // Its owner killed (CreatureCmd.Kill(base.Owner, force): The Gambit's). Force a constant (false: a death prevention may hold it back).
                 case "CreatureCmd.Kill":
@@ -5749,6 +5771,9 @@ public static partial class HookReader
                 // The enemies that can be hit are there (HittableEnemies.Count, a list of them kept: its Count).
                 case QueryValue { Name: "Count", Of: { } hittable } when IsHittableEnemies(hittable):
                     return new HookMath(HookOperation.NotEqual, new HookFactValue(HookFact.HittableEnemyCount), new HookConstant(0m));
+                // The owner's fight state tested as there (YouAreMinePower's player.PlayerCombatState != null, decision #938): a player in a fight has one.
+                case QueryValue { Name: "PlayerCombatState", Of: { } stateOf } when IsOwnerOrHookPlayerAsOwner(stateOf):
+                    return new HookConstant(1m);
                 // The owner has orbs (OrbQueue.Orbs.Count tested as a true-or-false: Consuming Shadow's).
                 // The hook's player's, on a way that holds only where that player is its owner (Loop's: decision #587).
                 case QueryValue { Name: "Count", Of: { } ownersOrbs } when IsOwnersOrbs(ownersOrbs) || _wayTestsHookPlayerIsOwner && IsEventPlayersOrbs(ownersOrbs):
@@ -6660,7 +6685,7 @@ public static partial class HookReader
                 case CompareValue compare:
                     return Compare(compare);
                 // The players' turn number (base.Owner.PlayerCombatState.TurnNumber).
-                case QueryValue { Name: "TurnNumber", Of: QueryValue { Name: "PlayerCombatState", Of: { } turnOf } } when IsOwner(turnOf):
+                case QueryValue { Name: "TurnNumber", Of: { } turnState } when Unstored(turnState) is QueryValue { Name: "PlayerCombatState", Of: { } turnOf } && IsOwnerOrHookPlayerAsOwner(turnOf):
                     return new HookFactValue(HookFact.TurnNumber);
                 // The owner's energy as it stands (base.Owner.PlayerCombatState.Energy: Pael's Tears' as its owner's turn ends).
                 case QueryValue { Name: "Energy", Of: QueryValue { Name: "PlayerCombatState", Of: { } energyOf } } when IsOwner(energyOf):
@@ -7354,6 +7379,9 @@ public static partial class HookReader
         private bool IsHookPlayerAsOwner(ProgramValue value, ProgramCondition? condition) =>
             (IsHookPlayer(value) || Unstored(value) is QueryValue { Name: "Creature", Of: { } player } && IsHookPlayer(player))
             && (TestsHookPlayerIsOwnerOnEveryWay(condition) || TestsHookPlayerIsOwnerOnEveryWay(_loopCondition));
+
+        /// <summary>Its owner, or the hook's player on a way of a condition that has tested they're its owner (decision #587).</summary>
+        private bool IsOwnerOrHookPlayerAsOwner(ProgramValue value) => IsOwner(value) || _wayTestsHookPlayerIsOwner && IsHookPlayer(value);
 
         /// <summary>The creatures a power is applied to: its owner where the hook's player is (IsHookPlayerAsOwner), else as Targets reads them.</summary>
         private HookTarget PowerTarget(ProgramValue value, ProgramCondition? condition) => IsHookPlayerAsOwner(value, condition) ? HookTarget.Owner : Targets(value);

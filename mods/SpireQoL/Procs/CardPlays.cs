@@ -130,7 +130,9 @@ public static class CardPlays
     /// </summary>
     public static int ModelledReplays(CardModel card, Creature? target)
     {
-        var combat = card.CombatState;
+        // The fight Count asks, not the card's own: a copy made to be read (upgraded first, as The Devil+ upgrades each card it plays) is in no pile, so it
+        // has none, and its replays by Burst or Echo Form were counted by both (decision #942).
+        var combat = Sts2State.Combat;
         if (combat == null) return 0;
         try
         {

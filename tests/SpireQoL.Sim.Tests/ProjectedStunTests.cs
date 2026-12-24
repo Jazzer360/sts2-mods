@@ -71,6 +71,50 @@ public class ProjectedStunTests
         Assert.Equal(new[] { "TERROR_MOVE", "CRASH_MOVE", "THRASH_MOVE" }, Moves(projection).Take(3));
     }
 
+    [Theory]
+    [InlineData(77, false)] // 74 after Mercury Hourglass: at or below Shriek's 75
+    [InlineData(80, true)]
+    public void DamageAsYourNextTurnStartsStunsItInPlaceOfTheMoveItRolled(int hp, bool movesOn)
+    {
+        // Decision #937: it rolls its Thrash as your turn starts, then the relic's 3 (MercuryHourglass.AfterPlayerTurnStart) sets Shriek off: its intent is the
+        // stun's, which the forecast doesn't draw, and never the Thrash.
+        var state = Board(hp: hp, poison: 0);
+        state.You.Relics = state.You.Relics.With(RelicId.MercuryHourglass, amount: 0);
+        state.Vars[$"{Who.You}:{RelicId.MercuryHourglass}:Damage"] = 3;
+        var projection = Project(state);
+        Assert.Equal(movesOn ? "THRASH_MOVE" : null, projection.Shown(Eel).Count > 0 ? projection.Shown(Eel)[0].Moves.Single().Move : null);
+    }
+
+    [Fact]
+    public void ARolledHpDamagedAsYourNextTurnStartsLeavesTheMoveItRolled()
+    {
+        // An HP a roll set isn't followed through your turn's start (decision #937): the relic's 3 leaves its intent known, no `?`.
+        var state = Board(hp: 77, poison: 0);
+        state.Enemies[0].HpRolled = true;
+        state.You.Relics = state.You.Relics.With(RelicId.MercuryHourglass, amount: 0);
+        state.Vars[$"{Who.You}:{RelicId.MercuryHourglass}:Damage"] = 3;
+        var projection = Project(state);
+        Assert.Equal("THRASH_MOVE", projection.Shown(Eel)[0].Moves.Single().Move);
+    }
+
+    [Theory]
+    [InlineData(nameof(PowerId.Flutter), 1, null)] // Last().GetNextState: the rolls go on from its last move (decision #930)
+    [InlineData(nameof(PowerId.Shriek), 200, "TERROR_MOVE")]
+    public void AStunsNextMoveIsTheOneItsCodeNames(string power, int amount, string? next)
+    {
+        var state = Board(hp: 100, poison: 0);
+        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Shriek, amount: 0).With(power == nameof(PowerId.Flutter) ? PowerId.Flutter : PowerId.Shriek, amount);
+        var play = new SimPlay
+        {
+            Name = "Strike", IsAttack = true, HandCard = 7, HandDelta = -1, TargetId = Eel,
+            Card = new SimCardPlay(new SimCard("Strike", SimCardType.Attack), Who.You, Eel, PlayIndex: 0, PlayCount: 1, AutoPlay: false),
+            Body = { new AttackAction(Hits: 1, SimPlay.Target.Single, new DamageSpec(Base: 0m, SimProps.Move) { BaseOn = new Dictionary<int, decimal> { [Eel] = 6 }, Fixed = true }) },
+        };
+        var stunned = Assert.Single(ThePlay.Leaves(state, play)).Enemies[0];
+        Assert.True(stunned.Stunned);
+        Assert.Equal(next, stunned.NextAfterStun);
+    }
+
     [Fact]
     public void ATickThatLeavesItAboveShriekLeavesItsMovesAsTheyGo()
     {

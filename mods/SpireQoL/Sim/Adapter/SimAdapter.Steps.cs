@@ -2031,8 +2031,15 @@ public static partial class SimAdapter
             ? new SimBlockAmount(blockVar.BaseValue, SimReaders.Props(PropsOf(blockVar)), SimReaders.Block(play.Combat, card, play.Me.Creature, blockVar.BaseValue, PropsOf(blockVar)))
             : null;
         if (read == null && amountOf == null && !fromAttack && !fromBlockGained && !fromOwnBlock && blockOf == null) return unread;
+        // An amount counted off what its target holds of a power as it lands, so a replay counts the first play's (No Escape, decision #939).
+        SimMultiplier? multiplied = null;
+        if (to == ApplyPowerAction.Where.Target && ValueKey(ValueAt(command, 2)) is { } counted && play.Card is { } counting && counting.DynamicVars.TryGetValue(counted, out var countedVar)
+            && countedVar is CalculatedVar calculated && CardEffects.KeptCountEvery(play.Type, counted) is ({ Count.Counted: SimCounted.TargetPower } count, var every)
+            && (int)Sts2State.Var(counting, every) is > 0 and var each && HistoryLedger.ExtraOf(calculated) is { } extra)
+            (amount, multiplied) = ((int)Sts2State.Var(counting, ValueKeys.CalculationBase), count with { Per = count.Per * extra, Every = each });
         return new ApplyPowerAction(new PowerId(simPowerName), amount)
         {
+            Multiplied = multiplied,
             // Its class's type whoever it lands on (decision #495): a debuff on you is told to PowerCmd's listeners as one.
             To = to, Creature = creature, Times = times, Debuff = debuff, FromAttackDealt = fromAttack, FromBlockGained = fromBlockGained, FromOwnBlock = fromOwnBlock, BlockOf = blockOf,
             CopiesTarget = toEnemies && amountOf == powerName,

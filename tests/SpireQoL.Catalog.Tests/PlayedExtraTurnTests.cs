@@ -17,8 +17,8 @@ public class PlayedExtraTurnTests
     {
         var ambergris = ModelDb.Potion<Ambergris>().ToMutable();
         fight.Me.AddPotionInternal(ambergris);
-        PlayedFight.Use(ambergris, Creature(fight, who));
-        PlayedFight.EndTurn();
+        HeadlessFight.Use(ambergris, Creature(fight, who));
+        fight.EndTurn();
         // The one turn: not another after it.
         Assert.All(fight.Combat.Players, player => Assert.Equal(player.Creature == Creature(fight, who), MegaCrit.Sts2.Core.Combat.CombatManager.Instance.IsPartOfPlayerTurn(player)));
     });

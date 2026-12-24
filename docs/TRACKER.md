@@ -811,12 +811,27 @@ The owner's decision: drinking or throwing a potion is a decision the mod previe
 
 ## 25. The game's own plays (decision #913, 2026-12-24)
 
-What the whole sweep (`SPIREQOL_PLAY_SWEEP`, docs/DEVELOPMENT.md) still finds in about 250,000 plays held to the game (9 that differ on today's boards, and the two kinds earlier boards met), the ones a player would meet most first:
+What the whole sweep (`SPIREQOL_PLAY_SWEEP`, docs/DEVELOPMENT.md) still finds in about 250,000 plays held to the game (3 that differ on today's boards, all of Guards', and the kind earlier boards met), the ones a player would meet most first:
 
-- [ ] No Escape replayed (Throwing Axe, Burst, Duplication, Echo Form): its Doom is worked out on the board as the first play begins, and the second play's counts the Doom the first gave (5 too few). Needs a power's calculated amount kept as a count the simulator reads (`CardEffects.KeptCountOf`), its multiplier a power's amount divided and rounded down.
+- [x] ~~No Escape replayed (Throwing Axe, Burst, Duplication, Echo Form): its Doom 5 too few.~~ Done (decision #939: a count of the target's power as each play lands, `SimMultiplier.Every`).
 - [ ] Guards with Regalite, Pillar of Creation or Arsenal: you choose how many cards it transforms, and what each made card sets off is predicted as none. How many is your choice, so the honest answer is a `?` there: the owner's call, as it's one more on screen.
 - [ ] A card made into your draw pile during the play that picks from it: Seeker Strike and Cascade on an enemy with Personal Hive and an empty or short draw pile (its Dazed is among what the game picks from or plays).
-- [ ] Hellraiser with a card that draws: Scrape discards what it drew, a Strike Hellraiser already played among them, which the prediction takes from your hand a second time; Reboot's draws that shuffle the Strikes just played back in lose one of them.
+- [x] ~~Hellraiser with a card that draws: Scrape, Reboot.~~ Done (decisions #940, #941), and with Game Piece as Hellraiser itself is played (decision #943).
+
+What the turns' sweeps (`SPIREQOL_PLAY_SWEEP=turn-...`, decision #944) leave wrong, unknown or not held (six turns of 81,363 differ, all in `turn-mixes`), the ones a player would meet most first:
+
+- [ ] A stun by a card played on its own as your next turn starts, after the enemies rolled (a Strike Hellraiser plays, Mayhem's card, breaking a Tunneler's Burrowed block): the Intent Forecast shows the rolled move, and it's stunned (mixes 1335, 2207). Which card comes isn't known, so the move shown can only be less certain: more `?` on screen, the owner's call.
+- [ ] Your block left apart by a roll as your turn ends (Simpleton's or Stampede's pick): a projection goes on with one outcome's block (`SimEngine.Certain` doesn't touch it), so whether a hit gets through is that outcome's: Bowlbug Rock's Dizzy shown as certain where most outcomes give another Headbutt (mix 1337).
+- [ ] A creature a death adds on your side of the turn (Stock's next Axebot, as Stampede or Simpleton kills one) makes its first move that enemy turn; the simulator gives it none (left open by decision #378): its Boot Up's Block and Strength are missing (mixes 148, 2461).
+- [ ] Paper Cuts on a creature its death keeps (Test Subject) that your Thorns kill as it hits: the max HP still goes in the game (mix 646). No fight has it: the Scroll of Biting's own is right.
+
+- [ ] The Intent Forecast's next move after a card auto-played off your draw pile as your next turn starts (Mayhem's kind: what's on top after the hand's draw isn't known), or from the hand drawn then: `?`.
+- [ ] An enemy's death as your next turn starts, or one that isn't certain in the enemies' turn: not worked out in the forecast (decision #308, the owner's call).
+- [ ] A card flushed from your hand as your turn ends isn't known as the card it is in your discard pile: a draw after it that shuffles your piles makes the turn unknown where what's drawn matters.
+- [ ] Doubt's Weak, Shame's Frail and Debt's gold as your turn ends: left out by review (decision #506, the owner's call), so those turns are held in part.
+- [ ] History Course's replay of an attack of Osty's: unknown in the forecast (decision #928), though his HP is followed there now (decision #936).
+- [ ] An enemy hit that lands on every player: the game works out everyone's damage before anything it sets off (`SimEngine.Lands`): Rupture on an enemy with a teammate's Flame Barrier, Leadership with Necro Mastery's kill. Found by the co-op boards.
+- [ ] Forgotten Soul with Stoke: 1 damage too few on one co-op board, most likely a card made at random that was Ethereal and exhausted as the turn ended (not looked into).
 - [ ] Rain Shot winning the fight leaves Quietus on you in the prediction: nothing follows a won fight.
 - [ ] Not held to the game yet in the sweep: stars and enemy moves. ~~A fight of more than one player, potions, the end of the turn~~ (decision #919: `PlayedTurnTests`, one board each and random ones, on the same host).
 - [ ] Unknown in the sweep, so not checked (about 1,200 plays): Decisions, Decisions; a card with "any number" of cards to choose (Purity, Neow's Fury); Misery spreading a debuff kept in copies; an enemy that's dead and may come back (Reattach); the hand The Fool changed; and a replay's pick among cards the simulation didn't offer (the check's side alone).

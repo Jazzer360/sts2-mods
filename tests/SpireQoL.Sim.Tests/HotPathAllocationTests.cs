@@ -245,7 +245,7 @@ public class HotPathAllocationTests
                 KeyOrder.HashExhausting(exhausting, ref exhaustingKey);
                 Assert.Equal(exhaustingReference.Value, exhaustingKey.Value);
 
-                var drawn = Enumerable.Range(0, count).Select(place => (new SimDrawCard(random.Next(4).ToString()) { LocalCost = random.Next(3) == 0 ? null : random.Next(3) }, place)).ToList();
+                var drawn = Enumerable.Range(0, count).Select(place => (new SimDrawCard(random.Next(4).ToString()) { LocalCost = random.Next(3) == 0 ? null : random.Next(3) }, -1001 - place)).ToList();
                 var drawnReference = new BranchKey();
                 foreach (var cardHash in drawn.Select(draw => draw.Item1.Key.GetHashCode() * 31 + (draw.Item1.LocalCost ?? -1)).Order()) drawnReference.Add(cardHash);
                 var drawnKey = new BranchKey();

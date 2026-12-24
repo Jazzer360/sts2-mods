@@ -200,8 +200,12 @@ public static partial class SimEngine
             if (!drawnCardAction.DiscardUnlessFree) return new[] { branch };
             var discard = drawn.Where(draw => FreeInHand(branch, player, draw.Card) == false).ToList();
             if (discard.Count == 0) return new[] { branch };
+            // One that played itself as it was drawn (Hellraiser's Strike) is in your discard pile already: CardPileCmd.Add puts it where it is, and the
+            // discard's hooks still hear it. Exhausted, or shuffled into your draw pile since, it would come out of there, which isn't followed.
+            var played = discard.Where(draw => SimState.WasPlayedAsDrawn(draw.Id)).ToList();
+            if (played.Any(draw => draw.Card.Exhausting != null || draw.Id != SimState.PlayedAsDrawn(branch.PlayEvents[CardEvent.Shuffled]))) branch.Unmodelled ??= DrawnPlayedElsewhere;
             var simPlayer = branch.MutablePlayer(player);
-            foreach (var (card, id) in discard)
+            foreach (var (card, id) in discard.Except(played))
             {
                 simPlayer.HandCount--;
                 if (card.TurnEnd != null && simPlayer.TurnEndCards.IndexOf(card.TurnEnd) is var at and >= 0)
@@ -214,8 +218,9 @@ public static partial class SimEngine
             // CardCmd.Discard (DiscardAndDraw with no draws): each card into your discard pile with its AfterCardDiscarded (decision #442: each as the card
             // it is), then each Sly card among them, in your hand as the discard began (IsSlyThisTurn), plays itself (AutoPlay, AutoPlayType.SlyDiscard),
             // its play from the discard pile putting it there (decision #700, as a pick's: SlyPlays).
-            var sly = discard.Where(draw => draw.Card.Sly).Select(draw => draw.Card).ToList();
-            IntoDiscardPile(branch, player, discard.Where(draw => !draw.Card.Sly).Select(draw => draw.Card).ToList(), discard.Count - sly.Count);
+            var fromHand = discard.Except(played).ToList();
+            var sly = fromHand.Where(draw => draw.Card.Sly).Select(draw => draw.Card).ToList();
+            IntoDiscardPile(branch, player, fromHand.Where(draw => !draw.Card.Sly).Select(draw => draw.Card).ToList(), fromHand.Count - sly.Count);
             var shuffles = branch.PlayEvents[CardEvent.Shuffled];
             var states = ProcCardEvent(branch, CardEvent.Discarded, discard.Count, player);
             foreach (var card in sly) states = Then(states, playing => SlyPlaysUnlessShuffled(playing, player, card, shuffles));
@@ -380,6 +385,9 @@ public static partial class SimEngine
     /// <summary>Why a card a draw hook auto-plays as it's drawn is unknown: its play from your hand isn't built (aimed at a teammate), or its draw isn't read.</summary>
     internal const string DrawnAutoPlayUnbuilt = "a card auto-played as it's drawn, whose play isn't built";
 
+    /// <summary>Why a discard of what was drawn is unknown where one of them played itself and then left the discard pile.</summary>
+    internal const string DrawnPlayedElsewhere = "a drawn card that played itself discarded from your draw or exhaust pile";
+
     /// <summary>Why a card auto-played at the play's target (CardCmd.AutoPlay given it: it plays there, alive or not) is unknown: no play of it is built there.</summary>
     internal const string AtTargetUnbuilt = "a card auto-played at the play's target has no play built at it";
 
@@ -402,8 +410,11 @@ public static partial class SimEngine
             return new[] { state };
         }
         state.DrawnCardLeftHand = true;
+        // The draw a card acts on keeps it, out of your hand (Scrape discards it from where its play left it: decision #940).
+        if (state.DrawRecord is { } record && record.FindLastIndex(draw => draw.Id == id) is >= 0 and var recorded)
+            state.DrawRecord = new List<(SimDrawCard, int)>(record) { [recorded] = (card, SimState.PlayedAsDrawn(state.PlayEvents[CardEvent.Shuffled])) };
         // The copy drawn plays (from your hand: it's there once drawn), so its plays are its own.
-        var ownPlays = auto.CopyWithId(id).Plays;
+        var ownPlays = auto.Plays.Select(play => play.HandCard == auto.Id ? play.AsDrawn(id, card) : play).ToList();
         var plays = AtAnyTarget(state, ownPlays);
         // A listener's ShouldPlay says no (Sloth or Velvet Choker past its limit, decision #475): to the discard pile unplayed (CardCmd.AutoPlay).
         var refused = RefusesToPlay(state, ownPlays);

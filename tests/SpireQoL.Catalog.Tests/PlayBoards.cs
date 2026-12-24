@@ -20,7 +20,7 @@ internal sealed record PlayBoard(string Name, Action<HeadlessFight> SetUp, int E
     /// <param name="first">The first enemy; an Axebot where it doesn't matter which.</param>
     public HeadlessFight Fight(CardModel card, string seed, MonsterModel? first = null)
     {
-        var fight = new HeadlessFight(CharacterOf(card), seed, new (MonsterModel, int)[] { (first ?? ModelDb.Monster<Axebot>(), EnemyHp), (ModelDb.Monster<Nibbit>(), EnemyHp) });
+        var fight = new HeadlessFight(CharacterOf(card), seed, new (MonsterModel, int?)[] { (first ?? ModelDb.Monster<Axebot>(), EnemyHp), (ModelDb.Monster<Nibbit>(), EnemyHp) });
         fight.Me.Creature.SetMaxHpInternal(80);
         fight.Me.Creature.SetCurrentHpInternal(60);
         fight.Me.PlayerCombatState!.Energy = 5;

@@ -43,7 +43,7 @@ internal sealed record PlayCase(CardModel Card, bool Upgraded, PlayBoard Board, 
     }
 
     /// <summary>What the event that gives it makes it (TinkerTime: a type, then one of that type's three riders): it's nothing without them.</summary>
-    private static void Tinker(MadScience science, uint roll)
+    internal static void Tinker(MadScience science, uint roll)
     {
         var type = (int)(roll / 3 % 3);
         science.TinkerTimeType = (CardType)((int)CardType.Attack + type);

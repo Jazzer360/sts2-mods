@@ -15,8 +15,6 @@ not played: NullReferenceException in CardPileCmd.AddGeneratedCardsToCombat
   PersonalHivePower 3 on me + Strike; PersonalHivePower 3 on mate + Strike
 not played: NullReferenceException in CardPileCmd.DrawInternal
   DarkEmbracePower 3 on enemy + Strike
-not played: NullReferenceException in CombatRoom.get_RoomType
-  TormentousCollar of me + Strike; TormentousCollar of mate + Strike
 not played: NullReferenceException in CombatState.CreateCard
   Jackpot at enemy only; Jackpot at enemy
 not played: NullReferenceException in ConsumingShadowPower.AfterSideTurnEnd

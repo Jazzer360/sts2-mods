@@ -46,6 +46,23 @@ public class OrbCodeTests
     }
 
     [Fact]
+    public void FrostsBlockGoesThroughTheBlockHooks()
+    {
+        // Decision #921: FrostOrb's block is CreatureCmd.GainBlock(owner, value, ValueProp.Unpowered, null), which runs Hook.ModifyBlock as any gain does:
+        // Shadowmeld doubles it for each stack whatever its props, Dexterity and Frail leave unpowered block as it is.
+        foreach (var (power, amount, times) in new[] { (PowerId.Shadowmeld, 1, 2), (PowerId.Shadowmeld, 2, 4), (PowerId.Dexterity, 3, 1), (PowerId.Frail, 1, 1) })
+        {
+            var state = Board();
+            state.You.Orbs.Add(SimEngine.FreshOrb(state, OrbKind.Frost, Who.You));
+            state.You.Powers = state.You.Powers.With(power, amount);
+            state.Enemies[0].Hits = new();
+            Assert.Equal(2 * times, SimEngine.Run(state).Worst.You.Block);
+            var evoked = Assert.Single(After(state, Play(Card("Dualcast", SimCardType.Skill), target: Who.None, plays: 1, new OrbAction(OrbAction.Op.EvokeFront))));
+            Assert.Equal(5 * times, evoked.You.Block);
+        }
+    }
+
+    [Fact]
     public void FrostWithoutHibernateBlocksOnlyItsOwner()
     {
         var state = Board();

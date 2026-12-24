@@ -1488,6 +1488,10 @@ public sealed record StunStep : HookStep
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? NextMoveOf { get; init; }
 
+    /// <summary>Its code gives the move that follows its last one (StateLog.Last().GetNextState: Flutter's, decision #930): its rolls go on as if it weren't stunned.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NextFollowsLast { get; init; }
+
     /// <summary>The stunned move's commands on its owner, run as it acts in the enemy turn; null: none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<HookStep>? Move { get; init; }

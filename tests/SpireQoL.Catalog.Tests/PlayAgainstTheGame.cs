@@ -11,6 +11,11 @@ internal enum PlayResult
 {
     /// <summary>The state the game's play left is one the simulator gave.</summary>
     Agrees,
+    /// <summary>
+    /// It agrees in all that's compared, but for something an enemy's move does that the simulator is reviewed as leaving out (SimAdapter.MoveCommandsNotTranslated,
+    /// LeftOutNotFollowed: cards put into your piles, a pick of yours), which isn't.
+    /// </summary>
+    AgreesInPart,
     /// <summary>It's none of them: what differs from the closest one.</summary>
     Differs,
     /// <summary>The simulator says it can't follow the play (decision #92), with why: shown as `?`, so nothing is wrong, but nothing is checked.</summary>
@@ -88,6 +93,6 @@ internal static class PlayAgainstTheGame
     }
 
     /// <summary>The first two methods of the game's the failure passed through.</summary>
-    private static string Where(Exception failure) => string.Join(" < ", (failure.StackTrace ?? "").Split('\n')
+    internal static string Where(Exception failure) => string.Join(" < ", (failure.StackTrace ?? "").Split('\n')
         .Select(line => line.Trim()).Where(line => line.StartsWith("at ", StringComparison.Ordinal)).Take(5).Select(line => line[3..].Split(" in ")[0]));
 }

@@ -1461,8 +1461,13 @@ public sealed class ReadModel : SimModel
         return rules.Graph.Nodes.Values.OfType<MoveNodeConditional>().Any(node => node.Conditions?.Any(condition => Counts(condition, Name)) == true);
     }
 
-    /// <summary>Its tab compares its owner's next move (NextMoveRule): the adapter reads that enemy's move rules (SimEnemy.Rules).</summary>
-    public bool ComparesNextMove => StunNamesNextMove;
+    /// <summary>
+    /// Its stun names the move after it, by its id or by the monster's property that holds it (Shriek's TerrorState: decision #930): the adapter reads that
+    /// enemy's move rules (SimEnemy.Rules), which its tab compares (NextMoveRule) and the property's move is read from (SimMoveRules.States).
+    /// </summary>
+    public bool NeedsMoveRules => (_needsMoveRules ??= new(Spec.Steps().OfType<StunStep>().Any(stun => stun.NextMove != null || stun.NextMoveOf != null))).Value;
+
+    private Kept<bool>? _needsMoveRules;
 
     private Kept<bool>? _stunNamesNextMove;
 
@@ -3521,6 +3526,7 @@ public sealed class ReadModel : SimModel
                 }
                 var next = stun.NextMove;
                 var nextOf = stun.NextMoveOf;
+                var followsLast = stun.NextFollowsLast;
                 return args =>
                 {
                     // Creature.StunInternal: nothing on a dead creature; the game throws on a player (no player is ever given one: an enemy's power).
@@ -3533,8 +3539,9 @@ public sealed class ReadModel : SimModel
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
                     // Its next move can't transition away (one it must make once first): the stun changes nothing (decision #829).
                     if (!SimEngine.StunTakes(args.State, enemy)) return One(args.State);
-                    // A move state its monster keeps, by its id as the creature was read (decision #571).
+                    // A move state its monster keeps, by its id as the creature was read (decisions #571, #930).
                     SimEngine.Stun(args.State.MutableEnemy(args.Owner)!, next ?? (nextOf != null ? enemy.Rules?.States?.GetValueOrDefault(nextOf) : null), stunnedMove, args.State.Forecasting);
+                    if (followsLast) args.State.MutableEnemy(args.Owner)!.NextAfterStun = null;
                     return One(args.State);
                 };
             }
@@ -3961,7 +3968,7 @@ public sealed class ReadModel : SimModel
         var state = args.State;
         // Its comparisons don't take a split answer as unknown (AtEitherHp): here either end holding is a kill that may happen.
         if (state.AskedInsideAnHpRangeQuestion(ValueAsked, (test, args)) != 0m) return true;
-        if (!state.Forecasting || !state.AnyEnemyLossNotFollowed()) return false;
+        if (!state.AnyEnemyHpARange()) return false;
         var unknownBefore = state.Unmodelled;
         state.Unmodelled = null;
         try { return state.AskedLessUnfollowed(ValueAsked, (test, args with { Asked = null })) != 0m || state.Unmodelled != null; }
@@ -3986,7 +3993,7 @@ public sealed class ReadModel : SimModel
         var state = args.State;
         if (!AsksTheHpRange(state)) return value(in args);
         var held = state.AskedInsideAnHpRangeQuestion(ValueAsked, (value, args));
-        if (AtTheLeastHp(value, in args) != held) state.Unmodelled ??= SimEngine.HpRangeSplitsATest;
+        if (AtTheLeastHp(value, in args) != held) state.Unmodelled ??= WhyTheHpRangeSplits(state);
         return held;
     }
 
@@ -4006,7 +4013,7 @@ public sealed class ReadModel : SimModel
         var rightLeast = AtTheLeastHp(right, in args);
         var meet = Math.Max(leftHeld, leftLeast) >= Math.Min(rightHeld, rightLeast) && Math.Max(rightHeld, rightLeast) >= Math.Min(leftHeld, leftLeast);
         var oneNumber = leftHeld == leftLeast && rightHeld == rightLeast && leftHeld == rightHeld;
-        if (meet && !oneNumber) state.Unmodelled ??= SimEngine.HpRangeSplitsATest;
+        if (meet && !oneNumber) state.Unmodelled ??= WhyTheHpRangeSplits(state);
         return (leftHeld == rightHeld) == equal ? 1m : 0m;
     }
 
@@ -4025,11 +4032,14 @@ public sealed class ReadModel : SimModel
     }
 
     /// <summary>
-    /// A test of the HP range asks it (decisions #855, #857): in a projection, where some living enemy lost HP it didn't follow, and no question around this
+    /// A test of the HP range asks it (decisions #855, #857, #923): where some living enemy lost HP a projection didn't follow or its HP is a roll, and no question around this
     /// one asks the range itself (SimState.HpRangeAskedAround) or is asking it at the least HP now (EnemyHpLessUnfollowed).
     /// </summary>
     private static bool AsksTheHpRange(SimState state) =>
-        state.Forecasting && !state.EnemyHpLessUnfollowed && !state.HpRangeAskedAround && state.AnyEnemyLossNotFollowed();
+        !state.EnemyHpLessUnfollowed && !state.HpRangeAskedAround && state.AnyEnemyHpARange();
+
+    /// <summary>Why a test the HP range splits isn't known: the losses a projection didn't follow, or an HP that's a roll.</summary>
+    private static string WhyTheHpRangeSplits(SimState state) => state.AnyEnemyLossNotFollowed() ? SimEngine.HpRangeSplitsATest : SimEngine.HpRollSplitsATest;
 
     /// <summary>
     /// A value an HP loss a projection didn't follow can change (decisions #855, #857): a creature's HP, whether it's alive or dead (but for the model's
@@ -5062,10 +5072,8 @@ public sealed class ReadModel : SimModel
                 {
                     var id = CreatureOf(in args, creature);
                     if (Who.IsPet(id)) return Math.Max(0, SimEngine.PetHp(args.State, id));
-                    // An enemy's HP that's a roll (decision #593) isn't known; while a projection asks again (decisions #851, #855), the least it may hold.
-                    if (!Who.IsPlayer(id))
-                        return args.State.Enemy(id) is { Alive: true } enemy ? SimEngine.HpRollRead(args.State, enemy, $"{Name} asks it") ? 0m
-                            : args.State.HpAsAsked(enemy) : 0m;
+                    // An enemy's HP that may be one of a range is asked at both its ends (AtEitherHp: decisions #855, #923): the least it may hold, then the most.
+                    if (!Who.IsPlayer(id)) return args.State.Enemy(id) is { Alive: true } enemy ? args.State.HpAsAsked(enemy) : 0m;
                     var player = args.State.Player(id);
                     if (player == null || player.Died) return 0m;
                     if (player.Hp == int.MaxValue) args.State.Unmodelled ??= $"{Name} asks a player's HP, which isn't known";

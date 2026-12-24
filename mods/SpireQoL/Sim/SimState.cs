@@ -436,9 +436,9 @@ public sealed class SimEnemy
     /// <summary>
     /// Its HP is a roll (decision #593): it joined the fight in the simulation with an HP among several (Creature.SetUniqueMonsterHpValue: the Two-Tailed
     /// Rat's rat, Ovicopter's eggs, Fabricator's bots), or a move set it by a roll (Tough Egg's hatch: MoveSetHpAction.Rolled), each value between bounds
-    /// read from the code, never the roll. Hp and MaxHp hold one of them and stand for none: anything that reads or changes its HP while it lives
-    /// (damage to it, a heal, an HP test, a pick of the weakest, a hook told how much its HP changed) makes what follows unknown, with why
-    /// (SimEngine.HpRollRead), its max HP too. A move setting both to a number makes them known again (MoveSetHpAction with Current); its HP alone set to
+    /// read from the code, never the roll. Hp holds the least of them, MaxHp one, and they stand for none: anything that reads or changes its HP while it lives
+    /// (damage to it, a heal, a pick of the weakest, a hook told how much its HP changed) makes what follows unknown, with why
+    /// (SimEngine.HpRollRead), its max HP too; a read model's test of its HP is known where every value it may be answers alike (decision #933). A move setting both to a number makes them known again (MoveSetHpAction with Current); its HP alone set to
     /// a number no more than the least it could hold (Fur Coat's 1: decision #594) makes its HP known and its max HP not (null), so it's no longer one.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -1496,7 +1496,7 @@ public sealed class SimPlayer : IJsonOnDeserialized
             key.Add(byType);
         }
         key.Add(ExhaustingInHand.Count);
-        if (ExhaustingInHand.Count == 1) { key.Add(ExhaustingInHand[0].Energy); key.Add((int)ExhaustingInHand[0].Type + 8 * (int)ExhaustingInHand[0].Times); if (ExhaustingInHand[0].Replays != 0) key.Add(ExhaustingInHand[0].Replays); }
+        if (ExhaustingInHand.Count == 1) { key.Add(ExhaustingInHand[0].Energy); key.Add(ExhaustingInHand[0].Kind); if (ExhaustingInHand[0].Replays != 0) key.Add(ExhaustingInHand[0].Replays); }
         else if (ExhaustingInHand.Count > 1) KeyOrder.HashExhausting(ExhaustingInHand, ref key);
         PileAutoPlays?.Hash(ref key);
         TakenFromDraw?.Hash(ref key);
@@ -1689,7 +1689,19 @@ public readonly record struct HandCardKey(string Name, long Digest)
 /// Battle's Energy, from its own AfterCardExhausted), its type (what a filtered exhaust looks at), and its enchantment's replays (GetEnchantedReplayCount: its
 /// GeneratePlayCount starts from them, decision #534), and how many times its hook gains that energy, as read from its code (decision #536).
 /// </summary>
-public sealed record ExhaustingCard(int HandCard, int Energy, SimCardType Type, SimExhaustTimes Times, int Replays = 0);
+public sealed record ExhaustingCard(int HandCard, int Energy, SimCardType Type, SimExhaustTimes Times, int Replays = 0)
+{
+    /// <summary>It's Ethereal by its own keywords: it's exhausted in your hand as your turn ends (decision #945).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Ethereal { get; init; }
+
+    /// <summary>It's Ethereal only through a keyword pass the simulator runs (Hex's), by these facts: asked again as the turn ends (as TurnEndCard's).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SimCard? EtherealByPasses { get; init; }
+
+    /// <summary>What tells it apart in a branch's key, in one number: its type, its times, and whether it's Ethereal and by what.</summary>
+    internal int Kind => (int)Type + 8 * (int)Times + (Ethereal ? 64 : 0) + (EtherealByPasses != null ? 128 : 0);
+}
 
 /// <summary>
 /// How many times a card's own AfterCardExhausted gains its energy (decision #536), read from its code by the adapter (CardEnergy.ExhaustTimesOf), never
@@ -1917,6 +1929,13 @@ public sealed class SimState
     /// order merge between its draws, ones that drew different cards don't.
     /// </summary>
     internal List<(SimDrawCard Card, int Id)>? DrawRecord;
+
+    /// <summary>The id a card in DrawRecord takes once it played itself as it was drawn (Hellraiser's Strike), out of your hand: the shuffles made by then
+    /// (0 and up; a card in your hand from a draw has an id under -1000), so a later one is told.</summary>
+    internal static int PlayedAsDrawn(int shuffles) => shuffles;
+
+    /// <summary>Whether a DrawRecord id is a card's that played itself as it was drawn.</summary>
+    internal static bool WasPlayedAsDrawn(int id) => id >= 0;
     /// <summary>
     /// What the play's draw gave, for its chance tab (decision #119): Escape Plan 1 when it drew a Skill (else 0), Pillage the Attacks
     /// it drew, Scrape the cards it drew that cost 0. -1: no such draw. Part of the key, so the outcomes keep it apart.
@@ -2351,12 +2370,18 @@ public sealed class SimState
     /// </summary>
     internal bool ListenersOfSkipsUnknown;
     /// <summary>
-    /// A projection's first part, up to the enemy turn that follows ending yours now (decision #571): the enemies' HP is followed there, as Run does,
+    /// A projection's first part, up to the enemy turn that follows ending yours now (decision #571) and your next turn's start (decision #937): the enemies' HP is followed there, as Run does,
     /// so a stun on an HP threshold the turn's end or their turn's start crosses (Shriek at the enemy's own poison tick) comes, and their next moves
     /// are rolled on the HP it leaves. A loss that would kill isn't followed (a projection works out no death: decision #308), nor is your HP or a
     /// teammate's. Its HP is part of a branch's key while followed.
     /// </summary>
     internal bool FollowsEnemyHp;
+
+    /// <summary>
+    /// Pets' HP and deaths are followed (decision #936): outside a projection, and in one as long as the enemies' HP is (FollowsEnemyHp). Osty takes a hit
+    /// your block lets through as long as he's alive, so what reaches you past him (Suck's Strength, Paper Cuts) rests on when he dies.
+    /// </summary>
+    internal bool FollowsPets => !Forecasting || FollowsEnemyHp;
 
     /// <summary>
     /// A projection held to the auto-plays that happened as the turn ended (decision #588: SimEngine.Project's <see cref="AutoPlaysHeld"/>), up to
@@ -2397,7 +2422,13 @@ public sealed class SimState
     /// where its death is: FollowsDeathOf). One it doesn't lose is kept as a loss not followed (decision #848: SimEnemy.LosesUnfollowed, by the caller, on
     /// the enemy it holds).
     /// </summary>
-    internal bool EnemyLoses(SimEnemy enemy, int loss) => !Forecasting || FollowsEnemyHp && (enemy.Hp > loss || FollowsDeathOf(enemy));
+    internal bool EnemyLoses(SimEnemy enemy, int loss) => !Forecasting || FollowsHpOf(enemy) && (enemy.Hp > loss || FollowsDeathOf(enemy));
+
+    /// <summary>
+    /// Whether this enemy's HP is followed: anywhere but a projection, and in one through its first enemy turn (<see cref="FollowsEnemyHp"/>) and your next
+    /// turn's start (decision #937), but there one that's a roll (SimEnemy.HpRolled), whose loss is kept as one not followed.
+    /// </summary>
+    internal bool FollowsHpOf(SimEnemy enemy) => !Forecasting || FollowsEnemyHp && !(enemy.HpRolled && SideStarting == TurnSide.Players);
 
     /// <summary>
     /// An enemy's HP loss a projection doesn't follow (decision #848: a kill, int.MaxValue; an HP set lower; max HP lost), kept on it
@@ -2451,8 +2482,24 @@ public sealed class SimState
         finally { _hpRangeAskedAround = before; }
     }
 
-    /// <summary>An enemy's HP as a test asks it (decision #855): the least it may hold while EnemyHpLessUnfollowed, else the HP the state holds.</summary>
-    internal int HpAsAsked(SimEnemy enemy) => EnemyHpLessUnfollowed ? enemy.HpAtTheLeast : enemy.Hp;
+    /// <summary>
+    /// An enemy's HP as a test asks it (decision #855): the least it may hold while EnemyHpLessUnfollowed, else the HP the state holds; one that's a roll
+    /// (SimEnemy.HpRolled) holds the least of its values, and is as much as any there (decision #933).
+    /// </summary>
+    internal int HpAsAsked(SimEnemy enemy) => EnemyHpLessUnfollowed ? enemy.HpAtTheLeast : enemy.HpRolled ? MoreThanAnyHp : enemy.Hp;
+
+    /// <summary>More HP than any creature has: a rolled HP's most, where a test asks both its ends (its values aren't kept).</summary>
+    private const int MoreThanAnyHp = 999_999_999;
+
+    /// <summary>
+    /// A living enemy's HP is a range, not the number the state holds: a loss a projection didn't follow (AnyEnemyLossNotFollowed), or an HP that's a roll,
+    /// in a projection or not (decision #933).
+    /// </summary>
+    internal bool AnyEnemyHpARange()
+    {
+        foreach (var enemy in Enemies) if (enemy.Alive && (enemy.HpRolled || Forecasting && enemy.HpLossNotFollowed > 0)) return true;
+        return false;
+    }
 
     /// <summary>
     /// An enemy alive as a test asks it (decisions #855, #857): one a loss not followed may have killed isn't while EnemyHpLessUnfollowed, in a move's
@@ -3340,8 +3387,8 @@ internal static class KeyOrder
     }
 
     /// <summary>
-    /// The cards that act when exhausted (SimPlayer.ExhaustingInHand), in any order: by energy, type, how many times and replays, each one's
-    /// energy, type and times, and its replays where it has some.
+    /// The cards that act when exhausted (SimPlayer.ExhaustingInHand), in any order: by energy, type, how many times, whether it's Ethereal and replays, each one's
+    /// energy and the rest in one number (ExhaustingCard.Kind), and its replays where it has some.
     /// </summary>
     internal static void HashExhausting(List<ExhaustingCard> cards, ref BranchKey key)
     {
@@ -3356,7 +3403,7 @@ internal static class KeyOrder
         for (var i = 0; i < count; i++)
         {
             var exhausting = cards[order[i]];
-            key.Add(exhausting.Energy); key.Add((int)exhausting.Type + 8 * (int)exhausting.Times);
+            key.Add(exhausting.Energy); key.Add(exhausting.Kind);
             if (exhausting.Replays != 0) key.Add(exhausting.Replays);
         }
     }
@@ -3366,7 +3413,7 @@ internal static class KeyOrder
         var compared = first.Energy.CompareTo(second.Energy);
         // By their numbers: an enum's own CompareTo boxes.
         if (compared == 0) compared = ((int)first.Type).CompareTo((int)second.Type);
-        if (compared == 0) compared = ((int)first.Times).CompareTo((int)second.Times);
+        if (compared == 0) compared = first.Kind.CompareTo(second.Kind); // their times, then whether they're Ethereal
         return compared == 0 ? first.Replays.CompareTo(second.Replays) : compared;
     }
 
@@ -3376,7 +3423,7 @@ internal static class KeyOrder
         var count = drawn.Count;
         Span<int> hashes = count <= OnStack ? stackalloc int[OnStack] : new int[count];
         hashes = hashes[..count];
-        for (var i = 0; i < count; i++) hashes[i] = unchecked(drawn[i].Card.Key.GetHashCode() * 31 + (drawn[i].Card.LocalCost ?? -1));
+        for (var i = 0; i < count; i++) hashes[i] = unchecked(drawn[i].Card.Key.GetHashCode() * 31 + (drawn[i].Card.LocalCost ?? -1) + (SimState.WasPlayedAsDrawn(drawn[i].Id) ? 7919 * (drawn[i].Id + 1) : 0));
         hashes.Sort();
         foreach (var cardHash in hashes) key.Add(cardHash);
     }
@@ -3552,6 +3599,12 @@ public sealed record IntentHit(decimal Base)
 /// </summary>
 internal sealed record MovePlace(ImmutableArray<int> Path, int NextHit, IReadOnlyDictionary<WhenAction, bool?>? AskedAtStart, int Landed, int HitsLanded)
 {
+    /// <summary>
+    /// The steps the move was running (decision #935): its next move set since (a Test Subject your Thorns killed: its respawn) takes their place on the
+    /// enemy, never in the move under way. Not in the key: the enemy moving and its place say which they are.
+    /// </summary>
+    internal IReadOnlyList<SimAction> Steps { get; init; } = Array.Empty<SimAction>();
+
     /// <summary>It stopped inside a hit on every living player, between two of its targets or before its deaths (NextHit the hit it's inside).</summary>
     internal bool InsideTheHit { get; init; }
     /// <summary>Inside a hit (InsideTheHit): the next player it lands on, by their place in player order.</summary>

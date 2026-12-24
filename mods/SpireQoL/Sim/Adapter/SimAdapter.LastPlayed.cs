@@ -103,7 +103,7 @@ public static partial class SimAdapter
 
     /// <summary>Every power the play gives is of an amount the simulator counts as it runs (the target's own, what the attack dealt, a block): none is the board's number.</summary>
     private static bool CountsItsPowers(SimPlay play) => play.Body.SelectMany(action => action is WhenAction tested ? tested.Then : new[] { action }).OfType<ApplyPowerAction>().ToList() is { Count: > 0 } given
-        && given.TrueForAll(power => power.CopiesOwn || power.CopiesTarget || power.TargetsAmountOf != null || power.FromAttackDealt || power.FromBlockGained || power.FromOwnBlock);
+        && given.TrueForAll(power => power.CopiesOwn || power.CopiesTarget || power.TargetsAmountOf != null || power.Multiplied != null || power.FromAttackDealt || power.FromBlockGained || power.FromOwnBlock);
 
     /// <summary>The least a card's calculated damage can be: its CalculationBase, where each one it counts adds to it (CalculatedVar.Calculate: base + extra × count); 0 otherwise.</summary>
     private static decimal LeastDamage(CardModel card) =>

@@ -66,6 +66,22 @@ public class ProjectionTests
         return (state, new[] { Certain4(damage: 6), Certain4(damage: 6), last });
     }
 
+    [Theory]
+    [InlineData(0, 9)]
+    [InlineData(5, 9)] // Osty dies to the first hit: the second reaches you
+    [InlineData(9, 9)]
+    [InlineData(30, 7)] // he lives through both: Suck counts no hit on a pet
+    public void OstyDiesInTheEnemyTurnEndingYoursNowAndTheHitsAfterReachYou(int osty, int bite)
+    {
+        // Decision #936: SuckPower.AfterAttack counts the hits whose unblocked damage reached a creature that isn't a pet. The first enemy's 15 takes Osty,
+        // the second's 7 then reaches you: 2 Strength.
+        var state = Fight(Attacker(id: 0, hp: 50, hit: 15), Attacker(id: 1, hp: 50, hit: 7));
+        if (osty > 0) state.You.WithOsty(hp: osty);
+        state.Enemies[1].Powers = PowerSet.Empty.With(PowerId.Suck, amount: 2);
+        var projection = SimEngine.Project(state, Turns(new[] { Certain(enemyId: 0, Attack("HEADBUTT", damage: 15)), Certain(enemyId: 1, Attack("BITE", damage: 7)) }));
+        Assert.Equal(new[] { bite }, projection.Of(turn: 0, enemyId: 1, "BITE")!.AtYourTurnStart);
+    }
+
     [Fact]
     public void ABigBoardProjectsEveryTurn()
     {
@@ -81,6 +97,32 @@ public class ProjectionTests
         Assert.Equal(new[] { 10, 10 }, projection.Of(turn: 1, enemyId: 0, move: "CLAW")!.Lands);
         Assert.Equal(new[] { 3, 3, 3 }, projection.Of(turn: 0, enemyId: 2, move: "JAB")!.Lands); // Weak 2: this turn's attack and the next
         Assert.Equal(new[] { 5, 5, 5 }, projection.Of(turn: 1, enemyId: 2, move: "JAB")!.Lands);
+    }
+
+    [Fact]
+    public void ACreatureWhoseHpWasRolledIsProjectedWithUndyingSigil()
+    {
+        // Decision #933: an egg hatched in the projection has an HP that's a roll, which Undying Sigil asks against its Doom. With none, or less than the
+        // least it may hold, its bite is whole on every turn; past that least which it is isn't known, and its number says so where another's stays.
+        foreach (var (doom, known) in new[] { (0, true), (18, true), (25, false) })
+        {
+            var egg = Attacker(id: 0, hp: 20, hit: 4);
+            (egg.MaxHp, egg.HpRolled) = (20, true);
+            egg.Powers = egg.Powers.With(PowerId.Doom, doom);
+            var state = Fight(egg, Attacker(id: 1, hp: 60, hit: 7));
+            state.You.Relics = state.You.Relics.With(RelicId.UndyingSigil, 0);
+            var turn = new[] { Certain(enemyId: 0, Attack("NIBBLE", damage: 4)), Certain(enemyId: 1, Attack("SMASH", damage: 7)) };
+            var projection = SimEngine.Project(state, Turns(turn, turn));
+            var nibble = projection.Of(turn: 0, enemyId: 0, move: "NIBBLE")!;
+            if (known)
+            {
+                Assert.Equal(new[] { 4 }, nibble.AtYourTurnStart);
+                Assert.Equal(new[] { 4 }, nibble.Lands);
+                Assert.Equal(new[] { 4 }, projection.Of(turn: 1, enemyId: 0, move: "NIBBLE")!.Lands);
+            }
+            else Assert.NotNull(nibble.Unknown);
+            if (known) Assert.Equal(new[] { 7 }, projection.Of(turn: 1, enemyId: 1, move: "SMASH")!.Lands);
+        }
     }
 
     private const string SteamEruptionDamage = "Monster.WaterfallGiant.SteamEruptionDamage";

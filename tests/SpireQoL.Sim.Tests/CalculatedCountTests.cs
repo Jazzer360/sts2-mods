@@ -40,6 +40,33 @@ public class CalculatedCountTests
         return state;
     }
 
+    [Theory]
+    [InlineData(0, 1, 10)]
+    [InlineData(9, 1, 19)]
+    [InlineData(10, 1, 25)]
+    [InlineData(4, 2, 29)] // 10 (4 is no ten), then 10 and 5 for the 14 it has
+    [InlineData(10, 2, 45)] // 15, then 20 for its 25
+    public void NoEscapeCountsTheDoomEachPlayOfItLandsOn(int doom, int plays, int after)
+    {
+        // Decision #939: Apply<DoomPower>(CalculatedDoom): CalculationBase 10, plus CalculationExtra 5 for each DoomThreshold 10 of the target's Doom, rounded down.
+        var state = Fight(Enemy(id: 1, hp: 500));
+        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Doom, doom);
+        var noEscape = new SimPlay
+        {
+            Name = "NoEscape", HandCard = 7, HandDelta = -1, TargetId = 1, Plays = plays,
+            Card = new SimCardPlay(new SimCard("NoEscape", SimCardType.Skill), Who.You, Target: 1, PlayIndex: 0, PlayCount: plays, AutoPlay: false),
+            Body =
+            {
+                new ApplyPowerAction(PowerId.Doom, Amount: 10)
+                {
+                    To = ApplyPowerAction.Where.Target,
+                    Multiplied = new SimMultiplier(new CountCondition(SimCounted.TargetPower, SimCompare.Equal, Than: 0) { Power = PowerId.Doom }, Per: 5) { Every = 10 },
+                },
+            },
+        };
+        Assert.Equal(after, Assert.Single(ThePlay.Leaves(state, noEscape)).Enemies[0].Powers[PowerId.Doom]);
+    }
+
     [Fact]
     public void StampedesBodySlamDealsTheBlockYourTurnGained()
     {

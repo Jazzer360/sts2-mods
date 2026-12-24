@@ -2005,7 +2005,7 @@ public static partial class SimEngine
                 : multiplied.Count.Power is { } power ? hit.Powers[power] : 0;
         }
         else count = CountOf(state, multiplied.Count, state.CurrentPlay?.Owner ?? Who.You, monster: Who.None);
-        return count is { } now ? spec.Base + multiplied.Per * now : spec.BaseFor(target);
+        return count is { } now ? spec.Base + multiplied.Of(now) : spec.BaseFor(target);
     }
 
     /// <summary>
@@ -2116,7 +2116,7 @@ public static partial class SimEngine
             // A calculated block's count as the gain runs (Stack's discard pile: decision #733); the board's part where it can't be told.
             case SimBlockBase.Counted when gainBlockAction.Multiplied is { } multiplied:
                 return CountOf(state, multiplied.Count, state.CurrentPlay?.Owner ?? Who.You, monster: Who.None) is { } count
-                    ? multiplied.Per * count : gainBlockAction.CountedAtBoard;
+                    ? multiplied.Of(count) : gainBlockAction.CountedAtBoard;
             default:
                 return 0;
         }
@@ -2347,6 +2347,7 @@ public static partial class SimEngine
         : apply.CopiesTarget ? PowerOn(state, target, apply.Power)
         : apply.TargetsAmountOf is { } other ? (state.CurrentPlay?.Target ?? Who.None) is var aimedAt && state.Enemy(aimedAt) is { Alive: true } aimedEnemy
             ? PowerOn(state, aimedEnemy.Id, other) : 0
+        : apply.Multiplied is { Count.Power: { } counted } multiplied ? (int)(apply.Amount + multiplied.Of(PowerOn(state, target, counted)))
         : apply.Amount;
 
     /// <summary>
@@ -2463,7 +2464,7 @@ public static partial class SimEngine
     private static void KeepAmount(SimState state, KeepAmountAction keep)
     {
         var count = CountOf(state, keep.Multiplied.Count, state.CurrentPlay?.Owner ?? Who.You, monster: Who.None);
-        var part = count is { } now ? keep.Multiplied.Per * now : keep.AtBoard;
+        var part = count is { } now ? keep.Multiplied.Of(now) : keep.AtBoard;
         state.PlayTests = state.PlayTests.With(KeptAmountKey + keep.Value, (int)part);
     }
 

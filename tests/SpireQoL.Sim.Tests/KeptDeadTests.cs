@@ -51,6 +51,77 @@ public class KeptDeadTests
     }
 
     [Fact]
+    public void ATestSubjectPoisonKillsAsTheirTurnStartsRespawnsThatTurn()
+    {
+        // Decision #932: PoisonPower.AfterSideTurnStart kills it before any enemy moves, its AfterDeath sets its Respawn, and CombatManager.ExecuteEnemyTurn
+        // has every creature in the fight take its turn: it comes back the same turn. It made no attack: dead before acting all the same.
+        foreach (var poison in new[] { 3, 1 })
+        {
+            var state = Fight();
+            var subject = new SimEnemy { Id = 0, Name = "Test Subject", Monster = "TestSubject", Hp = 2, MaxHp = 100, Hits = { 20 }, IntendsToAttack = true, NextMoveId = "BITE_MOVE" };
+            subject.Powers = subject.Powers.With(PowerId.Adaptable, amount: 1).With(PowerId.Poison, poison);
+            subject.SetMoves = new Dictionary<string, SimMove?>
+            {
+                ["DeadState"] = new SimMove(Array.Empty<int>(), new SimAction[] { new MoveHealAction(Amount: 90, To: new[] { 0 }) }) { Id = "RESPAWN_MOVE" },
+            };
+            state.Enemies.Add(subject);
+            var branch = Assert.Single(SimEngine.Run(state).Branches);
+            Assert.Null(branch.Unmodelled);
+            Assert.Equal(poison >= 2 ? 90 : 1, branch.Enemy(0)!.Hp);
+            Assert.Equal(poison >= 2 ? 80 : 60, branch.You.Hp);
+            Assert.Equal(poison >= 2, branch.Enemy(0)!.DiedBeforeActing);
+        }
+    }
+
+    [Fact]
+    public void ATestSubjectYourThornsKillDuringItsAttackEndsThatAttackAndRespawnsNextTurn()
+    {
+        // Decision #935: its AfterDeath sets its next move (AdaptablePower: DeadState) while its attack's code still runs, and Gremlin Horn draws inside that
+        // same hit: the attack goes on from where it was, never the move that took its place.
+        var state = Fight();
+        state.You.Powers = state.You.Powers.With(PowerId.Thorns, amount: 2);
+        state.You.Relics = state.You.Relics.With(RelicId.GremlinHorn, amount: 0);
+        state.Vars[$"{Who.You}:{RelicId.GremlinHorn}:Energy"] = 1;
+        state.Vars[$"{Who.You}:{RelicId.GremlinHorn}:Cards"] = 1;
+        state.You.HandCount = 1;
+        var subject = new SimEnemy { Id = 0, Name = "Test Subject", Monster = "TestSubject", Hp = 2, MaxHp = 100, Hits = { 20, 20 }, IntendsToAttack = true, NextMoveId = "BITE_MOVE" };
+        subject.Powers = subject.Powers.With(PowerId.Adaptable, amount: 1);
+        subject.Move = new SimAction[] { new MoveAttackAction(FirstHit: 0, Hits: 2) };
+        subject.SetMoves = new Dictionary<string, SimMove?>
+        {
+            ["DeadState"] = new SimMove(Array.Empty<int>(), new SimAction[] { new MoveHealAction(Amount: 90, To: new[] { 0 }) }) { Id = "RESPAWN_MOVE" },
+        };
+        state.Enemies.Add(subject);
+        foreach (var branch in SimEngine.Run(state).Branches)
+        {
+            Assert.Equal((0, true), (branch.Enemy(0)!.Hp, branch.Enemy(0)!.KeptDead));
+            Assert.Equal(60, branch.You.Hp);
+        }
+    }
+
+    [Fact]
+    public void WhatAPoisonDeathGivesAnotherIsntClearedWithItsBlock()
+    {
+        // Decision #934: CombatManager.StartTurn clears the enemies' block (Creature.AfterTurnStart) before Hook.AfterSideTurnStart, where poison kills the
+        // Crusher and CrabRagePower.AfterDeath gives the Rocket 99 block: your Thorns meet it that turn. What was left of its own is gone.
+        var state = Fight();
+        state.You.Powers = state.You.Powers.With(PowerId.Thorns, amount: 5);
+        var crusher = new SimEnemy { Id = 0, Name = "Crusher", Monster = "Crusher", Hp = 3, MaxHp = 200 };
+        crusher.Powers = crusher.Powers.With(PowerId.Poison, amount: 4);
+        var rocket = new SimEnemy { Id = 1, Name = "Rocket", Monster = "Rocket", Hp = 50, MaxHp = 190, Block = 7, Hits = { 10 }, IntendsToAttack = true };
+        rocket.Powers = rocket.Powers.With(PowerId.CrabRage, amount: 1);
+        state.Vars[$"1:{PowerId.CrabRage}:StrengthPower"] = 6;
+        state.Vars[$"1:{PowerId.CrabRage}:Block"] = 99;
+        state.Enemies.Add(crusher);
+        state.Enemies.Add(rocket);
+        var ended = Assert.Single(SimEngine.Run(state, play: null, work: null, theirBlockAsItEnds: true).Branches);
+        Assert.Null(ended.Unmodelled);
+        Assert.Equal((50, 94), (ended.Enemy(1)!.Hp, ended.Enemy(1)!.Block));
+        // The outcome shown has the block your turn left it.
+        Assert.Equal(7, Assert.Single(SimEngine.Run(state).Branches).Enemy(1)!.Block);
+    }
+
+    [Fact]
     public void ItsSidesLivingCountIsOfThoseHoldingThePower()
     {
         // MonsterSideAlive with a power: Reattach's other segments, the side's living creatures but itself holding Reattach.

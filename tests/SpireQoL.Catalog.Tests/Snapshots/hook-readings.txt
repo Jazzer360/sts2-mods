@@ -252,7 +252,7 @@ power WitheringPresencePower: AfterCardPlayed: read
 power WraithFormPower: AfterSideTurnStart: read
 power WuppysLoyaltyPower: ModifyPreBlockDamageTarget: read | ShouldAllowHitting: read | ShouldCreatureBeRemovedFromCombatAfterDeath: read | ShouldPowerBeRemovedAfterOwnerDeath: read
 power YahPower: AfterArrowDislodged: read | BeforeSideTurnStart: not run: nothing in its body acts
-power YouAreMinePower: AfterPlayerTurnStart: unknown where it runs: gap: tests player.PlayerCombatState
+power YouAreMinePower: AfterPlayerTurnStart: read
 relic Akabeko: AfterSideTurnStart: read
 relic ArtOfWar: AfterCardPlayed: read | AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterEnergyReset: read | AfterSideTurnEnd: read
 relic BagOfMarbles: BeforeSideTurnStart: read

@@ -44,6 +44,20 @@ public class SuckTests
     }
 
     [Fact]
+    public void WhatYourThornsDoToItDuringItsAttackIsntAResultOfThatAttack()
+    {
+        // Decision #931: AttackCommand.Results holds what its own damages came to (AddResultsInternal), not the damage a hit sets off. Block 5: the first
+        // hit (3) is all blocked, the second gets 1 through, so Suck gives 3; Thorns took HP from the stalker on both hits, which gave it 6.
+        var state = Stalker(suck: 3, 3, 3);
+        state.You.Block = 5;
+        state.You.Thorns = 3;
+        Assert.Equal(3, AfterTheTurn(state).Enemy(id: 0)!.Powers[PowerId.Strength]);
+        // Every hit blocked: none.
+        state.You.Block = 6;
+        Assert.False(AfterTheTurn(state).Enemy(id: 0)!.Powers.Has(PowerId.Strength));
+    }
+
+    [Fact]
     public void AHitCountsOnceWhoeverItGotThroughTo()
     {
         // The report's fight: both Fools hit twice. Your block takes the first hit; your teammate's doesn't: each hit got through on someone, 2 × 3.

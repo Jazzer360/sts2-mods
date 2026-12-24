@@ -59,6 +59,14 @@ In multiplayer, a teammate's Stampede or Simpleton no longer turns your predicti
 - Secret Weapon and Secret Technique played twice (Throwing Axe, Burst, Duplication, Echo Form) take a second card only where your draw pile has another they can take.
 - Fiend Fire's and Flak Cannon's hits count Thumbscrew's extra one.
 - When Ruined Helmet doubles a temporary Strength gain, the extra Strength stays when your turn ends, as in the game; the prediction took all of it back.
+- Intent Forecast: a stunned enemy goes on to the move its stun names wherever the damage came from (Ceremonial Beast taken past Plow, or Terror Eel past Shriek, by its poison), and damage as your next turn starts (Mercury Hourglass, Mr Struggles) that stuns one replaces the move the forecast showed.
+- Intent Forecast no longer shows `?` for a whole fight with Runic Capacitor, or against the Queen while You Are Mine is on you.
+- Intent Forecast: hits that come after Osty dies count as hits on you (a Fossil Stalker's Suck), and your Thorns' damage to a Fossil Stalker no longer gives it Strength.
+- When poison kills one half of the Kaiser Crab, the other's Crab Rage block is there on its turn in the prediction. The Test Subject killed by poison comes back that same turn, and killed by your Thorns in the middle of its attack with Gremlin Horn no longer leaves you without predictions.
+- No Escape played twice (Throwing Axe, Burst, Duplication, Echo Form) counts the Doom its first play gave: it was 5 too low.
+- Hellraiser: Scrape no longer discards a Strike that already played itself from your hand a second time, Strikes shuffled in from your discard pile go back there once played (Reboot), and a Strike drawn as you play Hellraiser (Game Piece) plays itself.
+- The Devil+ with Burst, Duplication, Echo Form or Throwing Axe plays each card as often as the game does, where the prediction played it once more.
+- Drum of Battle's energy counts when Hex exhausts it as your turn ends.
 - End of Days: what the first death gives (Gremlin Horn, Compost) is counted when the last one ends the fight, and no more cards are drawn once a draw has won it (Speedster, Hellraiser).
 
 #### Changed

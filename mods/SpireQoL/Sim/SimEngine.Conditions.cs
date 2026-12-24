@@ -81,6 +81,9 @@ public static partial class SimEngine
     /// <summary>Why a projection's test of an enemy's HP isn't known (decision #855): its answer differs across the HP its losses not followed leave.</summary>
     internal const string HpRangeSplitsATest = "a test of an enemy's HP or life, which an HP loss the forecast doesn't follow may have lowered by then";
 
+    /// <summary>Why a test of an enemy's HP that's a roll isn't known (decision #933): its answer differs across the values it may be.</summary>
+    internal const string HpRollSplitsATest = "a test of an enemy's HP, which was rolled as it joined or hatched";
+
     /// <summary>
     /// Why a projection's test its two ends don't decide isn't known (decision #858: ReadModel.EndsDontDecide): two creatures' HP compared, a list of the
     /// living filtered by HP.

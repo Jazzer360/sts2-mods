@@ -80,6 +80,13 @@ public sealed class SimPlay
         play.HandCard = handCard;
         return play;
     }
+    /// <summary>This play as a card drawn as <paramref name="card"/> plays itself from your hand: it goes to your piles as the card drawn, unless its play changes it.</summary>
+    public SimPlay AsDrawn(int handCard, SimDrawCard card)
+    {
+        var play = AsHandCard(handCard);
+        if (Card?.Card is { GrowthUnread: false, Grows: 0m }) (play.PileProfile, play.ExhaustProfile) = (PileProfile ?? card, ExhaustProfile ?? card.Exhausted);
+        return play;
+    }
     /// <summary>This play played <paramref name="plays"/> times (a replay added to its card: SimHandCard.WithReplays); the rest is shared, as it isn't changed.</summary>
     public SimPlay WithPlays(int plays)
     {
