@@ -50,16 +50,8 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
     /// </summary>
     private readonly Dictionary<PotionModel, List<string>> _last = new(ReferenceEqualityComparer.Instance);
     private int _historySeen = -1;
-    private Pending? _pending;
-
-    /// <summary>
-    /// A potion's tags as a pending check holds them: the tabs it had, each potion-listening relic's flashes as of last frame; the cards a full hand
-    /// turned away during its use (null where its start wasn't seen), what its outcomes give (null where its use wasn't searched), whether you skipped
-    /// the card it offered (its outcome where you skip is the one held), and why the hand's count isn't compared (null where it is).
-    /// </summary>
-    private sealed record Pending(PotionModel Potion, List<string> Tabs, Dictionary<RelicModel, int> Flashes, int Frames,
-        Dictionary<string, (bool Every, bool Any)>? Expected = null, int? TurnedAway = null, HandFullOutcome? HandFull = null, string? HandFullUnchecked = null,
-        bool SkippedItsPick = false);
+    /// <summary>The potions drunk whose tags wait to be compared.</summary>
+    private readonly PotionChecks _checks = new();
 
     /// <summary>The crossed tag's key (decision #584): cards its use gives that a full hand turns away to your discard pile.</summary>
     internal const string HandFullKey = "potion:HandFull";
@@ -78,8 +70,9 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
     // as each potion of yours left the belt to be used (Player.UsedPotionRemoved: PotionModel.RemoveBeforeUse), and the game's log's length then.
     private int _turnedAway;
     private MegaCrit.Sts2.Core.Models.CardModel? _fromPlay;
-    // With it, the use searched for its tags then (null where none was), for a potion drunk before that search was done: the check works it out then.
-    private readonly Dictionary<PotionModel, (int TurnedAway, int History, Use? Use)> _useStarts = new(ReferenceEqualityComparer.Instance);
+    // With it, the use searched for its tags then (null where none was), for a potion drunk before that search was done: the check works it out then; and
+    // your relics' flashes, where the potion before it ends (PotionChecks).
+    private readonly Dictionary<PotionModel, (int TurnedAway, int History, Use? Use, Dictionary<RelicModel, int> Flashes)> _useStarts = new(ReferenceEqualityComparer.Instance);
     private MegaCrit.Sts2.Core.Entities.Players.Player? _watched;
     private MegaCrit.Sts2.Core.Entities.Players.PlayerCombatState? _watchedFight;
     private MegaCrit.Sts2.Core.Entities.Cards.CardPile? _handPile, _discardPile, _playPile;
@@ -415,15 +408,8 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
     /// </summary>
     private void Check(MegaCrit.Sts2.Core.Entities.Players.Player? me)
     {
-        if (_pending is { } pending)
-        {
-            if (pending.Frames < 60) _pending = pending with { Frames = pending.Frames + 1 };
-            else
-            {
-                _pending = null;
-                Compare(pending);
-            }
-        }
+        while (_checks.Due() is { } due) Compare(WithItsSearch(due));
+        _checks.Wait();
         var entries = CombatManager.Instance?.History?.Entries;
         if (me == null || entries == null || !Sts2State.InCombat)
         {
@@ -455,6 +441,8 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
             int? turnedAway = null;
             string? handUnchecked = null;
             var skipped = false;
+            SimJob? search = null;
+            var searchAim = Who.You;
             if (_useStarts.Remove(used.Potion, out var began))
             {
                 turnedAway = _turnedAway - began.TurnedAway;
@@ -462,11 +450,21 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
                 else
                 {
                     skipped = SkippedItsCard(used.Potion, me, list, began.History, i);
-                    handFull ??= WorkedOut(used.Potion, began.Use);
+                    if (handFull == null && began.Use is { } use && SimAdapter.GivesCardsToAHand(used.Potion))
+                    {
+                        // The use that search was given, its own finished search or it searched again on a worker: cancelled as the board changed.
+                        search = use.Job.Finished ? use.Job : SimJob.Start(SimSearch.PlayOnly(use.Start, use.Play), $"{used.Potion.GetType().Name} (potion tags' check)");
+                        searchAim = Who.IsPlayer(use.Aim) ? use.Aim : Who.You;
+                    }
                 }
             }
             else handUnchecked = "its use's start wasn't seen";
-            _pending = new Pending(used.Potion, tabs, flashes, Frames: 0, expected, turnedAway, handFull, handUnchecked, skipped);
+            // A potion whose use began since this one was logged, before this frame saw either: this one's flashes end there.
+            Dictionary<RelicModel, int>? byTheNext = null;
+            var nextBegan = int.MaxValue;
+            foreach (var begun in _useStarts.Values)
+                if (begun.History > i && begun.History < nextBegan) (nextBegan, byTheNext) = (begun.History, begun.Flashes);
+            _checks.Add(new PotionChecks.Check(used.Potion, tabs, flashes, expected, turnedAway, handFull, handUnchecked, skipped, search, searchAim) { FlashesByTheNext = byTheNext });
         }
         _historySeen = list.Count;
         foreach (var count in _flashes.Values) count.LastFrame = count.Now;
@@ -479,15 +477,21 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
     internal const string TeammateUnchecked = "thrown at a teammate (a potion's cards for their hand aren't followed; its tag is your own hand's)";
 
     /// <summary>
-    /// The hand-full outcome of a potion drunk before its tag's search was done (decision #584): the use that search was given, worked out now, once, for
-    /// the check (null where no use was searched, or the potion gives no cards to a hand). The search is the tag's own (its board, its aim), so the check
-    /// holds the game to what the tag would have shown.
+    /// The hand-full outcome of a potion drunk before its tag's search was done (decision #584), from the search started as it was drunk (decision #901:
+    /// on a worker): the tag's own board and aim, so the check holds the game to what the tag would have shown. Still running a second later, it's
+    /// stopped and the count isn't checked.
     /// </summary>
-    private static HandFullOutcome? WorkedOut(PotionModel potion, Use? use)
+    private static PotionChecks.Check WithItsSearch(PotionChecks.Check pending)
     {
-        if (use == null || !SimAdapter.GivesCardsToAHand(potion)) return null;
-        var outcome = use.Job.Latest ?? SimSearch.PlayOnly(use.Start, use.Play).SearchAll();
-        return PotionTabs.HandFull(outcome, Who.IsPlayer(use.Aim) ? use.Aim : Who.You);
+        if (pending.HandFullSearch is not { } search) return pending;
+        if (search.Ready.Exception?.GetBaseException() is { } failure)
+        {
+            Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Exception(failure, "potion-tabs");
+            return pending with { HandFullUnchecked = "its use's search failed" };
+        }
+        if (search.Latest is { } outcome) return pending with { HandFull = PotionTabs.HandFull(outcome, pending.HandFullAim) };
+        search.Cancel();
+        return pending with { HandFullUnchecked = "its use was still being searched" };
     }
 
     /// <summary>
@@ -528,9 +532,14 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
         _playPile.CardRemoved += OnPlayRemoved;
     }
 
-    private void OnPotionLeavesTheBelt(PotionModel potion) =>
+    private void OnPotionLeavesTheBelt(PotionModel potion)
+    {
+        var flashes = new Dictionary<RelicModel, int>(ReferenceEqualityComparer.Instance);
+        foreach (var (relic, count) in _flashes) flashes[relic] = count.Now;
+        _checks.NextBegins(flashes);
         _useStarts[potion] = (_turnedAway, CombatManager.Instance?.History?.Entries is IReadOnlyCollection<MegaCrit.Sts2.Core.Combat.History.CombatHistoryEntry> entries ? entries.Count : 0,
-            _uses.GetValueOrDefault(potion));
+            _uses.GetValueOrDefault(potion), flashes);
+    }
 
     /// <summary>A card into your discard pile while your hand holds its most: CardPileCmd.Add turned it away from your hand (not a played card going to its pile).</summary>
     private void OnDiscardAdded(MegaCrit.Sts2.Core.Models.CardModel card)
@@ -545,7 +554,7 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
 
     private void OnPlayRemoved(MegaCrit.Sts2.Core.Models.CardModel card) => _fromPlay = card;
 
-    private void Compare(Pending pending)
+    private void Compare(PotionChecks.Check pending)
     {
         // The fight's state went back (decision #852): the tabs were shown on a board the restored fight doesn't continue.
         if (Diagnostics.FightRestore.WentBack)
@@ -554,11 +563,11 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
             return;
         }
         var problems = new List<(string Key, string Text)>();
-        foreach (var (relic, before) in pending.Flashes)
+        foreach (var relic in pending.Flashes.Keys)
         {
             if (!_flashes.TryGetValue(relic, out var count)) continue;
             var name = relic.GetType().Name;
-            var flashed = count.Now > before;
+            var flashed = pending.Flashed(relic, count.Now);
             // A relic judged on the use (Red Skull, decision #432): held to the flashes its simulated use makes, either way (its Strength given or taken back).
             if (pending.Expected?.TryGetValue(SimReaders.ModelName(relic), out var simulated) == true)
             {
@@ -587,7 +596,7 @@ public sealed class PotionTabsFeature : IFeature, IFrameFeature
     /// (HandFullOutcome.Allows), a difference added to <paramref name="problems"/>; for a potion whose code gives no cards to a hand, any card turned away
     /// (a tag it couldn't have). What the log line adds about it.
     /// </summary>
-    private static string HandFullProblem(Pending pending, List<(string Key, string Text)> problems)
+    private static string HandFullProblem(PotionChecks.Check pending, List<(string Key, string Text)> problems)
     {
         const string key = "HandFull";
         var gives = SimAdapter.GivesCardsToAHand(pending.Potion);

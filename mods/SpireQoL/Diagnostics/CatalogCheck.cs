@@ -123,9 +123,7 @@ internal static class CatalogCheck
 
     private static Dictionary<string, Type> GameModelTypes()
     {
-        Type[] all;
-        try { all = typeof(AbstractModel).Assembly.GetTypes(); }
-        catch (ReflectionTypeLoadException ex) { all = ex.Types.Where(type => type != null).ToArray()!; }
+        var all = Procs.Programs.GameClasses.On(typeof(AbstractModel).Assembly);
         var byName = new Dictionary<string, Type>();
         foreach (var type in all)
             if (type is { IsAbstract: false, IsClass: true } && typeof(AbstractModel).IsAssignableFrom(type)) byName.TryAdd(type.Name, type);

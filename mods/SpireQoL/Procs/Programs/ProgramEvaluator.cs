@@ -715,7 +715,7 @@ public static class ProgramEvaluator
     {
         var type = GameTypes.GetOrAdd(query.Type, name =>
         {
-            try { return typeof(CardModel).Assembly.GetTypes().FirstOrDefault(candidate => candidate.Name == name && candidate.Namespace?.StartsWith("MegaCrit", StringComparison.Ordinal) == true); }
+            try { return GameClasses.Named(typeof(CardModel).Assembly, name).FirstOrDefault(candidate => candidate.Namespace?.StartsWith("MegaCrit", StringComparison.Ordinal) == true); }
             catch { return null; }
         });
         if (type == null || Forbidden(type)) return Unknown;
@@ -735,7 +735,7 @@ public static class ProgramEvaluator
         if (dot <= 0 || dot == read.Length - 1) return null;
         var owner = GameTypes.GetOrAdd(read[..dot], simple =>
         {
-            try { return typeof(CardModel).Assembly.GetTypes().FirstOrDefault(candidate => candidate.Name == simple && candidate.Namespace?.StartsWith("MegaCrit", StringComparison.Ordinal) == true); }
+            try { return GameClasses.Named(typeof(CardModel).Assembly, simple).FirstOrDefault(candidate => candidate.Namespace?.StartsWith("MegaCrit", StringComparison.Ordinal) == true); }
             catch { return null; }
         });
         if (owner == null || Forbidden(owner)) return null;
@@ -755,7 +755,7 @@ public static class ProgramEvaluator
                 if (method.GetGenericArguments().Length != query.GenericArguments.Count) continue;
                 var generic = query.GenericArguments.Select(name => GameTypes.GetOrAdd(name, simple =>
                 {
-                    try { return typeof(CardModel).Assembly.GetTypes().FirstOrDefault(candidate => candidate.Name == simple); }
+                    try { return GameClasses.Named(typeof(CardModel).Assembly, simple) is [var named, ..] ? named : null; }
                     catch { return null; }
                 })).ToArray();
                 if (generic.Any(found => found == null)) return Unknown;

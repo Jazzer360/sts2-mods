@@ -20,7 +20,9 @@ public static class CardPlays
     /// The card can be played now, or later this turn: it's blocked only by what can change mid-turn (energy, stars). Nothing happens
     /// on play for a card that never can (Unplayable statuses and curses, blocked cards, cards whose own condition isn't met).
     /// </summary>
-    public static bool CanPlayThisTurn(CardModel card)
+    public static bool CanPlayThisTurn(CardModel card) => SpireQoL.Sim.BoardReads.Once("CanPlayThisTurn", card, static asked => CanPlayThisTurnNow(asked));
+
+    private static bool CanPlayThisTurnNow(CardModel card)
     {
         try
         {

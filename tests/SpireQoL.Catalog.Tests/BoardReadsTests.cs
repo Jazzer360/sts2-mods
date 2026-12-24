@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Powers;
 using SpireQoL.Sim;
 using Sts2Mods.Core.Game;
+using Sts2Mods.Core.Ui;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -89,6 +90,34 @@ public class BoardReadsTests(ITestOutputHelper output)
             return kept.FullKey() == asked.FullKey() && kept.ToJson() == asked.ToJson() ? null : Combat.BoardProbe.Diff(asked, kept);
         }
 
+        /// <summary>Each card of your hand built as its predictions are: once at each enemy it can be aimed at, all from one board (CardPredictions.StartSim).</summary>
+        public List<string> HandsPlays(bool askEachTime = false)
+        {
+            BoardReads.AskEachTime = askEachTime;
+            try
+            {
+                SimAdapter.Build(Fight.Me, Fight.Combat, out var ids);
+                return HandsPlays(ids).Select(play => System.Text.Json.JsonSerializer.Serialize(play, SimJson.Options)).ToList();
+            }
+            finally { BoardReads.AskEachTime = false; }
+        }
+
+        public List<SimPlay> HandsPlays(Dictionary<MegaCrit.Sts2.Core.Entities.Creatures.Creature, int> ids) =>
+            (from card in PileType.Hand.GetPile(Fight.Me).Cards
+             from target in card.TargetType == TargetType.AnyEnemy ? Fight.Combat.Enemies.Where(BoardReads.Hittable).Select(enemy => ids[enemy]).ToList() : new List<int> { Who.None }
+             select SimAdapter.Play(card, Fight.Me, Fight.Combat, ids, target)).ToList();
+
+        /// <summary>Where a play of your hand built in one frame's run, its answers shared by the board and every play, differs from the one asking each time; null: nowhere.</summary>
+        public string? HandDifference()
+        {
+            var shared = new List<string>();
+            OverlayHost.AsFrameRun(() => shared = HandsPlays());
+            var asked = HandsPlays(askEachTime: true);
+            Assert.Equal(asked.Count, shared.Count);
+            var at = Enumerable.Range(start: 0, asked.Count).FirstOrDefault(play => asked[play] != shared[play], defaultValue: -1);
+            return at < 0 ? null : $"play {at}: {asked[at]}\nshared: {shared[at]}";
+        }
+
         public void Dispose()
         {
             CurrentCombat.SetValue(null, _combatBefore);
@@ -111,7 +140,7 @@ public class BoardReadsTests(ITestOutputHelper output)
                 if (canonical.MaxUpgradeLevel > 0) board.Deck(player, canonical, PileType.Draw, upgraded: true);
                 board.Deck(player, ModelDb.Card<StrikeIronclad>(), PileType.Hand);
             }
-            if (board.Difference() is { } difference) told.Add($"{canonical.GetType().Name}: {difference}");
+            if ((board.Difference() ?? board.HandDifference()) is { } difference) told.Add($"{canonical.GetType().Name}: {difference}");
         }
         Assert.True(told.Count == 0, string.Join("\n", told));
     }
@@ -136,7 +165,7 @@ public class BoardReadsTests(ITestOutputHelper output)
             try { give(board); }
             catch { refused.Add(name); return; } // one that can't be given outside the game's own way
             given++;
-            if (board.Difference() is { } difference) told.Add($"{name}: {difference}");
+            if ((board.Difference() ?? board.HandDifference()) is { } difference) told.Add($"{name}: {difference}");
         }
         // Not a power that names itself with code of its own (Wuppy's Loyalty, by the save's pet): there's no save outside the game.
         foreach (var power in ModelDb.All.OfType<PowerModel>().Where(power => Answers(power) && power.GetType().GetProperty(nameof(PowerModel.Title))!.DeclaringType == typeof(PowerModel)))
@@ -176,6 +205,71 @@ public class BoardReadsTests(ITestOutputHelper output)
             for (var i = 0; i < 2; i++)
                 using (BoardReads.Open()) BoardReads.Once("Asked", strike, _ => ++asked); // a play built within a board's read: the board's goes on
         Assert.Equal(3, asked);
+    }
+
+    [Fact]
+    public void AFramesRunSharesItsAnswersAndKeepsNoneForTheNext()
+    {
+        using var board = new Board();
+        var strike = board.Deck(board.Fight.Me, ModelDb.Card<StrikeIronclad>(), PileType.Hand);
+        var asked = 0;
+        void Ask() => BoardReads.Once("Asked", strike, _ => ++asked);
+        OverlayHost.AsFrameRun(() =>
+        {
+            Ask();
+            using (BoardReads.Open()) Ask(); // a board's read in it shares the run's, and its end doesn't end them
+            Ask();
+        });
+        Assert.Equal(1, asked);
+        Ask();
+        Ask();
+        Assert.Equal(3, asked); // between runs (a game callback): the game each time
+        OverlayHost.AsFrameRun(Ask);
+        Assert.Equal(4, asked);
+        Assert.Throws<InvalidOperationException>(() => OverlayHost.AsFrameRun(() => { Ask(); throw new InvalidOperationException(); }));
+        using (BoardReads.Open()) Ask();
+        Assert.Equal(6, asked); // nor does a run that threw leave its own
+    }
+
+    [Fact]
+    public void AnAnswerThatMissedAMemberIsNeverKept()
+    {
+        // A member a game update renamed is a guess, and each play built from it is unknown (Sts2State.TrackReads): kept, the first play alone would say so.
+        using var board = new Board();
+        var strike = board.Deck(board.Fight.Me, ModelDb.Card<StrikeIronclad>(), PileType.Hand);
+        var member = "_noSuchMember"; // not a literal at the read: it names no member of the game's
+        using (BoardReads.Open())
+            for (var play = 0; play < 2; play++)
+            {
+                using var reads = Sts2State.TrackReads();
+                Assert.Equal(7, BoardReads.Once("Missed", strike, card => Sts2State.Private(card, member, fallback: 7)));
+                Assert.Single(reads.Unread);
+            }
+    }
+
+    [Fact]
+    public void AHandsPlaysAskTheGameOnce()
+    {
+        // Ten cards at three enemies, in one frame's run as the predictions build them, against a scope of its own for each play (before decision #899).
+        using var board = new Board(enemies: 3).WithCards();
+        for (var i = 0; i < 5; i++) board.Deck(board.Fight.Me, i % 2 == 0 ? ModelDb.Card<StrikeIronclad>() : ModelDb.Card<Uppercut>(), PileType.Hand);
+        SimAdapter.Build(board.Fight.Me, board.Fight.Combat, out var ids);
+        void Shared() => OverlayHost.AsFrameRun(() => board.HandsPlays(ids));
+        void Apart() => board.HandsPlays(ids);
+        var (shared, apart) = (PerFrameMemoryTests.BytesPerCall(Shared, calls: 5), PerFrameMemoryTests.BytesPerCall(Apart, calls: 5));
+        double Median(Action build)
+        {
+            var times = new List<double>();
+            for (var i = 0; i < 300; i++)
+            {
+                var started = System.Diagnostics.Stopwatch.GetTimestamp();
+                build();
+                times.Add(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            }
+            return times.Order().ElementAt(150);
+        }
+        output.WriteLine($"{board.HandsPlays(ids).Count} plays: {shared:N0} bytes in one run, {Median(Shared):0.000} ms; {apart:N0} in a scope each, {Median(Apart):0.000} ms");
+        Assert.True(shared < apart * 0.9, $"{shared:N0} bytes in one run, {apart:N0} in a scope each");
     }
 
     [Fact]

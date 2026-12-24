@@ -128,13 +128,9 @@ internal static class HpCommands
     /// <summary>Every type of the game's assembly by namespace and name: its own name, in its outermost type's namespace (as a call's CodeMember names it).</summary>
     private static Dictionary<(string Namespace, string Name), List<Type>> GameTypes(Assembly game)
     {
-        Type?[] all;
-        try { all = game.GetTypes(); }
-        catch (ReflectionTypeLoadException exception) { all = exception.Types; }
         var types = new Dictionary<(string Namespace, string Name), List<Type>>();
-        foreach (var type in all)
+        foreach (var type in Procs.Programs.GameClasses.On(game))
         {
-            if (type == null) continue;
             var key = (type.Namespace ?? "", type.Name);
             if (!types.TryGetValue(key, out var named)) types[key] = named = new List<Type>();
             named.Add(type);

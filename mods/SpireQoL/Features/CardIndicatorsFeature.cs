@@ -1,5 +1,4 @@
 using HarmonyLib;
-using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Enchantments;
 using MegaCrit.Sts2.Core.Models.Powers;
@@ -102,10 +101,9 @@ public sealed class CardIndicatorsFeature : IFeature, IFrameFeature
     private static List<TabSpec> Work(CardModel card)
     {
         var tabs = new List<TabSpec>();
-        var keywords = card.Keywords;
 
-        if (keywords.Contains(CardKeyword.Retain) || card.ShouldRetainThisTurn) tabs.Add(new TabSpec("retain", GameIcons.Enchantment<Steady>()));
-        if (keywords.Contains(CardKeyword.Sly) || card.IsSlyThisTurn) tabs.Add(new TabSpec("sly", GameIcons.Power<MasterPlannerPower>()));
+        if (Sim.BoardReads.Retains(card)) tabs.Add(new TabSpec("retain", GameIcons.Enchantment<Steady>()));
+        if (Sim.BoardReads.Sly(card)) tabs.Add(new TabSpec("sly", GameIcons.Power<MasterPlannerPower>()));
 
         // Replay on the card itself (Hidden Gem, Transfigure, Sword Sage on Sovereign Blade, or
         // an enchantment): no power or relic to show, so the tag reads "2×" (total plays).

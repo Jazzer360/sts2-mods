@@ -461,6 +461,15 @@ public static class Sts2State
 
     [ThreadStatic] private static ReadScope? _current;
 
+    /// <summary>How many reads have failed on this thread: more of them after a question than before it, and its answer is a guess.</summary>
+    [ThreadStatic] internal static int MissedReads;
+
+    private static void Missed(string member)
+    {
+        MissedReads++;
+        _current?.Missed(member);
+    }
+
     /// <summary>Starts collecting the reads that fail on this thread, until the scope is disposed.</summary>
     public static ReadScope TrackReads() => new();
 
@@ -483,7 +492,7 @@ public static class Sts2State
             var found = obj == null ? null : Members.GetOrAdd((obj.GetType(), member), FindMember);
             if (found is PropertyInfo property) return (T)property.GetValue(obj)!;
             if (found is FieldInfo field) return (T)field.GetValue(obj)!;
-            _current?.Missed($"{obj?.GetType().Name}.{member}");
+            Missed($"{obj?.GetType().Name}.{member}");
             lock (_missing)
             {
                 if (!_missing.Add((obj!.GetType(), member))) return fallback;
@@ -493,7 +502,7 @@ public static class Sts2State
         }
         catch (Exception ex)
         {
-            _current?.Missed($"{obj?.GetType().Name}.{member}"); // there, but not a T (a game update changed its type)
+            Missed($"{obj?.GetType().Name}.{member}"); // there, but not a T (a game update changed its type)
             bool first;
             lock (_missing) first = obj != null && _missing.Add((obj.GetType(), member));
             if (first) UnreadableMember?.Invoke(obj!.GetType().Name, member, $"{ex.GetType().Name}: {ex.Message}");

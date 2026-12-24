@@ -2474,10 +2474,10 @@ public static partial class HookReader
         /// </summary>
         private HookValue KeptClassAppliesInside(string list, string face)
         {
-            var interfaceType = _type.Assembly.GetTypes().FirstOrDefault(type => type.IsInterface && type.Name == face)
+            var interfaceType = GameClasses.Named(_type.Assembly, face).FirstOrDefault(type => type.IsInterface)
                 ?? throw new Gap(ReaderCapability.OwnData, $"gap: a list of its own's powers of {face}");
             HookValue? any = null;
-            foreach (var powerType in _type.Assembly.GetTypes().Where(type => !type.IsAbstract && !type.IsInterface && interfaceType.IsAssignableFrom(type)).OrderBy(type => type.Name, StringComparer.Ordinal))
+            foreach (var powerType in GameClasses.On(_type.Assembly).Where(type => !type.IsAbstract && !type.IsInterface && interfaceType.IsAssignableFrom(type)).OrderBy(type => type.Name, StringComparer.Ordinal))
             {
                 var getter = powerType.GetProperty(nameof(MegaCrit.Sts2.Core.Models.ITemporaryPower.InternallyAppliedPower), BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetMethod
                     ?? throw new Gap(ReaderCapability.OwnData, $"gap: {powerType.Name} names no power it applies inside");
@@ -2583,7 +2583,7 @@ public static partial class HookReader
         /// <summary>The game's monster classes built on an abstract one of its (DecimillipedeSegment's Front, Middle and Back), by name, in name order; empty for any other.</summary>
         private IReadOnlyList<string> MonsterClassesBuiltOn(string name) =>
             _game.GetType("MegaCrit.Sts2.Core.Models.Monsters." + name) is { IsAbstract: true } based
-                ? MonsterCode.Monsters(_type.Assembly.GetTypes()).Where(type => !type.IsAbstract && Derives(type, based.Name)).Select(type => type.Name).Order(StringComparer.Ordinal).ToList()
+                ? MonsterCode.Monsters(GameClasses.On(_type.Assembly)).Where(type => !type.IsAbstract && Derives(type, based.Name)).Select(type => type.Name).Order(StringComparer.Ordinal).ToList()
                 : Array.Empty<string>();
 
         /// <summary>
@@ -3546,7 +3546,7 @@ public static partial class HookReader
         /// </summary>
         private void AfflictedAsTheyAre(string affliction, bool noneTested)
         {
-            var afflictionType = Afflictions(_type.Assembly.GetTypes()).FirstOrDefault(candidate => candidate.Name == affliction)
+            var afflictionType = Afflictions(GameClasses.On(_type.Assembly)).FirstOrDefault(candidate => candidate.Name == affliction)
                 ?? throw new Gap(ReaderCapability.CardFacts, $"gap: an affliction {affliction} whose class isn't found");
             var own = afflictionType.GetMethods(Declared).Select(method => method.Name).ToHashSet(StringComparer.Ordinal);
             if (own.Overlaps(new[] { "CanAfflict", "CanAfflictCardType", "get_CanAfflictUnplayableCards" }))
@@ -3654,7 +3654,7 @@ public static partial class HookReader
         /// </summary>
         private (SimCardType Type, IReadOnlyList<SimCardTag> Tags) MadeCardFacts(string card)
         {
-            var cardType = _type.Assembly.GetTypes().FirstOrDefault(candidate => candidate.Name == card && Derives(candidate, "CardModel"))
+            var cardType = GameClasses.Named(_type.Assembly, card).FirstOrDefault(candidate => Derives(candidate, "CardModel"))
                 ?? throw new Gap(ReaderCapability.CardMade, $"gap: a {card} whose class isn't found");
             var tags = CanonicalTagsOf(cardType, card);
             foreach (var constructor in cardType.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
@@ -6215,7 +6215,7 @@ public static partial class HookReader
             var found = _game.GetType("MegaCrit.Sts2.Core.Models.Powers." + powerClass);
             if (found != null && !found.IsInterface) return new HookFactValue(HookFact.PowerIs) { Of = powerClass };
             // An interface (ITemporaryPower): the power classes that are one, read from the game's types.
-            var classes = HookReader.Powers(_game.GetTypes()).Where(type => type.GetInterfaces().Any(implemented => implemented.Name == powerClass))
+            var classes = HookReader.Powers(GameClasses.On(_game)).Where(type => type.GetInterfaces().Any(implemented => implemented.Name == powerClass))
                 .Select(type => type.Name).OrderBy(name => name, StringComparer.Ordinal).ToList();
             return classes.Count == 0 ? throw new Gap(ReaderCapability.ValueNotFollowed, $"gap: tests the power is {powerClass}") : new HookFactValue(HookFact.PowerIn) { Of = string.Join(",", classes) };
         }
@@ -7170,7 +7170,7 @@ public static partial class HookReader
             foreach (var name in classes)
             {
                 var type = _game.GetType("MegaCrit.Sts2.Core.Models.Powers." + name) ?? throw new Gap(ReaderCapability.CommandOnAnotherPower, $"gap: no power class {name}");
-                var each = type.IsAbstract ? _type.Assembly.GetTypes().Where(candidate => !candidate.IsAbstract && type.IsAssignableFrom(candidate)).ToList() : new List<Type> { type };
+                var each = type.IsAbstract ? GameClasses.On(_type.Assembly).Where(candidate => !candidate.IsAbstract && type.IsAssignableFrom(candidate)).ToList() : new List<Type> { type };
                 foreach (var power in each)
                 {
                     // Its class or a base class below PowerModel declares an AfterRemoved (an override of PowerModel's, which does nothing). Its own class
@@ -7869,7 +7869,7 @@ public static partial class HookReader
 
         /// <summary>The value of the game's enum <paramref name="enumName"/>'s member <paramref name="member"/>, read from the game's types; null where it has none.</summary>
         private long? GameEnum(string enumName, string member) =>
-            _type.Assembly.GetTypes().FirstOrDefault(type => type.IsEnum && type.Name == enumName)?.GetField(member)?.GetRawConstantValue() is { } raw
+            GameClasses.Named(_type.Assembly, enumName).FirstOrDefault(type => type.IsEnum)?.GetField(member)?.GetRawConstantValue() is { } raw
                 ? Convert.ToInt64(raw, System.Globalization.CultureInfo.InvariantCulture) : null;
 
         /// <summary>A power's own public whole-number methods with no parameters another class can ask (ModelSpec.Numbers: PoisonPower.CalculateTotalDamageNextTurn).</summary>
@@ -8156,8 +8156,7 @@ public static partial class HookReader
     /// read apart from the runtime; main's numbers can differ), read once; null where it has none by that name.
     /// </summary>
     private static IReadOnlyList<(string Name, long Value)>? EnumMembers(Assembly assembly, string enumType) =>
-        Enums.GetOrAdd((assembly, enumType), key => key.Item1.GetTypes()
-            .FirstOrDefault(candidate => candidate.IsEnum && candidate.Name == key.Item2 && candidate.Namespace?.StartsWith("MegaCrit", StringComparison.Ordinal) == true)
+        Enums.GetOrAdd((assembly, enumType), key => GameClasses.Named(key.Item1, key.Item2).FirstOrDefault(candidate => candidate.IsEnum && candidate.Namespace?.StartsWith("MegaCrit", StringComparison.Ordinal) == true)
             ?.GetFields(BindingFlags.Public | BindingFlags.Static).Where(field => field.IsLiteral)
             .Select(field => (field.Name, Convert.ToInt64(field.GetRawConstantValue(), System.Globalization.CultureInfo.InvariantCulture))).ToList());
 

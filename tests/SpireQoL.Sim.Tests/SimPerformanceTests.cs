@@ -597,6 +597,28 @@ public class SimPerformanceTests
         Assert.InRange(outcome.Copies, 1, 1_450);
         Assert.InRange(outcome.PeakHeld, 1, 235);
     }
+
+    /// <summary>
+    /// Wah Touch with Lost Lute 2 (issue 438's slowest search was a Wah Touch, 9 s to the work cap with 120,487 states held): the first Wah plays two cards
+    /// off the top of a pile of 17, the first Cho and Ki among them two more each, one of them Wah Ki (your pick from the discard pile). It stops at the work
+    /// cap, as The Devil's does, and in 2.2.2 nearly all of its time went to leaving out ways of picking that end the same: every way listed again after each
+    /// one left out, 74 s with the game's caps. One walk now (decision #902: EqualPicks), about 4 s, the same 178,969 copies and 85,829 states held. Held to
+    /// 200,000 steps here: 33,752 copies; its bytes tell the walk (273.8 MB) from a list made again for each way left out (395.9 MB, and 400.8 looked up by how
+    /// they end: decision #892). Limits about 25% over.
+    /// </summary>
+    [Fact]
+    public void LostLutesPicksAreMergedInOneWalk()
+    {
+        var (state, play) = CapCase("lost-lute-work-cap.json");
+        var bytes = GC.GetAllocatedBytesForCurrentThread();
+        var stopwatch = Stopwatch.StartNew();
+        var outcome = SimEngine.Run(state, SimScript.Of(play), new SimWork { StepCap = 200_000 });
+        bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+        _out.WriteLine($"Lost Lute: {outcome.CapHit}, steps {outcome.Steps}, copies {outcome.Copies}, most held {outcome.PeakHeld}, {bytes:N0} bytes, {stopwatch.Elapsed.TotalMilliseconds:0} ms");
+        Assert.Equal("the work cap", outcome.CapHit);
+        Assert.InRange(outcome.Copies, 1, 42_000);
+        Assert.InRange(bytes, 1, 342_000_000);
+    }
 }
 
 /// <summary>SimPerformanceTests' collection: run after the suite's other tests, with none of them beside it (decision #705).</summary>

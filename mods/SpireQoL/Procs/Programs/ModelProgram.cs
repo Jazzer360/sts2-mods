@@ -411,7 +411,7 @@ public static class ProgramReader
 
     /// <summary>A type of the game's scene (its namespace a ".Nodes" one: NCreature), by its simple name.</summary>
     internal static bool IsNodeType(Assembly assembly, string name) =>
-        NodeTypes.GetOrAdd((assembly, name), key => key.Assembly.GetTypes().Any(type => type.Name == key.Name && type.Namespace?.Contains(".Nodes", StringComparison.Ordinal) == true));
+        NodeTypes.GetOrAdd((assembly, name), key => GameClasses.Named(key.Assembly, key.Name).Any(type => type.Namespace?.Contains(".Nodes", StringComparison.Ordinal) == true));
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Assembly Assembly, string Name), bool> NodeTypes = new();
 

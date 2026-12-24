@@ -189,4 +189,24 @@ public class ProcAuditRuleTests
         Assert.Equal(new[] { "after play power: PoisonPower on Test Subject predicted 5, actual 4" }, Differences(Board(poison: 4, preview: 1)));
         Assert.Equal(new[] { "after play enemy poison: Test Subject predicted 1, actual 5" }, Differences(Board(poison: 5, preview: 5)));
     }
+
+    [Fact]
+    public void ATeammatesHandChangesThePlayOnlyWhereItsBranchesDiffer()
+    {
+        // Decision #901: read from the two searches of the play alone, their hands left out of the comparison itself; a search stopped at a cap counts as
+        // changed. A hit of 6 on a board with a teammate's three cards and without them is the same play; one that hit for 9 isn't.
+        SimState Board(bool withTheirHand)
+        {
+            var state = new SimState { Enemies = { new SimEnemy { Id = 1, Name = "Enemy", Hp = 50 } } };
+            var mate = new SimPlayer { Hp = 60, HandCount = 3, Fading = 2 };
+            state.Teammates.Add(mate);
+            return withTheirHand ? state : state.WithoutTeammateHands();
+        }
+        static SimPlay Strike(int damage) => new() { Name = "Strike", IsAttack = true, HitTarget = SimPlay.Target.Single, TargetId = 1, HitDamage = { [1] = damage }, Hits = 1 };
+        var shown = SimSearch.PlayOnly(Board(withTheirHand: false), Strike(damage: 6)).SearchAll();
+        Assert.False(Combat.SimInputs.HandChangesThePlay(shown, SimSearch.PlayOnly(Board(withTheirHand: true), Strike(damage: 6)).SearchAll()));
+        Assert.True(Combat.SimInputs.HandChangesThePlay(shown, SimSearch.PlayOnly(Board(withTheirHand: true), Strike(damage: 9)).SearchAll()));
+        var stopped = new SimOutcome { Branches = shown.Branches, Truncated = true };
+        Assert.True(Combat.SimInputs.HandChangesThePlay(shown, stopped));
+    }
 }

@@ -125,9 +125,7 @@ public static class RoomReadings
 
     private static IEnumerable<Type> CardTypes(Assembly game)
     {
-        Type[] types;
-        try { types = game.GetTypes(); }
-        catch (ReflectionTypeLoadException ex) { types = ex.Types.OfType<Type>().ToArray(); }
+        var types = GameClasses.On(game);
         return types.Where(type => !type.IsAbstract && !type.IsNested && Derives(type, "CardModel") && type.Namespace?.EndsWith(".Mocks", StringComparison.Ordinal) != true);
     }
 
@@ -535,23 +533,17 @@ public static class RoomReadings
     /// </summary>
     private static Where? RoomClass(Assembly game, string name, Func<MethodBase, List<CodeOp>> read) => RoomClasses.GetOrAdd((game, name), key =>
     {
-        var type = TypesOf(key.Item1).FirstOrDefault(candidate => candidate.Name == key.Item2 && Derives(candidate, "AbstractRoom"));
+        var type = GameClasses.Named(key.Item1, key.Item2).FirstOrDefault(candidate => Derives(candidate, "AbstractRoom"));
         if (type?.GetProperty(nameof(MegaCrit.Sts2.Core.Rooms.AbstractRoom.RoomType), BindingFlags.Instance | BindingFlags.Public)?.GetMethod is not { } getter) return null;
         var value = ProgramReader.ReadReturnedValue(type, getter, read);
         if (value is ConstantValue constant) return WhereOf(EnumNameOn(type.Assembly, nameof(MegaCrit.Sts2.Core.Rooms.RoomType), constant.Value));
         return value?.Parts().Any(part => part is QueryValue { Name: "Encounter" }) == true ? Where.Combat : Where.Everywhere;
     });
 
-    private static Type[] TypesOf(Assembly game)
-    {
-        try { return game.GetTypes(); }
-        catch (ReflectionTypeLoadException ex) { return ex.Types.OfType<Type>().ToArray(); }
-    }
-
     /// <summary>An enum member's name on the branch's code (its numbers can differ between branches).</summary>
     private static string? EnumNameOn(Assembly game, string enumType, long value)
     {
-        var type = TypesOf(game).FirstOrDefault(candidate => candidate.IsEnum && candidate.Name == enumType);
+        var type = GameClasses.Named(game, enumType).FirstOrDefault(candidate => candidate.IsEnum);
         return type?.GetFields(BindingFlags.Public | BindingFlags.Static)
             .FirstOrDefault(field => field.IsLiteral && Convert.ToInt64(field.GetRawConstantValue(), System.Globalization.CultureInfo.InvariantCulture) == value)?.Name;
     }
@@ -621,7 +613,7 @@ public static class RoomReadings
         foreach (var command in ProgramReader.ReadMethod(model, method, read).Commands)
         {
             if (command.Command is not { DeclaringType: "CardCmd", Name: "Enchant", GenericArguments: [var enchantment] }) continue;
-            var type = TypesOf(model.Assembly).FirstOrDefault(candidate => candidate.Name == enchantment && Derives(candidate, "EnchantmentModel"));
+            var type = GameClasses.Named(model.Assembly, enchantment).FirstOrDefault(candidate => Derives(candidate, "EnchantmentModel"));
             if (type == null || type == model) continue;
             var reading = Read(type, read, _ => null);
             if (reading.Rooms == PathRoom.None) continue;

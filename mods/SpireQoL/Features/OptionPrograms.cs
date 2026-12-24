@@ -129,9 +129,7 @@ public sealed class OptionReader
     {
         _read = read;
         _isCurse = isCurse;
-        Type[] types;
-        try { types = game.GetTypes(); }
-        catch (ReflectionTypeLoadException ex) { types = ex.Types.OfType<Type>().ToArray(); }
+        var types = GameClasses.On(game);
         _types = types.GroupBy(type => type.Name).ToDictionary(group => group.Key, group => group.ToList());
     }
 

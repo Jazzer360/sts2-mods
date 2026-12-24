@@ -775,84 +775,15 @@ public static partial class SimEngine
         // Ways that end the same hold the same states: none alike, nothing to merge.
         if (!anySame) return states;
         var merged = false;
-        while (LeaveOutEqualWay(states, keys)) merged = true;
+        // Each walk counts toward the work cap (decision #902): past it the ways still alike stay as they are, and the search stops at its next step.
+        var work = states[0].Work;
+        while ((work == null || work.WalksOn(states.Count)) && EqualPicks.LeaveOut(states, keys)) merged = true;
         if (!merged) return states;
         // A way whose pick lost its record may now be the same branch as another (the same state, the same picks): merged as a step's are.
         var next = new List<SimState>(states.Count);
         var seen = new Dictionary<long, SimState>();
         foreach (var state in states) Merge(next, seen, state);
         return next;
-    }
-
-    /// <summary>
-    /// A way of picking (MergeEqualPicks): the branches whose picks are one path, and how each ends: its key apart from its picks and its share of the
-    /// way's rolls (its weight times each pick's options along the path, so ways reached through picks of different sizes compare alike).
-    /// </summary>
-    private sealed record PickedWay(IReadOnlyList<SimChoice> Path, List<int> Branches, List<(long Key, double Share)> Ends)
-    {
-        /// <summary>The states it ends in, as one number: two ways that end the same have the same one, so only those are compared (hundreds of ways otherwise, each with every other).</summary>
-        public long EndsKey;
-    }
-
-    /// <summary>One way MergeEqualPicks leaves out, if there is one (<paramref name="keys"/>: each branch's key apart from its picks, kept in step).</summary>
-    private static bool LeaveOutEqualWay(List<SimState> states, List<long> keys)
-    {
-        var ways = WholeWays(states, keys);
-        var alike = new Dictionary<long, List<PickedWay>>(ways.Count);
-        foreach (var way in ways)
-            if (alike.TryGetValue(way.EndsKey, out var same)) same.Add(way);
-            else alike[way.EndsKey] = new List<PickedWay> { way };
-        if (alike.Count == ways.Count) return false;
-        foreach (var left in ways)
-        {
-            var same = alike[left.EndsKey];
-            if (same.Count < 2) continue;
-            foreach (var other in same)
-            {
-                if (ReferenceEquals(other, left) || !SameEnds(left, other) || !Parted(states, left.Path, other.Path)) continue;
-                LeaveOut(states, keys, left, other);
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// <summary>The first so many picks of a path, as one number.</summary>
-    private static long PathKey(IReadOnlyList<SimChoice> path, int length)
-    {
-        var key = new BranchKey();
-        for (var i = 0; i < length; i++) { key.Add(path[i].Point); key.Add(path[i].Option); }
-        return key.Value;
-    }
-
-    /// <summary>The ways of picking among the branches that are whole here: no branch picks again after one.</summary>
-    private static List<PickedWay> WholeWays(List<SimState> states, List<long> keys)
-    {
-        var ways = new List<PickedWay>();
-        var byPath = new Dictionary<long, PickedWay>();
-        for (var i = 0; i < states.Count; i++)
-        {
-            var path = states[i].Choices;
-            if (path.Count == 0) continue;
-            var pathKey = PathKey(path, path.Count);
-            if (!byPath.TryGetValue(pathKey, out var way)) ways.Add(byPath[pathKey] = way = new PickedWay(path, new List<int>(), new List<(long Key, double Share)>()));
-            way.Branches.Add(i);
-            way.Ends.Add((keys[i], ShareOfItsWay(states[i])));
-        }
-        if (ways.Count < 2) return ways;
-        var goneOn = new HashSet<PickedWay>(ReferenceEqualityComparer.Instance);
-        foreach (var way in ways)
-            for (var length = 1; length < way.Path.Count; length++)
-                if (byPath.TryGetValue(PathKey(way.Path, length), out var shorter)) goneOn.Add(shorter);
-        var whole = goneOn.Count == 0 ? ways : ways.Where(way => !goneOn.Contains(way)).ToList();
-        foreach (var way in whole)
-        {
-            way.Ends.Sort((first, second) => first.Key.CompareTo(second.Key));
-            var ends = new BranchKey();
-            foreach (var (key, _) in way.Ends) ends.Add(key);
-            way.EndsKey = ends.Value;
-        }
-        return whole;
     }
 
     /// <summary>
@@ -866,85 +797,6 @@ public static partial class SimEngine
         var path = state.Choices;
         for (var depth = 0; depth < path.Count; depth++) share *= path[depth].Options;
         return share;
-    }
-
-    /// <summary>Two ways end the same: the same states (apart from their picks), each with the same share of its way's rolls.</summary>
-    private static bool SameEnds(PickedWay way, PickedWay other)
-    {
-        if (way.Ends.Count != other.Ends.Count) return false;
-        for (var i = 0; i < way.Ends.Count; i++)
-        {
-            var (key, share) = way.Ends[i];
-            var (otherKey, otherShare) = other.Ends[i];
-            if (key != otherKey || Math.Abs(share - otherShare) > 1e-9 * Math.Max(share, otherShare)) return false;
-        }
-        return true;
-    }
-
-    /// <summary>
-    /// Two ways part at a pick both made, taking different options of it, and from there to each one's last pick every branch past a pick goes on to
-    /// the next (no roll between): whatever the player picks there, the least or the most the picks give is over both (MergeEqualPicks).
-    /// </summary>
-    private static bool Parted(List<SimState> states, IReadOnlyList<SimChoice> path, IReadOnlyList<SimChoice> otherPath)
-    {
-        var common = 0;
-        while (common < path.Count && common < otherPath.Count && path[common] == otherPath[common]) common++;
-        if (common >= path.Count || common >= otherPath.Count || otherPath[common].Point != path[common].Point) return false;
-        for (var depth = common + 1; depth < path.Count; depth++)
-            if (!AllGoOn(states, path, depth)) return false;
-        for (var depth = common + 1; depth < otherPath.Count; depth++)
-            if (!AllGoOn(states, otherPath, depth)) return false;
-        return true;
-    }
-
-    /// <summary>Every branch that made the picks of <paramref name="path"/> before <paramref name="depth"/> made its pick at depth next (none ended or rolled first).</summary>
-    private static bool AllGoOn(List<SimState> states, IReadOnlyList<SimChoice> path, int depth)
-    {
-        for (var i = 0; i < states.Count; i++)
-        {
-            var choices = states[i].Choices;
-            if (HasPrefix(choices, path, depth) && (choices.Count <= depth || choices[depth].Point != path[depth].Point)) return false;
-        }
-        return true;
-    }
-
-    private static bool HasPrefix(IReadOnlyList<SimChoice> choices, IReadOnlyList<SimChoice> path, int length)
-    {
-        if (choices.Count < length) return false;
-        for (var i = 0; i < length; i++)
-            if (choices[i] != path[i]) return false;
-        return true;
-    }
-
-    /// <summary>
-    /// A way left out of its last pick (MergeEqualPicks): its branches' logs merged into <paramref name="kept"/>'s branches of the same state (a log is
-    /// held over every branch), and the pick's other options' branches take its share, renumbered among one option fewer; one option left, the pick
-    /// isn't recorded on them.
-    /// </summary>
-    private static void LeaveOut(List<SimState> states, List<long> keys, PickedWay way, PickedWay kept)
-    {
-        var path = way.Path;
-        var at = path.Count - 1;
-        var pick = path[at];
-        foreach (var index in way.Branches)
-            foreach (var other in kept.Branches)
-                if (keys[other] == keys[index]) { states[other].MergeResults(states[index]); break; }
-        for (var i = way.Branches.Count - 1; i >= 0; i--)
-        {
-            states.RemoveAt(way.Branches[i]);
-            keys.RemoveAt(way.Branches[i]);
-        }
-        var options = pick.Options - 1;
-        foreach (var state in states)
-        {
-            var choices = state.Choices;
-            if (!HasPrefix(choices, path, at) || choices.Count <= at || choices[at].Point != pick.Point) continue;
-            state.Weight = state.Weight * pick.Options / options;
-            var next = new List<SimChoice>(choices);
-            if (options == 1) next.RemoveAt(at);
-            else next[at] = new SimChoice(pick.Point, choices[at].Option > pick.Option ? choices[at].Option - 1 : choices[at].Option, options);
-            state.Choices = next.ToArray();
-        }
     }
 
     /// <summary>
@@ -1141,7 +993,7 @@ public static partial class SimEngine
             work.Steps++;
             work.Stepped += States.Count;
             // The work cap's steps (decision #676), nested steps too: the step isn't taken, and the search stops where it is (as at the copies' cap).
-            if (work.Steps > work.StepCap)
+            if (work.Steps > work.StepCap || work.Walked > work.WalkCap)
             {
                 work.CapHit ??= "the work cap";
                 throw new SimCapped();

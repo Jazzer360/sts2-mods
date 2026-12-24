@@ -23,7 +23,7 @@ public static partial class SimAdapter
         _ = BranchRules.MainRulesNow();
         foreach (var rule in BranchRules.All) _ = BranchRules.BetaBehaviour(rule);
         var programs = 0;
-        var monsters = MonsterCode.Monsters(typeof(MonsterModel).Assembly.GetTypes()).ToList();
+        var monsters = MonsterCode.Monsters(GameClasses.On(typeof(MonsterModel).Assembly)).ToList();
         // A move's program is asked by the class declaring its perform method: a monster's own, or a base class's (MonsterCode.Monsters has both).
         foreach (var monster in monsters)
         {
@@ -57,7 +57,8 @@ public static partial class SimAdapter
             if (SimModels.Get(type.Name) is ReadModel read)
             {
                 _ = read.UsesApplier;
-                _ = read.OwnFields;
+                // Each field's reader for the board probe, compiled here: the first fight's first frame compiled one a field of every power in it.
+                foreach (var own in read.OwnFields) _ = SimReaders.FieldHasher(type, own.Field);
             }
             if (typeof(CardModel).IsAssignableFrom(type))
             {

@@ -161,7 +161,13 @@ public sealed partial class ProcAudit
             }
             // A simulator tab shows only when the play changes the outcome; what your end of turn sets off anyway
             // (a Lightning orb's hit stunning a Shriek enemy) gets no tab, though this play set it off first.
-            if (otherModel is PowerModel { Owner.IsEnemy: true } otherPower && BaselineHasIt(window, otherPower.GetType().Name, otherPower.Owner))
+            var baseline = otherModel is PowerModel { Owner.IsEnemy: true } otherPower ? BaselineHasIt(window, otherPower.GetType().Name, otherPower.Owner) : false;
+            if (baseline == null)
+            {
+                modelLines.Skip("no tab", SkipReason.SimulationPending, otherModel.GetType().Name);
+                continue;
+            }
+            if (baseline == true)
             {
                 modelLines.Add($"{otherModel.GetType().Name} fired on this play, but your end of turn sets it off anyway (no tab by design)");
                 continue;

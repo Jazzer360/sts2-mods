@@ -213,16 +213,15 @@ public sealed class SimInputs
     /// <summary>
     /// Whether a teammate's hand changes the play itself (its branches, before your end of turn): then the tabs, worked out
     /// without it, can't be held to what happened, and the play's checks that rest on them aren't reported (counted instead).
+    /// The play alone (SimSearch.PlayOnly) from Start (<paramref name="shown"/>) and from FullStart (<paramref name="full"/>), each searched on a
+    /// worker (decision #901); one stopped at a cap counts as changed.
     /// </summary>
-    public bool HandChangesThePlay(SimPlay play)
+    public static bool HandChangesThePlay(SimOutcome shown, SimOutcome full)
     {
-        if (FullStart == null) return false;
-        SimEngine.ApplyPlayTo(Start, play, out var shown, out var shownCapped);
-        SimEngine.ApplyPlayTo(FullStart, play, out var full, out var fullCapped);
-        if (shownCapped || fullCapped) return true;
+        if (shown.Truncated || full.Truncated) return true;
         // The shown run's teammates have their hand cleared: compare everything else.
         static IEnumerable<long> Keys(IEnumerable<SimState> states) => states.Select(branch => branch.WithoutTeammateHands().Key()).Distinct().OrderBy(key => key);
-        return !Keys(shown).SequenceEqual(Keys(full));
+        return !Keys(shown.Branches).SequenceEqual(Keys(full.Branches));
     }
     public required IReadOnlyDictionary<Creature, int> Ids { get; init; }
     /// <summary>The teammates behind Start.Teammates, in order: a play aimed at one is keyed Who.Teammate(index).</summary>

@@ -215,7 +215,25 @@ public sealed class OverlayHost
     /// True while the mod's frame run is going (features' OnFrame): the game changes nothing in between, so what's read once in it
     /// holds for the rest of it. False in a game callback (a hook mid-frame), where the board may have just changed.
     /// </summary>
-    public static bool InFrameRun { get; private set; }
+    public static bool InFrameRun => _frameRunThread == System.Environment.CurrentManagedThreadId;
+
+    /// <summary>A frame run is over, on its thread: what was kept for it goes.</summary>
+    public static event Action? FrameRunOver;
+
+    /// <summary>The thread a frame run is going on (the game's), 0 between runs: a worker's work at the same moment is never in it.</summary>
+    private static int _frameRunThread;
+
+    /// <summary>Runs <paramref name="run"/> as the frame's run.</summary>
+    internal static void AsFrameRun(Action run)
+    {
+        _frameRunThread = System.Environment.CurrentManagedThreadId;
+        try { run(); }
+        finally
+        {
+            _frameRunThread = 0;
+            FrameRunOver?.Invoke();
+        }
+    }
 
     /// <summary>
     /// Runs one piece of the frame and records its time and memory under <paramref name="id"/> (AddTimed). The work gets its state
@@ -336,6 +354,10 @@ public sealed class OverlayHost
     private readonly List<(string Id, double Ms)> _featureMs = new();
     private readonly List<(string Id, double Kb)> _featureKb = new();
     private readonly Dictionary<string, int> _slowByFeature = new();
+    /// <summary>What a slow frame is reported under where a garbage collection's pause made it one.</summary>
+    private const string GarbageCollection = "garbage-collection";
+    /// <summary>What held up the mod's work in this frame, and everything since the frame before.</summary>
+    private readonly FrameHold _runHold = new(), _gapHold = new();
     private ulong _lastFrameStartUs, _lastStallLogMs;
     private double _lastModMs;
     private int _stallsSkipped;
@@ -353,17 +375,19 @@ public sealed class OverlayHost
     public IReadOnlyList<(string Id, double Kb)> FeatureKb => _featureKb;
 
     /// <summary>A slow frame of the mod's own: logged, and reported from a feature's second one this session.</summary>
-    private void ModFrameSlow(double modMs, double gapMs)
+    private void ModFrameSlow(double modMs, double gapMs, FrameHold.Held held)
     {
         var times = FeatureTimes();
-        _log.Detail($"[perf] slow frame: the mod took {modMs:0} ms ({times})");
+        var note = held.Note(modMs) is { Length: > 0 } heldBy ? "; " + heldBy : "";
+        _log.Detail($"[perf] slow frame: the mod took {modMs:0} ms ({times}{note})");
         if (modMs <= ReportModFrameMs) return;
-        var top = _featureMs.Where(timing => !timing.Id.StartsWith("hook:", StringComparison.Ordinal)).OrderByDescending(timing => timing.Ms).FirstOrDefault().Id ?? "?";
+        // One a collection's pause made slow is the collections', wherever it fell: never the feature's that was running.
+        var top = modMs - held.PauseMs <= ReportModFrameMs ? GarbageCollection : _featureMs.Where(timing => !timing.Id.StartsWith("hook:", StringComparison.Ordinal)).OrderByDescending(timing => timing.Ms).FirstOrDefault().Id ?? "?";
         var slowFrames = _slowByFeature[top] = (_slowByFeature.TryGetValue(top, out var prev) ? prev : 0) + 1;
         // A freeze (a second or more) is reported the first time: no warm-up takes that long.
         if (slowFrames < 2 && modMs < FreezeMs) return;
         Diagnostics.ErrorReporter.Instance?.Mismatch("perf", $"Slow frame: {top}", new[] { "slow-frame", top },
-            $"The mod's own work took {modMs:0} ms in one frame ({times}); {gapMs:0} ms since the frame before. Slow frame {slowFrames} from {top} this session.",
+            $"The mod's own work took {modMs:0} ms in one frame ({times}{note}); {gapMs:0} ms since the frame before. Slow frame {slowFrames} from {top} this session.",
             tags: new Dictionary<string, string> { ["source"] = top, ["check"] = "slow-frame" });
     }
 
@@ -372,6 +396,9 @@ public sealed class OverlayHost
         var start = Godot.Time.GetTicksUsec();
         var gapMs = _lastFrameStartUs == 0 ? 0 : (start - _lastFrameStartUs) / 1000.0;
         var prevModMs = _lastModMs;
+        var gapHeld = _lastFrameStartUs == 0 ? default : _gapHold.Until(gapMs);
+        _gapHold.Start();
+        _runHold.Start();
         _lastFrameStartUs = start;
         _featureMs.Clear();
         _featureKb.Clear();
@@ -379,17 +406,16 @@ public sealed class OverlayHost
         var hookMs = _hookMsSinceFrame;
         _hookMsSinceFrame = 0;
         TakeHookTimes();
-        InFrameRun = true;
-        try { RunFrame(); }
-        finally { InFrameRun = false; }
+        AsFrameRun(_runFrame ??= RunFrame);
         var modMs = (Godot.Time.GetTicksUsec() - start) / 1000.0;
         _lastModMs = modMs;
+        var held = _runHold.Until(modMs);
         try { FrameMeasured?.Invoke(modMs, gapMs); } catch { /* diagnostics only */ }
         try
         {
             if (modMs > SlowModFrameMs)
             {
-                ModFrameSlow(modMs, gapMs);
+                ModFrameSlow(modMs, gapMs, held);
                 return;
             }
             if (gapMs <= SlowGameFrameMs || prevModMs >= SlowModFrameMs) return;
@@ -397,6 +423,7 @@ public sealed class OverlayHost
             if (now - _lastStallLogMs < GameStallLogIntervalMs) { _stallsSkipped++; return; }
             // The rest of the frame is the game's: its own code and drawing everything, the mod's controls included.
             var line = $"[perf] slow frame: {gapMs:0} ms since the last frame, the mod's share {prevModMs:0.0} ms in its frame and {hookMs:0.0} ms in the game's hooks";
+            if (gapHeld.Note(gapMs) is { Length: > 0 } heldBy) line += $" ({heldBy})";
             if (StallNote?.Invoke() is { } note) line += $" ({note})";
             if (_stallsSkipped > 0) line += $"; {_stallsSkipped} more since the last line";
             _stallsSkipped = 0;
@@ -411,6 +438,9 @@ public sealed class OverlayHost
 
     private string FeatureTimes()
         => string.Join(", ", _featureMs.Where(timing => timing.Ms >= 1 && !timing.Id.StartsWith("hook:", StringComparison.Ordinal)).OrderByDescending(timing => timing.Ms).Select(timing => $"{timing.Id} {timing.Ms:0} ms")) is { Length: > 0 } listed ? listed : "spread thin";
+
+    /// <summary>RunFrame, kept: a method group made a delegate every frame.</summary>
+    private Action? _runFrame;
 
     private void RunFrame()
     {

@@ -48,6 +48,22 @@ public class PickMergeTests
     }
 
     [Fact]
+    public void TheMergesWalksCountTowardTheWorkCap()
+    {
+        // The work of merging ways of picking is neither a step nor a copy (decision #902): counted by the branches walked, it stops a search as they do, every
+        // share of the rolls kept; under its cap it changes nothing.
+        var whole = new SimWork();
+        SimEngine.Run(PlainPlainBurn(), SimScript.Of(DiscardsTwo()), whole);
+        Assert.Null(whole.CapHit);
+        Assert.InRange(whole.Walked, 1, 100);
+        var capped = SimEngine.Run(PlainPlainBurn(), SimScript.Of(DiscardsTwo()), new SimWork { WalkCap = whole.Walked - 1 });
+        Assert.True(capped.Truncated);
+        Assert.Equal("the work cap", capped.CapHit);
+        Assert.Equal(1, capped.Branches.Sum(branch => branch.Weight), precision: 9);
+        Assert.False(SimEngine.Run(PlainPlainBurn(), SimScript.Of(DiscardsTwo()), new SimWork { WalkCap = whole.Walked }).Truncated);
+    }
+
+    [Fact]
     public void AMergedWayStandsForEveryPickItMerged()
     {
         // The play check gives the cards you picked (decision #438): a plain card and the Burn, in one choice. Either order matches them, and both end the

@@ -1081,7 +1081,7 @@ public sealed partial class RunReminders
     /// </summary>
     internal static int ReadAllOptions()
     {
-        var events = typeof(EventModel).Assembly.GetTypes().Where(type => !type.IsAbstract && !type.IsNested && typeof(EventModel).IsAssignableFrom(type)
+        var events = Procs.Programs.GameClasses.On(typeof(EventModel).Assembly).Where(type => !type.IsAbstract && !type.IsNested && typeof(EventModel).IsAssignableFrom(type)
             && type.Namespace?.EndsWith(".Mocks", StringComparison.Ordinal) != true).ToList();
         // Your relics' rules first (decision #359): every screen of the reminders asks them.
         RelicReadings.ReadAll();

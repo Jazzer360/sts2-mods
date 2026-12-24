@@ -321,8 +321,7 @@ public static class HistoryQueryReader
     /// <summary>An enum member's name in the loaded game (CardType 1: Attack).</summary>
     public static string? LoadedEnumName(string enumType, long value)
     {
-        var type = LoadedEnums.GetOrAdd(enumType, name => typeof(MegaCrit.Sts2.Core.Models.CardModel).Assembly.GetTypes()
-            .FirstOrDefault(candidate => candidate.IsEnum && candidate.Name == name && candidate.Namespace?.StartsWith("MegaCrit", StringComparison.Ordinal) == true));
+        var type = LoadedEnums.GetOrAdd(enumType, name => GameClasses.Named(typeof(MegaCrit.Sts2.Core.Models.CardModel).Assembly, name).FirstOrDefault(candidate => candidate.IsEnum && candidate.Namespace?.StartsWith("MegaCrit", StringComparison.Ordinal) == true));
         return type == null ? null : Enum.GetName(type, Enum.ToObject(type, value));
     }
 

@@ -273,6 +273,12 @@ public static class ModEntry
                 Log.Warn($"reading the event options at load failed: {ex.GetType().Name}: {ex.Message}");
             }
         });
+        // The readers of the game's nodes these make as they're first used (Harmony's, generated code): the first fight's first frame made them.
+        foreach (var previews in new[] { typeof(Combat.PlayPreview), typeof(Combat.PotionPreview) })
+        {
+            try { System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(previews.TypeHandle); }
+            catch (TypeInitializationException ex) { Log.Warn($"{previews.Name} can't read the game's nodes: {ex.InnerException?.Message}"); }
+        }
         // What a fight's first frames did on the game's thread the first time (decision #254): the code its first board read asks (monsters'
         // moves, powers' and monsters' hooks, the log's questions), how a state is written for its key, and the mod's own code compiled. A
         // thread below the game's, so the launch doesn't wait on it; a fight that comes first reads what it asks then, as before.

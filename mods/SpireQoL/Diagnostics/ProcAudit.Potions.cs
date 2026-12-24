@@ -40,7 +40,12 @@ public sealed partial class ProcAudit
         public ChoiceGap Gap { get; } = new();
         /// <summary>The cards each choice inside the use took, in order (CardSelectCmd.LogChoice: decision #438): its outcomes are the use as you picked.</summary>
         public List<List<CardModel>> Picks { get; } = new();
+        /// <summary>The encounter it was used in, for its report: the search it waits for may end once the fight is left.</summary>
+        public string Encounter { get; set; } = "";
     }
+
+    /// <summary>The potions whose use as you picked is being searched on a worker (decision #901), with the frames waited: checked once it's over (CheckHeld).</summary>
+    private readonly List<(PotionRecord Record, SimBatch Search, int Frames)> _potionsSearched = new();
 
     /// <summary>Another action starting: noted on each potion of yours waiting for your choice.</summary>
     private void PotionPausedFor(GameAction action)
@@ -130,29 +135,58 @@ public sealed partial class ProcAudit
                 record.RanDuringPause = why == null ? null : $"{ran}; not taken back: {why}";
                 if (why == null) ModEntry.Log.Detail($"[audit] [potion] {record.Name}: another action ran during your choice ({ran}): what it did is taken back out of the state the potion left");
             }
-            CheckPotion(record);
+            record.Encounter = combat?.Encounter?.GetType().Name ?? "";
+            // The fight's state went back (decision #852): the board the use started from isn't the restored fight's.
+            if (record.Skipped == null && FightRestore.WentBack) record.Skipped = FightRestore.Reason;
+            if (record.Skipped == null && (record.Start == null || record.Play == null || record.Ids == null || record.After == null || record.AfterIds == null))
+                record.Skipped = SkipReason.NotCaptured;
+            if (record.Skipped != null)
+            {
+                CheckPotion(record, searched: null);
+                return;
+            }
+            // As you picked inside it (decision #438): a pick follows only the options the cards the game shows match. On a worker (decision #901), never
+            // inside the game's callback: checked on a frame after it's over.
+            var use = SimSearch.PlayOnly(record.Start!.WithMadePicks(PickedCards(record.Picks, record.Ids)), record.Play!);
+            _potionsSearched.Add((record, new SimBatch(new[] { SimJob.Start(use, $"{record.Name} (potion check)") }), 0));
         }
         catch (Exception ex)
         {
-            ModEntry.Log.Warn($"[audit] couldn't check a potion: {ex.Message}");
-            Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Exception(ex, "audit-potion");
+            PotionCheckFailed(ex);
         }
     }
 
-    /// <summary>The state the potion left against its simulated use's outcomes (the closest branch), each difference one issue.</summary>
-    private static void CheckPotion(PotionRecord record)
+    private static void PotionCheckFailed(Exception ex)
+    {
+        ModEntry.Log.Warn($"[audit] couldn't check a potion: {ex.Message}");
+        Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Exception(ex, "audit-potion");
+    }
+
+    /// <summary>A potion's check once its use's search is over, or stopped before it was (counted as pending).</summary>
+    private static void FinishPotion(PotionRecord record, SimJob search)
+    {
+        try
+        {
+            CheckPotion(record, CheckSearches.OutcomeOf(search));
+        }
+        catch (Exception ex)
+        {
+            PotionCheckFailed(ex);
+        }
+    }
+
+    /// <summary>
+    /// The state the potion left against its simulated use's outcomes (<paramref name="searched"/>; the closest branch), each difference one issue.
+    /// </summary>
+    private static void CheckPotion(PotionRecord record, SimOutcome? searched)
     {
         var issues = new List<string>();
+        var branches = searched?.Branches;
         var skipped = record.Skipped;
-        // The fight's state went back (decision #852): the board the use started from isn't the restored fight's.
-        if (skipped == null && FightRestore.WentBack) skipped = FightRestore.Reason;
-        if (skipped == null && (record.Start == null || record.Play == null || record.Ids == null || record.After == null || record.AfterIds == null)) skipped = SkipReason.NotCaptured;
-        List<SimState>? branches = null;
         if (skipped == null)
         {
-            // As you picked inside it (decision #438): a pick follows only the options the cards the game shows match.
-            SimEngine.ApplyPlayTo(record.Start!.WithMadePicks(PickedCards(record.Picks, record.Ids)), record.Play!, out branches, out var capped);
-            if (capped || branches.Count == 0) skipped = SkipReason.SearchStoppedAtCap;
+            if (searched == null) skipped = SkipReason.SimulationPending;
+            else if (searched.Truncated || branches!.Count == 0) skipped = SkipReason.SearchStoppedAtCap;
             else if (branches.FirstOrDefault(branch => branch.Unmodelled != null) is { } unknown) skipped = Unmodelled(unknown.Unmodelled!);
         }
         if (skipped != null)
@@ -166,7 +200,7 @@ public sealed partial class ProcAudit
         var note = branches!.Count > 1 ? $" (closest of {branches.Count} branches)" : "";
         issues.AddRange(best.Select(difference => difference + note));
         // Each creature's powers against the simulation's range over the use's outcomes (decision #482), as a play's are.
-        issues.AddRange(PowerRangeDifferences(branches, record.Start!, record.After!, record.Ids!, record.AfterIds!, "after potion"));
+        issues.AddRange(PowerRangeDifferences(branches!, record.Start!, record.After!, record.Ids!, record.AfterIds!, "after potion"));
         if (issues.Count > 0 && record.RanDuringPause != null)
         {
             ModEntry.Log.Detail($"[audit] [potion] {record.Name}: outcome not checked (another action ran during your choice: {record.RanDuringPause}: {string.Join("; ", issues)})");
@@ -182,7 +216,7 @@ public sealed partial class ProcAudit
             ["sim_state"] = record.Start!.ToJson(), ["sim_state_after"] = record.After!.ToJson(),
             ["potion_use"] = string.Join("\n", record.Play!.Body.Select(simAction => simAction.ToString())),
         };
-        var tags = new Dictionary<string, string> { ["potion"] = record.Name, ["check"] = kind, ["encounter"] = Sts2State.Combat?.Encounter?.GetType().Name ?? "" };
+        var tags = new Dictionary<string, string> { ["potion"] = record.Name, ["check"] = kind, ["encounter"] = record.Encounter };
         Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Mismatch("potion", $"Potion outcome: {issues[0]} (drank {record.Name})", new[] { "potion-outcome", record.Name, kind },
             $"Drank {record.Name}.\nIssues: {string.Join("; ", issues)}", extra, tags);
     }

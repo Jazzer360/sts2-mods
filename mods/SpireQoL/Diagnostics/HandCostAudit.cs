@@ -37,7 +37,7 @@ internal static class HandCostAudit
             var mismatches = new List<string>();
             foreach (var card in Sts2State.Hand(me))
             {
-                if (card.Keywords.Contains(CardKeyword.Unplayable)) continue;
+                if (BoardReads.Keywords(card).Contains(CardKeyword.Unplayable)) continue;
                 var game = card.EnergyCost.CostsX ? 0 : card.EnergyCost.GetWithModifiers(CostModifiers.All);
                 var handCard = new SimHandCard
                 {

@@ -247,7 +247,7 @@ public sealed class CardPredictions
             hashCode.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(card));
             AddCardNumbers(ref hashCode, card);
             try { hashCode.Add(card.EnergyCost.GetWithModifiers(CostModifiers.All)); } catch { hashCode.Add(-99); }
-            foreach (var cardKeyword in card.Keywords) hashCode.Add(cardKeyword);
+            foreach (var cardKeyword in BoardReads.Keywords(card)) hashCode.Add(cardKeyword);
             hashCode.Add(card.Affliction?.GetType().Name);
             hashCode.Add(CardPlays.Count(card));
             hashCode.Add(CardPlays.CanPlayThisTurn(card));
@@ -455,6 +455,7 @@ public sealed class CardPredictions
         var me = Sts2State.Me;
         var combat = Sts2State.Combat;
         if (me == null || combat == null) return null;
+        using var answers = BoardReads.Open();
         if (TurnEndModel.ComputeLive() is not { } live) return null;
         var (savedMe, savedCs, savedTe, savedStart, savedFrame, savedStartFrame) = (self._me, self._cs, self._turnEnd, self._start, self._turnEndFrame, self._startFrame);
         self._me = me;
@@ -676,7 +677,7 @@ public sealed class CardPredictions
         // is simulated once per target; a tab that needs some aim shows when one target gives it.
         var targets = card.TargetType switch
         {
-            TargetType.AnyEnemy => forecast.Ids.Where(entry => entry.Key.IsAlive && entry.Key.IsHittable).Select(entry => entry.Value).ToList(),
+            TargetType.AnyEnemy => forecast.Ids.Where(entry => entry.Key.IsAlive && BoardReads.Hittable(entry.Key)).Select(entry => entry.Value).ToList(),
             TargetType.AnyAlly => Enumerable.Range(0, forecast.Teammates.Count).Select(Who.Teammate).ToList(),
             _ => new List<int> { Who.None },
         };

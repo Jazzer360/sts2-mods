@@ -82,15 +82,72 @@ public sealed partial class ProcAudit
                 foreach (var issue in fromSim) model.Skip("", why, issue);
                 issues.RemoveAll(fromSim.Contains);
             }
-            if (issues.Count > 0 && window.Prediction?.Sim is { FullStart: not null } handSim
-                && handSim.AimFor(window.Target) is { } handAim
-                && handSim.HandChangesThePlay(handSim.PlayByTarget[handAim]))
+            var found = new Found(window, me, hist, entries, issues, model);
+            // Asked only of a play with issues: the play alone from your board with and without their hands, on workers (decision #901: CheckHeld).
+            if (HandRuns(window, issues) is { } runs)
             {
+                _found.Add((found, runs, 0));
+                return;
+            }
+            FinishReport(found, handRuns: null);
+        }
+        catch (Exception ex)
+        {
+            CheckFailed(window, ex);
+        }
+    }
+
+    private static void CheckFailed(Window window, Exception ex)
+    {
+        ModEntry.Log.Warn($"[audit] couldn't check {window.CardName}: {ex.Message}");
+        Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Exception(ex, "audit-check");
+    }
+
+    /// <summary>What a play's check found, its last filter and its report still to come (FinishReport).</summary>
+    private sealed record Found(Window Window, Player Me, List<CombatHistoryEntry> Hist, List<CombatHistoryEntry> Entries, List<string> Issues, ModelLines Model);
+
+    /// <summary>The plays with issues waiting to know whether a teammate's hand changes them (HandRuns), with the frames waited.</summary>
+    private readonly List<(Found Found, SimBatch Runs, int Frames)> _found = new();
+
+    /// <summary>
+    /// With Count teammates' hands off, the searches that tell whether a teammate's hand changes the play (SimInputs.HandChangesThePlay): the play alone from
+    /// the board as shown, then from the board with their hands. Null where nothing asks: no issue the simulator's tabs are behind, or no hand left out.
+    /// </summary>
+    private static SimBatch? HandRuns(Window window, List<string> issues)
+    {
+        if (!issues.Any(SimDependent) || window.Prediction?.Sim is not { FullStart: { } full } sim || sim.AimFor(window.Target) is not { } aim) return null;
+        var play = sim.PlayByTarget[aim];
+        var name = window.Card.GetType().Name;
+        return new SimBatch(new[]
+        {
+            SimJob.Start(SimSearch.PlayOnly(sim.Start, play), $"{name} (target {aim}, the play as shown)"),
+            SimJob.Start(SimSearch.PlayOnly(full, play), $"{name} (target {aim}, the play with teammates' hands)"),
+        });
+    }
+
+    /// <summary>
+    /// The end of a play's check: its tabs held to what happened unless a teammate's hand changes the play (<paramref name="handRuns"/>, null where that
+    /// isn't asked), then its counts, its log lines and its reports.
+    /// </summary>
+    private void FinishReport(Found found, SimBatch? handRuns)
+    {
+        var (window, me, hist, entries, issues, model) = found;
+        try
+        {
+            if (handRuns != null)
+            {
+                var shownRun = CheckSearches.OutcomeOf(handRuns.Jobs[0]);
+                var fullRun = CheckSearches.OutcomeOf(handRuns.Jobs[1]);
                 // Count teammates' hands is off and their hand changes the play: its tabs were worked out without what decides it
                 // (decision #25), so they can't be held to what happened. The state after the play is checked with it.
-                var fromSim = issues.Where(SimDependent).ToList();
-                foreach (var issue in fromSim) model.Skip("", SkipReason.TeammateHandChangesIt, issue);
-                issues.RemoveAll(fromSim.Contains);
+                var why = shownRun == null || fullRun == null ? SkipReason.SimulationPending
+                    : Combat.SimInputs.HandChangesThePlay(shownRun, fullRun) ? SkipReason.TeammateHandChangesIt : null;
+                if (why != null)
+                {
+                    var fromSim = issues.Where(SimDependent).ToList();
+                    foreach (var issue in fromSim) model.Skip("", why, issue);
+                    issues.RemoveAll(fromSim.Contains);
+                }
             }
             // What the card showed in hand against the same prediction (decision #103): after the filters above, which are about
             // what happened, not about what was shown; this check has its own (ShownCheck).
@@ -147,8 +204,7 @@ public sealed partial class ProcAudit
         }
         catch (Exception ex)
         {
-            ModEntry.Log.Warn($"[audit] couldn't check {window.CardName}: {ex.Message}");
-            Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Exception(ex, "audit-check");
+            CheckFailed(window, ex);
         }
     }
 

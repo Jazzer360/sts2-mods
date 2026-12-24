@@ -171,9 +171,7 @@ public static class RelicReadings
     /// <summary>The game's relic classes on an assembly.</summary>
     public static IEnumerable<Type> RelicTypes(Assembly game)
     {
-        Type[] types;
-        try { types = game.GetTypes(); }
-        catch (ReflectionTypeLoadException ex) { types = ex.Types.OfType<Type>().ToArray(); }
+        var types = GameClasses.On(game);
         return types.Where(type => !type.IsAbstract && Derives(type, "RelicModel") && type.Namespace?.EndsWith(".Mocks", StringComparison.Ordinal) != true);
     }
 
@@ -821,7 +819,7 @@ public static class RelicReadings
     {
         try
         {
-            var type = typeof(ModelDb).Assembly.GetTypes().FirstOrDefault(candidate => candidate.Name == model && typeof(AbstractModel).IsAssignableFrom(candidate));
+            var type = GameClasses.Named(typeof(ModelDb).Assembly, model).FirstOrDefault(candidate => typeof(AbstractModel).IsAssignableFrom(candidate));
             var lookup = typeof(ModelDb).GetMethods(BindingFlags.Static | BindingFlags.Public).FirstOrDefault(candidate => candidate.Name == method && candidate.IsGenericMethodDefinition
                 && candidate.GetParameters().Length == 0);
             return type == null || lookup == null ? null : lookup.MakeGenericMethod(type).Invoke(null, null);

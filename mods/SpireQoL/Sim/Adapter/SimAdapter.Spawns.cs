@@ -546,7 +546,7 @@ public static partial class SimAdapter
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Type?> MonsterTypes = new();
 
     private static Type? MonsterType(string name) => MonsterTypes.GetOrAdd(name, simple =>
-        typeof(MonsterModel).Assembly.GetTypes().FirstOrDefault(type => type.Name == simple && typeof(MonsterModel).IsAssignableFrom(type) && !type.IsAbstract));
+        GameClasses.Named(typeof(MonsterModel).Assembly, simple).FirstOrDefault(type => typeof(MonsterModel).IsAssignableFrom(type) && !type.IsAbstract));
 
     /// <summary>The canonical monster of a class (ModelDb.Monster&lt;T&gt;()).</summary>
     private static MonsterModel? CanonicalMonster(Type type) => typeof(ModelDb).GetMethod(nameof(ModelDb.Monster))!.MakeGenericMethod(type).Invoke(null, null) as MonsterModel;

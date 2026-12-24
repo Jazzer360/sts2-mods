@@ -174,9 +174,7 @@ public static partial class SimAdapter
         var models = creature.Powers.Select(power => SimModels.Get(power.GetType().Name) as ReadModel).Append(SimModels.Monster(monster.GetType().Name)).OfType<ReadModel>();
         foreach (var read in models)
         {
-            var named = read.Spec.Steps().OfType<SetMoveStep>()
-                .Concat(read.Spec.Values().OfType<HookFactValue>().Where(fact => fact.Fact == HookFact.NextMoveIs && fact.Of != null).Select(fact => new SetMoveStep(fact.Of!)));
-            foreach (var setMove in named)
+            foreach (var setMove in MovesNamedBy(read))
             {
                 moves ??= new Dictionary<string, SimMove?>(StringComparer.Ordinal);
                 if (moves.ContainsKey(setMove.Move)) continue;
@@ -211,6 +209,12 @@ public static partial class SimAdapter
         }
         return moves;
     }
+
+    /// <summary>The moves a model's code sets or compares a next move with (SetMovesOf), read from its code once: it's asked of every enemy's on each board read.</summary>
+    private static IReadOnlyList<SetMoveStep> MovesNamedBy(ReadModel read) => MovesNamed.GetOrAdd(read, static model => model.Spec.Steps().OfType<SetMoveStep>()
+        .Concat(model.Spec.Values().OfType<HookFactValue>().Where(fact => fact.Fact == HookFact.NextMoveIs && fact.Of != null).Select(fact => new SetMoveStep(fact.Of!))).ToList());
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<ReadModel, IReadOnlyList<SetMoveStep>> MovesNamed = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// A move a power's code makes itself (SetMoveStep.Made: Illusion's AfterDeath, new MoveState("REVIVE_MOVE", ReviveMove, new HealIntent())), made the
@@ -419,7 +423,7 @@ public static partial class SimAdapter
         try
         {
             if (!monster.IsAbstract) return CanonicalMonster(monster);
-            var built = monster.Assembly.GetTypes().Where(type => !type.IsAbstract && monster.IsAssignableFrom(type)).OrderBy(type => type.Name, StringComparer.Ordinal).FirstOrDefault();
+            var built = GameClasses.On(monster.Assembly).Where(type => !type.IsAbstract && monster.IsAssignableFrom(type)).OrderBy(type => type.Name, StringComparer.Ordinal).FirstOrDefault();
             return built == null ? null : CanonicalMonster(built);
         }
         catch { return null; }
@@ -898,7 +902,7 @@ public static partial class SimAdapter
         }
         if (test.Literals.Any(literal => ClassTested(literal.Test, out _) == null)) return null;
         var kept = new List<PowerId>();
-        foreach (var power in typeof(PowerModel).Assembly.GetTypes().Where(type => !type.IsAbstract && typeof(PowerModel).IsAssignableFrom(type)).OrderBy(type => type.Name, StringComparer.Ordinal))
+        foreach (var power in GameClasses.On(typeof(PowerModel).Assembly).Where(type => !type.IsAbstract && typeof(PowerModel).IsAssignableFrom(type)).OrderBy(type => type.Name, StringComparer.Ordinal))
         {
             var holds = test.Terms.Any(term => term.All(literal =>
             {
@@ -1396,7 +1400,7 @@ public static partial class SimAdapter
 
     /// <summary>The game's power class by its name (a step's type argument).</summary>
     private static Type? PowerType(string name) => PowerTypes.GetOrAdd(name, simple =>
-        typeof(PowerModel).Assembly.GetTypes().FirstOrDefault(type => type.Name == simple && typeof(PowerModel).IsAssignableFrom(type)));
+        GameClasses.Named(typeof(PowerModel).Assembly, simple).FirstOrDefault(type => typeof(PowerModel).IsAssignableFrom(type)));
 
     private static PowerModel? Canonical(Type powerType) =>
         typeof(ModelDb).GetMethod(nameof(ModelDb.Power))!.MakeGenericMethod(powerType).Invoke(null, null) as PowerModel;

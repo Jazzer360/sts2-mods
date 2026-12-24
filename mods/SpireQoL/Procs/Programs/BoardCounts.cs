@@ -151,7 +151,7 @@ public static class BoardCounts
     {
         if (!Programs.CardEffects.Discards(model.GetType()).Any(discard => discard.Way == Programs.CardEffects.TakeWay.Each) || OwnerOf(model) is not { } me) return false;
         var others = Sts2State.Hand(me).Where(other => !ReferenceEquals(other, model)).ToList();
-        return DiscardedFromHand(model, others, CardsDrawn(model, others.Count + 1)) > 0 && others.Any(other => other.IsSlyThisTurn);
+        return DiscardedFromHand(model, others, CardsDrawn(model, others.Count + 1)) > 0 && others.Any(other => BoardReads.Sly(other));
     }
 
     /// <summary>

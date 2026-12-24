@@ -772,7 +772,7 @@ public static partial class SimAdapter
     /// </summary>
     internal static bool EnchantmentActsOnlyOnItsPlay(string enchantment) => OnlyOnItsPlay.GetOrAdd(enchantment, name =>
     {
-        var type = typeof(EnchantmentModel).Assembly.GetTypes().FirstOrDefault(candidate => candidate.Name == name && typeof(EnchantmentModel).IsAssignableFrom(candidate));
+        var type = GameClasses.Named(typeof(EnchantmentModel).Assembly, name).FirstOrDefault(candidate => typeof(EnchantmentModel).IsAssignableFrom(candidate));
         if (type == null) return false;
         const System.Reflection.BindingFlags declared = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
         return type.GetMethods(declared).Where(method => method.IsVirtual && !method.IsSpecialName && method.GetBaseDefinition().DeclaringType is { } baseType && baseType != type && typeof(AbstractModel).IsAssignableFrom(baseType))
@@ -2056,10 +2056,10 @@ public static partial class SimAdapter
         return actions;
     }
 
-    /// <summary>The power type a step names, among the ones the card's code applies.</summary>
+    /// <summary>The power type a step names, among the ones the card's code applies, or the game's class of that name.</summary>
     private static Type? PowerType(Type cardType, string name) =>
         Diagnostics.CardCoverage.PowersApplied(cardType).FirstOrDefault(type => type.Name == name)
-        ?? typeof(PowerModel).Assembly.GetTypes().FirstOrDefault(type => type.Name == name && typeof(PowerModel).IsAssignableFrom(type));
+        ?? PowerType(name);
 
     /// <summary>
     /// The simulator runs the power a card applies (decisions #284, #312): a model of it (hand-written, or read from its code now), a class read from
@@ -2092,7 +2092,7 @@ public static partial class SimAdapter
         foreach (var command in program.Commands)
         {
             if (command.Command is not { DeclaringType: "PowerCmd", Name: "Apply", GenericArguments: [var powerName] }) continue;
-            var type = typeof(PowerModel).Assembly.GetTypes().FirstOrDefault(each => each.Name == powerName && typeof(PowerModel).IsAssignableFrom(each));
+            var type = GameClasses.Named(typeof(PowerModel).Assembly, powerName).FirstOrDefault(each => typeof(PowerModel).IsAssignableFrom(each));
             var simPowerName = type == null ? powerName : type.Name;
             var actedOn = type == null || type == typeof(StrengthPower) || TemporaryStatOf(type) != null || type == typeof(FocusPower) || SimReaders.IsDebuffType(type)
                           || Simulated(simPowerName);

@@ -710,9 +710,7 @@ internal static partial class CoverageLedger
     /// <summary>The game's model classes the coverage check and the audits read (relics, powers, cards...).</summary>
     public static IEnumerable<Type> ModelTypes()
     {
-        Type[] all;
-        try { all = typeof(AbstractModel).Assembly.GetTypes(); }
-        catch (ReflectionTypeLoadException ex) { all = ex.Types.Where(type => type != null).ToArray()!; }
+        var all = Procs.Programs.GameClasses.On(typeof(AbstractModel).Assembly);
         return all.Where(type => type is { IsAbstract: false, IsClass: true } && typeof(AbstractModel).IsAssignableFrom(type)
                               && Folders.Any(folder => type.Namespace == ModelsNamespace + folder));
     }

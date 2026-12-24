@@ -193,7 +193,7 @@ public sealed partial class RunReminders
         /// <summary>A card the reading's program makes by class (CreateCard&lt;T&gt;, its T read where a generic helper is called: Bugslayer's).</summary>
         public void Makes(string card)
         {
-            if (typeof(CardModel).Assembly.GetTypes().FirstOrDefault(type => type.Name == card && typeof(CardModel).IsAssignableFrom(type) && !type.IsAbstract) is { } found)
+            if (GameClasses.Named(typeof(CardModel).Assembly, card).FirstOrDefault(type => typeof(CardModel).IsAssignableFrom(type) && !type.IsAbstract) is { } found)
                 _fixed.Add(found);
         }
 
@@ -519,7 +519,7 @@ public sealed partial class RunReminders
 
         /// <summary>A character's class of the game's (CharacterModel, Ironclad), by name.</summary>
         private static bool IsCharacterClass(string name) =>
-            name == nameof(CharacterModel) || typeof(CharacterModel).Assembly.GetTypes().Any(type => type.Name == name && typeof(CharacterModel).IsAssignableFrom(type));
+            name == nameof(CharacterModel) || GameClasses.Named(typeof(CharacterModel).Assembly, name).Any(type => typeof(CharacterModel).IsAssignableFrom(type));
 
         /// <summary>
         /// The ways a method of the model's own returns (decision #772: a property's getter, a helper), each read for the cards and pools it names, its
@@ -892,7 +892,7 @@ public sealed partial class RunReminders
             foreach (var compare in lambda.Body.Literals.Select(literal => literal.Test).OfType<CompareValue>())
             {
                 var other = IsName(compare.Left, free) ? compare.Right : IsName(compare.Right, free) ? compare.Left : null;
-                if (other is QueryValue { ValueType: var name } && typeof(CardModel).Assembly.GetTypes().FirstOrDefault(type => type.IsEnum && type.Name == name) is { } found) return found;
+                if (other is QueryValue { ValueType: var name } && GameClasses.Named(typeof(CardModel).Assembly, name).FirstOrDefault(type => type.IsEnum) is { } found) return found;
             }
             return null;
         }
@@ -900,10 +900,10 @@ public sealed partial class RunReminders
         private static bool IsName(ProgramValue value, string name) => value is NamedValue named && named.Name == name || value is ParameterValue parameter && parameter.Name == name;
 
         private static Type? CardClass(string name) =>
-            typeof(CardModel).Assembly.GetTypes().FirstOrDefault(type => type.Name == name && typeof(CardModel).IsAssignableFrom(type) && !type.IsAbstract);
+            GameClasses.Named(typeof(CardModel).Assembly, name).FirstOrDefault(type => typeof(CardModel).IsAssignableFrom(type) && !type.IsAbstract);
 
         private static Type? EnchantmentType(string name) =>
-            typeof(EnchantmentModel).Assembly.GetTypes().FirstOrDefault(type => type.Name == name && typeof(EnchantmentModel).IsAssignableFrom(type) && !type.IsAbstract);
+            GameClasses.Named(typeof(EnchantmentModel).Assembly, name).FirstOrDefault(type => typeof(EnchantmentModel).IsAssignableFrom(type) && !type.IsAbstract);
 
         /// <summary>For the tests: what was read (fixed cards, rewards, rewards with a filter, transform, rewards whose pool the option passes in, pools of a character other than yours).</summary>
         internal (int Fixed, int Rewards, int Filters, bool Transform, int PoolFromOption, int OtherCharacterPools) Summary =>
@@ -1185,7 +1185,7 @@ public sealed partial class RunReminders
         }
 
         private static EnchantmentModel? EnchantmentNamed(string name) =>
-            typeof(EnchantmentModel).Assembly.GetTypes().FirstOrDefault(type => type.Name == name && typeof(EnchantmentModel).IsAssignableFrom(type)) is { } type ? EnchantmentOf(type) : null;
+            GameClasses.Named(typeof(EnchantmentModel).Assembly, name).FirstOrDefault(type => typeof(EnchantmentModel).IsAssignableFrom(type)) is { } type ? EnchantmentOf(type) : null;
 
         private static EnchantmentModel? EnchantmentOf(Type type)
         {
@@ -1451,7 +1451,7 @@ public sealed partial class RunReminders
                 {
                     StoredValue stored => PoolOf(stored.Value, owner, me, depth),
                     QueryValue { Type: "ModelDb", Name: "CardPool", GenericArguments: [var name] } =>
-                        typeof(CardPoolModel).Assembly.GetTypes().FirstOrDefault(type => type.Name == name && typeof(CardPoolModel).IsAssignableFrom(type)) is { } poolType
+                        GameClasses.Named(typeof(CardPoolModel).Assembly, name).FirstOrDefault(type => typeof(CardPoolModel).IsAssignableFrom(type)) is { } poolType
                             ? typeof(ModelDb).GetMethod(nameof(ModelDb.CardPool))!.MakeGenericMethod(poolType).Invoke(null, null) as CardPoolModel : null,
                     QueryValue { Name: "CardPool", Of: { } character } => CharacterOf(character, owner, me)?.CardPool,
                     NamedValue { Name: not "this" } or ParameterValue => OptionPool(),

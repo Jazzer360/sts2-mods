@@ -24,13 +24,18 @@ In multiplayer, a teammate's Stampede or Simpleton no longer turns your predicti
 - Kusarigama and Obsidian Vice flash in the prediction only where an enemy is left to hit, as in the game.
 - The card reward check no longer reports a wrong tag when you take another reward right after the card you pick (the card a Thieving Hopper stole, given back): the tags were right.
 - An error report's long parts (the board a prediction started from, the mod's log) reach us whole, where they were cut at 16 KB, so more reports can be replayed.
+- No hitch as a potion that plays or gives cards finishes (Distilled Chaos): the check of its outcome is worked out in the background, as a card's already was, and so are the last few checks that weren't.
+- The potion tags' check covers each of two potions drunk within a second, where the second took the first one's place.
+- Fewer isolated slow frames: with a potion that gives cards or powers, as the board changes; and as a card is first inspected at an event or a reward.
+- A card that plays cards off your draw pile with a choice among them (Lost Lute playing Wah Ki) no longer keeps a processor core busy for up to a minute in the background: the same prediction is ready in a couple of seconds.
 
 #### Changed
-- Faster on every change of the board: what a card costs, how often it plays and which enemies can be hit are asked of the game once each time the board changes, not for every card at every enemy. It matters most in multiplayer with a teammate's Stampede, and with your own Simpleton.
+- Faster on every change of the board, so Incoming Damage and the card tabs take less of the frame a card is played on: what a card costs, its keywords, how often it plays and which enemies can be hit are asked of the game once each time the board changes, not for every card at every enemy, and reading the board makes a quarter of the garbage it did. It matters most in multiplayer with a teammate's Stampede, and with your own Simpleton. More of the work a launch's first fight did on its first frame is done while the game loads.
+- An error report about a slow frame says what held the frame up (a memory clean-up, another program taking the processor) where it wasn't the mod's own work.
 
 ### Main Saves 1.0.30
 #### Changed
-- Shared code: an error report's long parts are sent in pieces, so none is cut. No change in Main Saves.
+- Shared code: an error report's long parts are sent in pieces, so none is cut, and one about a slow frame says what held the frame up. No change in Main Saves.
 
 ### Spire QoL 2.2.2
 Cards a play makes go where the game puts them (your discard or draw pile), and Ethereal copies exhaust as your turn ends. Intent Forecast follows more of the turns ahead (Tormentous Collar, Infinite Blades' and Ninja Scroll's Shivs, Toasty Mittens, stuns, the Minion on Fabricator's bots and Ovicopter's eggs). On the game's main branch, predictions are no longer worked out again on every frame while you hold cards. The mod's checks report far fewer false mismatches, and a long play (The Devil playing seven cards) no longer holds up the game.

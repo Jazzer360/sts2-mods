@@ -66,15 +66,9 @@ public class CheckSearchTests
 
     /// <summary>
     /// The mod's code outside the simulator that searches on the thread it runs on (SimEngine.ApplyPlayTo, RunScriptTo, Run, Project, a SimSearch's
-    /// SearchAll), by its type and member, with why it's left there: everything else hands its searches to a SimJob (decisions #107, #881).
+    /// SearchAll), by its type and member, with why it's left there: none since decision #901, every search is handed to a SimJob (decisions #107, #881).
     /// </summary>
-    private static readonly Dictionary<string, string> Reviewed = new(StringComparer.Ordinal)
-    {
-        ["SimInputs.HandChangesThePlay"] = "the play check in multiplayer with Count teammates' hands off, only for a play with issues: the play alone, from your board with and without their hands; to move to the play's searches (TRACKER)",
-        ["ProcAudit.CheckPotion"] = "a potion's use as you picked, checked as its action finishes, inside the game's callback; to move to a search the potion waits for (TRACKER)",
-        ["ProcAudit.BaselineHasIt"] = "the end of turn without the play, only where a simulator tab's power set off with no tab; to move to the play's searches (TRACKER)",
-        ["PotionTabsFeature.WorkedOut"] = "a potion drunk before its tag's search was over: that search worked out once, for the check; to move to a search the potion waits for (TRACKER)",
-    };
+    private static readonly Dictionary<string, string> Reviewed = new(StringComparer.Ordinal);
 
     private static readonly Regex Searching = new(@"^(SimEngine\.(ApplyPlayTo|RunScriptTo|Run|Project)|.*\.SearchAll)$", RegexOptions.CultureInvariant);
 

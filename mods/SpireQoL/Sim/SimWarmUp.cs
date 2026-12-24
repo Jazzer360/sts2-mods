@@ -15,8 +15,14 @@ public static class SimWarmUp
         start.You.Hp = start.You.MaxHp = 50;
         start.You.Energy = 3;
         start.You.HandCount = 5;
-        // A power on each side and a draw pile, so the state's key writes what a fight's does.
+        // A power on each side, a relic, a card's own count, an orb, a value of each and a draw pile, so the state's key writes what a fight's does.
         start.You.Powers = start.You.Powers.Add(PowerId.Vulnerable, delta: 1);
+        start.You.Relics = start.You.Relics.With(RelicId.Anchor, amount: 1);
+        start.You.Cards = start.You.Cards.With(CardId.StrikeIronclad, amount: 1);
+        start.You.Orbs.Add(new SimOrb { Kind = OrbKind.Lightning, Passive = 3, Evoke = 8 });
+        start.You.OrbCapacity = 1;
+        start.Vars[PowerId.Vulnerable.Name] = 1;
+        start.Titles[PowerId.Vulnerable.Name] = "warm-up";
         start.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("plain"), Count: 5) }, Discard = { new SimDrawGroup(new SimDrawCard("plain"), Count: 1) } };
         start.Enemies.Add(new SimEnemy { Id = 0, Name = "warm-up", Hp = 40, Hits = { 6 }, IntendsToAttack = true, Powers = PowerSet.Empty.Add(PowerId.Strength, delta: 1) });
         // Each count set apart (decision #821): a Count added in place, its mutant a Sum, fails the build outside itself under mutation testing.

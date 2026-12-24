@@ -677,18 +677,32 @@ public static partial class SimAdapter
     /// </summary>
     internal static bool AsksDrawnStatus(IEnumerable<HistoryQuery> questions, IEnumerable<AbstractModel> models) =>
         questions.Any(question => question.Kind == HistoryKind.CardDrawn && question.CardType == SimCardType.Status)
-        || models.Any(model => SimModels.Get(SimReaders.ModelName(model)) is ReadModel read && DrawHooksOf(read).Values().Any(value => value is HookFactValue { Fact: HookFact.CardType }));
+        || models.Any(model => SimModels.Get(SimReaders.ModelName(model)) is ReadModel read && DrawAsksOf(read).Type);
 
     /// <summary>
     /// Whether a drawn card's being Ethereal changes what the board does: a hook of a model of yours read from its code tests the drawn card's
     /// Ethereal (Pagestorm's `card.Keywords.Contains(CardKeyword.Ethereal)`). A rule from what's asked, never a power's name.
     /// </summary>
     internal static bool AsksDrawnEthereal(IEnumerable<AbstractModel> models) =>
-        models.Any(model => SimModels.Get(SimReaders.ModelName(model)) is ReadModel read && DrawHooksOf(read).Values().Any(value => value is HookFactValue { Fact: HookFact.CardEthereal }));
+        models.Any(model => SimModels.Get(SimReaders.ModelName(model)) is ReadModel read && DrawAsksOf(read).Ethereal);
 
-    /// <summary>A read model's draw hooks (Hook.AfterCardDrawn's two passes: AfterCardDrawnEarly, AfterCardDrawn) as one spec, to ask what they read.</summary>
-    private static ModelSpec DrawHooksOf(ReadModel read) =>
-        new(read.Name, read.Spec.Kind, read.Spec.Hooks.Where(program => program.Hook is HookName.AfterCardDrawn or HookName.AfterCardDrawnEarly).ToList());
+    /// <summary>What a read model's draw hooks ask of the card drawn (its type, its Ethereal, its tags), and whether one auto-plays or afflicts it.</summary>
+    private sealed record DrawAsks(bool Type, bool Ethereal, IReadOnlyList<SimCardTag> Tags, bool AutoPlays, bool Afflicts);
+
+    /// <summary>
+    /// What a read model's draw hooks (Hook.AfterCardDrawn's two passes: AfterCardDrawnEarly, AfterCardDrawn) ask, read from its code once: each board read
+    /// asks it of every power and relic of yours.
+    /// </summary>
+    private static DrawAsks DrawAsksOf(ReadModel read) => DrawAsksRead.GetOrAdd(read, static model =>
+    {
+        var hooks = new ModelSpec(model.Name, model.Spec.Kind, model.Spec.Hooks.Where(program => program.Hook is HookName.AfterCardDrawn or HookName.AfterCardDrawnEarly).ToList());
+        var facts = hooks.Values().OfType<HookFactValue>().ToList();
+        return new DrawAsks(facts.Any(fact => fact.Fact == HookFact.CardType), facts.Any(fact => fact.Fact == HookFact.CardEthereal),
+            facts.Where(fact => fact.Fact == HookFact.CardTag).Select(fact => EnumNames.Parse<SimCardTag>(fact.Of!)).Distinct().ToList(), hooks.Steps().Any(step => step is AutoPlayDrawnStep),
+            hooks.Steps().Any(step => step is AfflictDrawnCardStep));
+    });
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<ReadModel, DrawAsks> DrawAsksRead = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// The tags of a drawn card a draw hook of a model of yours read from its code tests (decision #718: Hellraiser's `card.Tags.Contains(CardTag.Strike)`):
@@ -696,8 +710,7 @@ public static partial class SimAdapter
     /// </summary>
     internal static List<SimCardTag> DrawnTagsAsked(IEnumerable<AbstractModel> models) =>
         models.Select(model => SimModels.Get(SimReaders.ModelName(model))).OfType<ReadModel>()
-            .SelectMany(read => DrawHooksOf(read).Values().OfType<HookFactValue>().Where(fact => fact.Fact == HookFact.CardTag))
-            .Select(fact => EnumNames.Parse<SimCardTag>(fact.Of!)).Distinct().ToList();
+            .SelectMany(read => DrawAsksOf(read).Tags).Distinct().ToList();
 
     /// <summary>
     /// The cards a draw hook of a model of yours read from its code auto-plays as they're drawn (decision #718: AutoPlayDrawnStep, Hellraiser's), each such
@@ -705,17 +718,14 @@ public static partial class SimAdapter
     /// its play from your hand built into its profile (SimDrawCard.Auto). Empty: none auto-plays drawn cards.
     /// </summary>
     internal static List<List<SimCardTag>> DrawnAutoPlays(IEnumerable<AbstractModel> models) =>
-        models.Select(model => SimModels.Get(SimReaders.ModelName(model))).OfType<ReadModel>().Select(DrawHooksOf)
-            .Where(hooks => hooks.Steps().Any(step => step is AutoPlayDrawnStep))
-            .Select(hooks => hooks.Values().OfType<HookFactValue>().Where(fact => fact.Fact == HookFact.CardTag).Select(fact => EnumNames.Parse<SimCardTag>(fact.Of!)).Distinct().ToList())
-            .ToList();
+        models.Select(model => SimModels.Get(SimReaders.ModelName(model))).OfType<ReadModel>().Select(DrawAsksOf).Where(asks => asks.AutoPlays).Select(asks => asks.Tags.ToList()).ToList();
 
     /// <summary>
     /// A draw hook of a model of yours read from its code afflicts the cards drawn (decision #891: AfflictDrawnCardStep, Chains of Binding's), so each draw
     /// profile keeps whether its card has an affliction already (SimDrawCard.Afflicted: it refuses another).
     /// </summary>
     internal static bool AfflictsDrawnCards(IEnumerable<AbstractModel> models) =>
-        models.Select(model => SimModels.Get(SimReaders.ModelName(model))).OfType<ReadModel>().Any(read => DrawHooksOf(read).Steps().Any(step => step is AfflictDrawnCardStep));
+        models.Select(model => SimModels.Get(SimReaders.ModelName(model))).OfType<ReadModel>().Any(read => DrawAsksOf(read).Afflicts);
 
     /// <summary>The tags among <paramref name="asked"/> the card has (the game's CardTag by the simulator's name), null for none.</summary>
     private static List<SimCardTag>? TagsAmong(CardModel card, List<SimCardTag> asked)
@@ -901,7 +911,7 @@ public static partial class SimAdapter
                 // A Sly card plays itself as it's discarded from your hand (CardCmd.DiscardAndDraw): where a card in your hand discards from it, or discards
                 // what it draws (Scrape: decision #700), it's Sly in its profile (even where costs aren't read) and its play from the discard pile is built, so
                 // a pick that discards it, or the draw's discard, plays it (decision #441).
-                var sly = (readsCost || discardsFromHand) && (keywords.Contains(CardKeyword.Sly) || Safe(() => card.IsSlyThisTurn));
+                var sly = (readsCost || discardsFromHand) && (Safe(() => BoardReads.Sly(card)));
                 // I Am Invincible plays itself from the top of your draw pile as your turn ends (decision #657: CardCmd.AutoPlay of it, as a pile's card
                 // plays): its play from there is built, its card what a listener's ShouldPlay asks (decision #476: Smoggy's Smog on its type).
                 var actsFromTop = ActsFromTopOfDrawPile(card);
@@ -941,7 +951,7 @@ public static partial class SimAdapter
                 // Whether it keeps Retain through the hand's flush once in your hand (decision #709: SimPlayer.MayRetain; not read, it may), or would once
                 // upgraded (SimPlayer.RetainIfUpgraded).
                 bool retains;
-                try { retains = card.ShouldRetainThisTurn; }
+                try { retains = BoardReads.Retains(card); }
                 catch { retains = true; }
                 var retainsUpgraded = !retains && RetainsOnceUpgraded(card);
                 // A card Havoc exhausted unplayed still carries its ExhaustOnNextPlay there (decision #825): played from your exhaust pile, or not played, it's
@@ -1641,7 +1651,7 @@ public static partial class SimAdapter
         player.HandCount = hand.Count;
         // The cards that keep Retain through the turn's end flush as the board stands (decision #707: CardModel.ShouldRetainThisTurn, Retain or a single
         // turn's, on beta and main), the most the flush leaves of the hand before the simulation adds any.
-        player.MayRetain = hand.Count(card => card.ShouldRetainThisTurn);
+        player.MayRetain = hand.Count(card => BoardReads.Retains(card));
         // And the cards whose upgrade gives them Retain (decision #709: Dredge, Scrawl), which an upgrade of the hand makes ones that may.
         player.RetainIfUpgraded = hand.Count(RetainsOnceUpgraded);
         player.ExhaustPile = SafeInt(() => PileType.Exhaust.GetPile(me).Cards.Count);
@@ -1780,8 +1790,10 @@ public static partial class SimAdapter
     {
         try
         {
-            if (card.ShouldRetainThisTurn || !card.IsUpgradable) return false;
-            return UpgradeRetains.GetOrAdd(card.GetType(), _ => SpireQoL.Cards.UpgradedCopy.Of(card).Keywords.Contains(CardKeyword.Retain));
+            // Its class's answer first, where it's known to be no: most cards', which asks nothing of the card.
+            var known = UpgradeRetains.TryGetValue(card.GetType(), out var retains);
+            if (known && !retains || !card.IsUpgradable || BoardReads.Retains(card)) return false;
+            return known ? retains : UpgradeRetains[card.GetType()] = BoardReads.Keywords(SpireQoL.Cards.UpgradedCopy.Of(card)).Contains(CardKeyword.Retain);
         }
         // Not read: an upgrade of the hand may give it Retain, as far as the simulation knows.
         catch { return true; }
@@ -1790,7 +1802,7 @@ public static partial class SimAdapter
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> UpgradeRetains = new();
 
     /// <summary>A class overrides TryModifyKeywordsInCombat (its own or a base class's below AbstractModel).</summary>
-    private static bool KeywordPassOf(Type type) => KeywordPasses.GetOrAdd(type, modelType =>
+    internal static bool KeywordPassOf(Type type) => KeywordPasses.GetOrAdd(type, modelType =>
         modelType.GetMethod(nameof(AbstractModel.TryModifyKeywordsInCombat), System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance) is { } method
         && method.DeclaringType != typeof(AbstractModel));
 
@@ -1806,7 +1818,7 @@ public static partial class SimAdapter
         }
     }
 
-    /// <summary>As IsFading, with the card's keywords read already (CardModel.Keywords builds a new set each time it's asked).</summary>
+    /// <summary>As IsFading, with the card's keywords read already.</summary>
     private static bool IsFading(CardModel card, ICombatState combat, IReadOnlySet<CardKeyword> keywords)
     {
         try

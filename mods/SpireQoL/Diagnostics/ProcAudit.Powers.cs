@@ -75,7 +75,8 @@ public sealed partial class ProcAudit
             if (window.PowersBefore.Keys.Any(key => key.Item1 == creature && (acted.Contains(key.Item2) || tabbed.Contains(key.Item2))
                                              && PowerTypeNamed(key.Item2) is { } src
                                              && CodeIndex.Does(src, new[] { "PowerCmd.Remove" }, Array.Empty<string>()))) continue;
-            if (creature.IsEnemy && BaselineHasIt(window, type, creature)) continue;
+            var baseline = creature.IsEnemy ? BaselineHasIt(window, type, creature) : false;
+            if (baseline == true) continue;
             // A power that counts down on each hit through its owner's block (Slumber, Flutter: AfterDamageReceived →
             // PowerCmd.Decrement), and this play got damage through to it.
             if (entries.OfType<DamageReceivedEntry>().Any(damage => damage.Result.Receiver == creature && damage.Result.UnblockedDamage > 0)
@@ -88,7 +89,8 @@ public sealed partial class ProcAudit
             // A death in the play: powers that react to it (Dampen comes off you when its caster dies).
             if (died && PowerTypeNamed(type) is { } otherType && CodeIndex.Does(otherType, Array.Empty<string>(), DeathHooks)) continue;
             var who = creature == me.Creature ? "you" : creature.Monster?.GetType().Name ?? "creature";
-            if (simulated == null) model.Skip("unexplained powers", SkipReason.PowersNoOutcome, $"{type} on {who} {before}→{after}");
+            if (baseline == null) model.Skip("unexplained powers", SkipReason.SimulationPending, $"{type} on {who} {before}→{after}");
+            else if (simulated == null) model.Skip("unexplained powers", SkipReason.PowersNoOutcome, $"{type} on {who} {before}→{after}");
             else issues.Add($"power went down: {type} on {who} {before}→{after}, with nothing in the play to explain it");
         }
     }
@@ -96,20 +98,27 @@ public sealed partial class ProcAudit
     /// <summary>
     /// The end-of-turn forecast without this play already has this simulator-tab power on <paramref name="enemy"/> going off, so its tab rule
     /// rightly showed nothing: its own outcome rule, given the turn ended now, has none for it here (SimModel.OutcomeTab: it happens anyway;
-    /// stunned for Shriek, Plow, Burrowed, Flutter, woken for Asleep, Slumber's last stack).
+    /// stunned for Shriek, Plow, Burrowed, Flutter, woken for Asleep, Slumber's last stack). Null where the turn without the play was still being searched
+    /// at the check's last ask (decision #901: CheckSearches.Baseline).
     /// </summary>
-    private static bool BaselineHasIt(Window window, string power, Creature enemy)
+    private static bool? BaselineHasIt(Window window, string power, Creature enemy)
     {
-        if (!SimTabSources.Value.Contains(power) || SimModels.Get(power) is not { JudgedOnOutcome: true } model || window.Prediction?.Sim is not { } sim
-            || !sim.Ids.TryGetValue(enemy, out var id)) return false;
-        try
-        {
-            return CardTabs.AlreadySetOff(model, sim.Start, SimEngine.Run(sim.Start), id);
-        }
-        catch
-        {
-            return false;
-        }
+        if (JudgedOnTheTurn(window, power, enemy) is not { } judged) return false;
+        return CheckSearches.OutcomeOf(window.BaselineRun) is { } endingNow ? CardTabs.AlreadySetOff(judged.Model, window.Prediction!.Sim!.Start, endingNow, judged.EnemyId) : null;
+    }
+
+    /// <summary>The model and the simulation's id of a simulator-tab power on <paramref name="enemy"/> judged on how the turn ends (what BaselineHasIt asks about); null for any other.</summary>
+    private static (SimModel Model, int EnemyId)? JudgedOnTheTurn(Window window, string power, Creature enemy) =>
+        SimTabSources.Value.Contains(power) && SimModels.Get(power) is { JudgedOnOutcome: true } model && window.Prediction?.Sim is { } sim
+        && sim.Ids.TryGetValue(enemy, out var id) ? (model, id) : null;
+
+    /// <summary>The play set off, or took down, an enemy's power BaselineHasIt is asked about: few plays do, so few search the turn without them.</summary>
+    private static bool NeedsBaseline(Window window)
+    {
+        if (window.Flashes.Any(flash => flash.Model is PowerModel { Owner: { IsEnemy: true } owner } power && JudgedOnTheTurn(window, power.GetType().Name, owner) != null)) return true;
+        if (window.PowersBefore == null || window.PowersAfter == null) return false;
+        return window.PowersBefore.Any(entry => entry.Key.Item1.IsEnemy && window.PowersAfter.GetValueOrDefault(entry.Key) < entry.Value
+            && JudgedOnTheTurn(window, entry.Key.Item2, entry.Key.Item1) != null);
     }
 
     /// <summary>The drawn-card chances shown and what happened, over the session (decision #119): a report once if they drift apart.</summary>

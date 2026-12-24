@@ -123,6 +123,8 @@ public sealed partial class ProcAudit : IFeature, IFrameFeature
         public SimJob? PostPlayRun;
         /// <summary>The play alone as it went, searched on a worker for the after-play check (decision #881: CheckSearches); null where it wasn't searched.</summary>
         public SimJob? AfterPlayRun;
+        /// <summary>The end of the turn without the play, searched on a worker where BaselineHasIt asks it (decision #901: NeedsBaseline); null where it wasn't.</summary>
+        public SimJob? BaselineRun;
         public Dictionary<Creature, int>? AfterIds;
         /// <summary>Why the after-play state wasn't captured.</summary>
         public SkipReason? AfterSkipped;

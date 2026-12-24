@@ -198,6 +198,7 @@ public sealed partial class ProcAudit
         {
             if (_waiting.Count > 0 && Sts2State.Me is { } leaving) CheckWaiting(leaving, last: true);
             _waiting.Clear();
+            CheckHeld(last: true);
             _finished.Clear();
             _running.Clear();
             _countAtFrame.Clear(); // trimmed by frame below, which skips the frames out of a fight
@@ -223,6 +224,7 @@ public sealed partial class ProcAudit
         if (!ReferenceEquals(history, _history))
         {
             CheckWaiting(me, last: true);
+            CheckHeld(last: true);
             Summarize();
             DetachHistory();
             _history = history;
@@ -260,6 +262,38 @@ public sealed partial class ProcAudit
             Check(rec, me);
         }
         CheckWaiting(me, last: false);
+        CheckHeld(last: false);
+    }
+
+    /// <summary>
+    /// What's left of a check whose answer is a search still running (decision #901), asked on later frames as the waiting plays are: a play with issues held
+    /// by whether a teammate's hand changes it (HandRuns), and the potions whose use is being searched (PotionSearch). Never waited for on the frame;
+    /// a search still running after FramesWaited, or as the fight's log goes (<paramref name="last"/>), is stopped and its check counted as pending.
+    /// </summary>
+    private void CheckHeld(bool last)
+    {
+        for (var i = 0; i < _found.Count; i++)
+        {
+            var (found, runs, frames) = _found[i];
+            if (runs.Ask(last || frames >= FramesWaited) == SimBatch.LateAsk.Running)
+            {
+                _found[i] = (found, runs, frames + 1);
+                continue;
+            }
+            _found.RemoveAt(i--);
+            FinishReport(found, runs);
+        }
+        for (var i = 0; i < _potionsSearched.Count; i++)
+        {
+            var (record, search, frames) = _potionsSearched[i];
+            if (search.Ask(last || frames >= FramesWaited) == SimBatch.LateAsk.Running)
+            {
+                _potionsSearched[i] = (record, search, frames + 1);
+                continue;
+            }
+            _potionsSearched.RemoveAt(i--);
+            FinishPotion(record, search.Jobs[0]);
+        }
     }
 
     /// <summary>
@@ -814,7 +848,7 @@ public sealed partial class ProcAudit
                 // Reported as the check's own failure is (Report), and the play checked without them: their checks counted as pending.
                 ModEntry.Log.Warn($"[audit] couldn't start the searches checking {window.CardName}: {ex.Message}");
                 Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Exception(ex, "audit-check");
-                rec.Searches = new CheckSearches(AfterPlay: null, PostPlay: null);
+                rec.Searches = new CheckSearches(AfterPlay: null, PostPlay: null, Baseline: null);
             }
             if (!SimWait.All(rec.Searches.Batch.Jobs, ownBudget: true))
             {
@@ -824,6 +858,7 @@ public sealed partial class ProcAudit
         }
         window.AfterPlayRun = rec.Searches.AfterPlay;
         window.PostPlayRun = rec.Searches.PostPlay;
+        window.BaselineRun = rec.Searches.Baseline;
         Report(window, me, hist);
     }
 }

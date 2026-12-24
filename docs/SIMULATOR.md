@@ -257,7 +257,7 @@ Reads state only (CLAUDE.md: rules live in the simulator):
   target, and the captured terms of unmodelled sources per target;
 - enemy intents: base damage per hit and the captured terms of unmodelled sources on each player.
 
-What the game answers through its hooks (keywords, costs, play and hit counts, who can be hit, the hook listeners) is asked through `BoardReads`, once a board read (decision #894): asking the game itself lists every model in the fight again each time.
+What the game answers through its hooks (keywords, costs, play and hit counts, who can be hit, the hook listeners) is asked through `BoardReads`, once a frame's run, or once a board read in a game callback (decisions #894, #899): asking the game itself lists every model in the fight again each time.
 
 ## Tabs and audits
 - **Proc Indicators**: tabs from the hovered card's simulated play: a model that flashed in every branch (good) or in some

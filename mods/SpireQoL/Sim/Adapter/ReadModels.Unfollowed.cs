@@ -181,11 +181,7 @@ public static partial class ReadModels
     private static ILookup<(string Namespace, string Name), Type> TypesByName(Assembly game) =>
         TypesByNameCache.GetOrAdd(game, assembly => GameTypes(assembly).ToLookup(type => (type.Namespace ?? "", type.Name)));
 
-    private static Type[] GameTypes(Assembly assembly)
-    {
-        try { return assembly.GetTypes(); }
-        catch (ReflectionTypeLoadException exception) { return exception.Types.Where(type => type != null).ToArray()!; }
-    }
+    private static IReadOnlyList<Type> GameTypes(Assembly assembly) => Procs.Programs.GameClasses.On(assembly);
 
     private static readonly ConcurrentDictionary<(Assembly Game, string Hook), IReadOnlyList<string>?> ListenerHooksCache = new();
 

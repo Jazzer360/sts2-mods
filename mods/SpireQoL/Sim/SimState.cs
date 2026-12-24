@@ -3323,6 +3323,20 @@ internal sealed class SimWork
     public const int MaxSteps = 1_000_000;
     /// <summary>This search's step cap (MaxSteps; tests set their own).</summary>
     public int StepCap = MaxSteps;
+    /// <summary>
+    /// Branches one search may walk to merge its ways of picking (decision #902: EqualPicks), the work cap's third part: that work is neither a step nor a
+    /// copy, and before it was one walk it took a minute at the other two's caps with nothing to stop it. Lost Lute's play walks
+    /// 93,034 at its million steps, a teammate's Stampede twice from eight kinds of Attack 2,527, most searches none; ten times the most.
+    /// </summary>
+    public const long MaxWalked = 1_000_000;
+    /// <summary>This search's walk cap (MaxWalked; tests set their own).</summary>
+    public long WalkCap = MaxWalked;
+    /// <summary>Branches walked to merge ways of picking, summed over the walks.</summary>
+    public long Walked;
+
+    /// <summary>One more walk over <paramref name="branches"/> branches is counted; false past the cap (it isn't taken).</summary>
+    public bool WalksOn(int branches) => (Walked += branches) <= WalkCap;
+
     /// <summary>Which cap stopped the search ("the memory cap", "the work cap"), or null.</summary>
     public string? CapHit;
     /// <summary>

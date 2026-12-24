@@ -571,8 +571,7 @@ internal static class ProgramText
         {
             try
             {
-                return typeof(MegaCrit.Sts2.Core.Models.CardModel).Assembly.GetTypes()
-                    .FirstOrDefault(candidate => candidate.IsEnum && candidate.Name == name && candidate.Namespace?.StartsWith("MegaCrit", StringComparison.Ordinal) == true);
+                return GameClasses.Named(typeof(MegaCrit.Sts2.Core.Models.CardModel).Assembly, name).FirstOrDefault(candidate => candidate.IsEnum && candidate.Namespace?.StartsWith("MegaCrit", StringComparison.Ordinal) == true);
             }
             catch { return null; }
         });

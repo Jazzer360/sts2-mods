@@ -116,14 +116,15 @@ public sealed partial class ProcAudit
 
     /// <summary>
     /// The searches the play check's snapshot checks read (decision #881), each on a worker (SimJob), never on the game's thread: the play alone as it went
-    /// (<see cref="AfterPlay"/>: AfterPlayIssues) and the end of the turn from the board it left (<see cref="PostPlay"/>: the lethal and preview checks).
-    /// Null where its check stops before it (AfterPlayStart, NeedsPostPlay). The play waits among the plays waiting for their searches until
+    /// (<see cref="AfterPlay"/>: AfterPlayIssues), the end of the turn from the board it left (<see cref="PostPlay"/>: the lethal and preview checks) and the end
+    /// of the turn without the play (<see cref="Baseline"/>: BaselineHasIt, decision #901).
+    /// Null where its check stops before it (AfterPlayStart, NeedsPostPlay, NeedsBaseline). The play waits among the plays waiting for their searches until
     /// <see cref="Batch"/> is over (ReadyToCheck), as for its prediction's (decisions #298, #880); still running at the last ask, it's stopped, and each
     /// check whose search wasn't over is counted as pending.
     /// </summary>
-    private sealed record CheckSearches(SimJob? AfterPlay, SimJob? PostPlay)
+    private sealed record CheckSearches(SimJob? AfterPlay, SimJob? PostPlay, SimJob? Baseline)
     {
-        public SimBatch Batch { get; } = new(new[] { AfterPlay, PostPlay }.OfType<SimJob>().ToArray());
+        public SimBatch Batch { get; } = new(new[] { AfterPlay, PostPlay, Baseline }.OfType<SimJob>().ToArray());
 
         /// <summary>
         /// A search's outcome once it's over (null where it wasn't started, or was stopped before it was over); a search that threw throws its failure
@@ -150,7 +151,8 @@ public sealed partial class ProcAudit
         var postPlay = NeedsPostPlay(window, entries)
             ? SimJob.Start(SimSearch.Of(PostPlayStart(window, window.Prediction!.Sim!)), $"{name} (target {aim}, the turn from the board it left)")
             : null;
-        return new CheckSearches(afterPlay, postPlay);
+        var baseline = NeedsBaseline(window) ? SimJob.Start(SimSearch.Of(window.Prediction!.Sim!.Start), $"{name} (the turn without the play)") : null;
+        return new CheckSearches(afterPlay, postPlay, baseline);
     }
 
     /// <summary>
