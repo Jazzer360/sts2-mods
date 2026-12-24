@@ -79,7 +79,7 @@ public sealed class CardPredictions
 
         var me = Sts2State.Me;
         var combat = Sts2State.Combat;
-        if (me == null || combat == null || !Sts2State.IsPlayerTurn) return null;
+        if (me == null || combat == null || !Sts2State.IsYourTurn) return null; // none in an extra turn others take: you can't play a card in it (decision #927)
         var hand = Sts2State.Hand(me);
         FreeCards.Observe(me, hand);
         if (hand.Count == 0) return null;

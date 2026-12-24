@@ -501,7 +501,7 @@ public enum HookFact
     OwnerEnergy,
     /// <summary>The owner is dead (base.Owner.IsDead): a player who died, an enemy with no HP left.</summary>
     OwnerDead,
-    /// <summary>The players' turn number this turn (base.Owner.PlayerCombatState.TurnNumber: SimState.TurnNumber).</summary>
+    /// <summary>The owner's turn number this turn (base.Owner.PlayerCombatState.TurnNumber: SimState.TurnNumberOf).</summary>
     TurnNumber,
     /// <summary>The fight's round (combatState.RoundNumber, base.Owner.CombatState.RoundNumber: SimState.RoundNumber).</summary>
     RoundNumber,
@@ -745,7 +745,8 @@ public enum HookFact
     CreatureMaxHp,
     /// <summary>
     /// The phase of the hook's player's turn (player.PlayerCombatState.Phase, the game's PlayerTurnPhase by its number: decision #436), as the
-    /// simulation stands: the enemies' turn None, a projected turn's start Start, the turn's end's auto-plays AutoPostPlay, else Play.
+    /// simulation stands: the enemies' turn None, a projected turn's start Start, the turn's end's auto-plays AutoPostPlay, else Play; Start through the
+    /// whole of an extra turn others take (decision #927).
     /// </summary>
     TurnPhase,
     /// <summary>

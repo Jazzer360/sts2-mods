@@ -92,7 +92,7 @@ public static partial class SimEngine
         state.SideStarting = TurnSide.Players;
         state.HandLeftOut = true;
         // An extra turn is the same round's (CombatManager.SwitchSides), and adds to the turn count of the players taking it alone (decision #906).
-        if (state.TurnIsFor(Who.You)) state.TurnNumber++;
+        TurnNumbersMoveOn(state);
         if (state.ExtraTurnPlayers == null) state.RoundNumber++;
         TurnCountsStartOver(state);
         PlayerTurnCountsMoveOn(state);
@@ -115,6 +115,20 @@ public static partial class SimEngine
         state.PowersAsTurnStarted = PowersAsTheyStand(state);
         YourTurnStartGaps(state);
         TurnsSkippedCodeHeard(state, (name, enemyOwner) => SimModels.YourTurnStartSkipped(name, enemyOwner) is { } gap ? (gap.Tells, gap.PowerTold, gap.NotIntoTheDeck, gap.About) : null, "turn's-start code");
+    }
+
+    /// <summary>The turn number of each player taking the turn that starts goes up (CombatManager.SwitchSides: PlayerCombatState.IncrementTurnNumber).</summary>
+    private static void TurnNumbersMoveOn(SimState state)
+    {
+        if (state.TeammateTurnNumbers == null && state.ExtraTurnPlayers == null)
+        {
+            state.TurnNumber++;
+            return;
+        }
+        var numbers = new int[state.Teammates.Count];
+        for (var i = 0; i < numbers.Length; i++) numbers[i] = state.TurnNumberOf(Who.Teammate(i)) + (state.TurnIsFor(Who.Teammate(i)) ? 1 : 0);
+        if (state.TurnIsFor(Who.You)) state.TurnNumber++;
+        state.TeammateTurnNumbers = Array.TrueForAll(numbers, number => number == state.TurnNumber) ? null : numbers;
     }
 
     /// <summary>

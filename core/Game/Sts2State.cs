@@ -86,7 +86,26 @@ public static class Sts2State
         // Between the two end-of-turn phases (multiplayer waits for every player's ReadyToBeginEnemyTurnAction)
         // neither flag is set, but the end-of-turn effects have run: the player stays in the End phase until the
         // enemy turn starts (PlayerTurnPhase.End).
-        && Me?.PlayerCombatState?.Phase is not (PlayerTurnPhase.AutoPostPlay or PlayerTurnPhase.End);
+        && PhaseOfTheTurn(Me, combat) is not (PlayerTurnPhase.AutoPostPlay or PlayerTurnPhase.End);
+
+    /// <summary>
+    /// It's the players' turn and you take part in it: false through an extra turn only others take, when the game lets you play no card
+    /// (NPlayerHand.AreCardActionsAllowed), though a potion yes (NPotionPopup.RefreshButtons asks only whose side's turn it is).
+    /// </summary>
+    public static bool IsYourTurn => IsPlayerTurn && Me is { } me && CombatManager.Instance.IsPartOfPlayerTurn(me);
+
+    /// <summary>
+    /// The phase the players' turn is in: yours, or, in an extra turn only others take, theirs: yours stays Start then, from the turn's start to past its
+    /// end (CombatManager.StartTurn and EndPlayerTurnPhaseOneInternal move on only the players taking it).
+    /// </summary>
+    internal static PlayerTurnPhase? PhaseOfTheTurn(Player? me, CombatState combat)
+    {
+        if (me == null || CombatManager.Instance.IsPartOfPlayerTurn(me)) return me?.PlayerCombatState?.Phase;
+        var allies = combat.Allies;
+        for (var i = 0; i < allies.Count; i++)
+            if (allies[i].Player is { } other && CombatManager.Instance.IsPartOfPlayerTurn(other)) return other.PlayerCombatState?.Phase;
+        return me.PlayerCombatState?.Phase;
+    }
 
     public static int TurnNumber => Me?.PlayerCombatState?.TurnNumber ?? 0;
 

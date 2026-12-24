@@ -3390,7 +3390,7 @@ public sealed class RegretCard : CardListener
 public sealed class UnceasingTop : RelicProc
 {
     public override IEnumerable<SimState> AfterHandEmptied(SimState state, int owner, int player) =>
-        player == owner && SimEngine.TurnPhaseOf(state) is SimTurnPhase.AutoPrePlay or SimTurnPhase.Play or SimTurnPhase.AutoPostPlay
+        player == owner && SimEngine.TurnPhaseOf(state, player) is SimTurnPhase.AutoPrePlay or SimTurnPhase.Play or SimTurnPhase.AutoPostPlay
             ? Cause(Fire(state, owner), CardEvent.Drawn, count: 1, owner)
             : One(state);
 }

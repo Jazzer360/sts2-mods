@@ -135,7 +135,7 @@ Who takes an extra turn as the players' turn is over (decision #319): each playe
   simulator: SimEngine.ExtraTurns, SimEngine.ExtraTurnSource
 The extra turns a projection's players take before the enemies act (decision #906): each one's source told, then the start and end of a turn of theirs alone, the same round, no enemy rolling, asked again as it ends
   game: CombatManager.SwitchFromPlayerToEnemySide, CombatManager.SwitchSides, CombatManager.StartTurn, CombatManager.EndPlayerTurnPhaseOneInternal, Hook.AfterTakingExtraTurn, Hook.ShouldTakeExtraTurn
-  simulator: SimEngine.TakeExtraTurns, SimEngine.ExtraTurnTakers, SimEngine.ExtraTurnStarts
+  simulator: SimEngine.TakeExtraTurns, SimEngine.ExtraTurnTakers, SimEngine.ExtraTurnStarts, SimEngine.TurnNumbersMoveOn
 The bonuses the players' next turn's start pays, judged on the turn's outcome (decision #483): each listener's for its owner asked as the players' turn is over, its condition as it stands then (the next turn's start's stores before it put in place), or the extra turn the ask just gave it
   game: CombatManager.StartTurn, CombatManager.SetupPlayerTurn, Hook.ModifyHandDraw
   simulator: SimEngine.NextTurnPayouts

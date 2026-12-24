@@ -71,7 +71,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             _lastHistoryCount = _history.Entries.Count();
             _lastTurn = Sts2State.TurnNumber;
             _lastRound = Sts2State.Combat?.RoundNumber ?? _lastRound;
-            if (Sts2State.Me is { } me) _lastTurns = TurnsOf(me, live.Teammates);
+            if (Sts2State.Me is { } me) _lastTurns = TurnEndModel.TurnsOf(me, live.Teammates);
         }
         catch (Exception ex)
         {
@@ -765,14 +765,6 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     private int _lastTurns, _frozenTurns;
     private IReadOnlyList<Player> _frozenTeammates = Array.Empty<Player>();
 
-    /// <summary>Your turn number and these teammates', added up (no list of the game's made: it's read every frame).</summary>
-    private static int TurnsOf(Player me, IReadOnlyList<Player> teammates)
-    {
-        var turns = me.PlayerCombatState?.TurnNumber ?? 0;
-        for (var i = 0; i < teammates.Count; i++) turns += teammates[i].PlayerCombatState?.TurnNumber ?? 0;
-        return turns;
-    }
-
     /// <summary>The projection's enemies alive as it was frozen, with their simulator ids.</summary>
     private Dictionary<MegaCrit.Sts2.Core.Entities.Creatures.Creature, int> _aliveAtFreeze = new();
 
@@ -978,6 +970,9 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     /// <summary>As your turn ends: your relics with a bonus your next turn's start pays, watched for their flash.</summary>
     private void WatchBonuses(Player me)
     {
+        // An extra turn others took ends with your next turn still to come: the bonuses due then are this forecast's from here (decision #927).
+        foreach (var (relic, _, _, _) in _bonusDue ?? new())
+            Telemetry.DevEvents.Post(new Telemetry.CheckSkipped(Telemetry.Audits.Forecast, _frozenTurn, SkipReason.ExtraTurnOfOthersFirst.Under("next turn's bonus"), relic.GetType().Name) { Unknown = _bonusUnknown });
         StopWatchingBonuses();
         foreach (var relic in me.Relics)
         {
@@ -1093,7 +1088,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         // Your turn ended (or you died) before its play began: the rolled moves' intents held for it are never read (decision #869).
         if (!playerTurn && _wasPlayerTurn) DropIntentsDue(SkipReason.ProjectionPlayNeverBegan);
         var teammateAlive = HasFrozen && _timing.YouDied && TeammateAlive(me);
-        if (_timing.Due(HasFrozen, teammateAlive, playerTurn, HasFrozen ? TurnsOf(me, _frozenTeammates) : 0, _frozenTurns) != ForecastCheckTiming.Check.NotYet)
+        if (_timing.Due(HasFrozen, teammateAlive, playerTurn, HasFrozen ? TurnEndModel.TurnsOf(me, _frozenTeammates) : 0, _frozenTurns) != ForecastCheckTiming.Check.NotYet)
             CheckFrozen(history, me, youDied: _timing.YouDied);
         if (playerTurn)
         {
@@ -1113,7 +1108,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             _lastHistoryCount = history.Entries.Count();
             _lastTurn = Sts2State.TurnNumber;
             _lastRound = Sts2State.Combat?.RoundNumber ?? _lastRound;
-            if (_last != null) _lastTurns = TurnsOf(me, _last.Teammates);
+            if (_last != null) _lastTurns = TurnEndModel.TurnsOf(me, _last.Teammates);
         }
         else if (_wasPlayerTurn && _last == null)
         {

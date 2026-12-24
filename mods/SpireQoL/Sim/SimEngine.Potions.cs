@@ -34,10 +34,11 @@ public static partial class SimEngine
     /// <summary>
     /// The phase of the players' turn as the simulation stands (PlayerCombatState.Phase, HookFact.TurnPhase: decision #436): their next turn starting in a
     /// projection Start (its auto-pre-play phase's check isn't told: the hand is left out), the enemies' turn None, the players' turn's end End, the turn
-    /// end's auto-plays AutoPostPlay, else Play.
+    /// end's auto-plays AutoPostPlay, else Play. In an extra turn others take, a player's stays Start from its start to its end (CombatManager.StartTurn sets
+    /// everyone's; only the players taking it go on from there, and only theirs move on as it ends: decision #927).
     /// </summary>
-    internal static SimTurnPhase TurnPhaseOf(SimState state) =>
-        state.SideStarting == TurnSide.Players ? SimTurnPhase.Start
+    internal static SimTurnPhase TurnPhaseOf(SimState state, int player) =>
+        state.SideStarting == TurnSide.Players || !state.TurnIsFor(player) ? SimTurnPhase.Start
         : state.SideEnding == TurnSide.Players ? SimTurnPhase.End
         : state.EnemiesSideNow ? SimTurnPhase.None
         : state.EndOfTurnNow ? SimTurnPhase.AutoPostPlay

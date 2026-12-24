@@ -5093,7 +5093,7 @@ public sealed class ReadModel : SimModel
                 args.State.Unmodelled ??= $"the HP of {rolled.Name} is a roll, and {Name} is told how much it changed";
                 return 0m;
             };
-            case HookFact.TurnPhase: return (in HookArgs args) => (int)SimEngine.TurnPhaseOf(args.State);
+            case HookFact.TurnPhase: return (in HookArgs args) => (int)SimEngine.TurnPhaseOf(args.State, args.Player);
             case HookFact.CreatureMaxHp:
             {
                 var creature = CreatureNamed(fact);
@@ -5137,7 +5137,7 @@ public sealed class ReadModel : SimModel
             case HookFact.HasApplier: return (in HookArgs args) => ApplierOf(in args) != Who.None ? 1m : 0m;
             case HookFact.ApplierIsPlayer: return (in HookArgs args) => Who.IsPlayer(ApplierOf(in args)) ? 1m : 0m;
             case HookFact.PlayIsAppliers: return (in HookArgs args) => args.Play is { } play && ApplierOf(in args) is var applier && applier != Who.None && play.Owner == applier ? 1m : 0m;
-            case HookFact.TurnNumber: return (in HookArgs args) => args.State.TurnNumber + (args.NextTurn ? 1 : 0);
+            case HookFact.TurnNumber: return (in HookArgs args) => args.State.TurnNumberOf(args.Owner) + (args.NextTurn ? 1 : 0);
             // The next turn (a payout there) is the next round's.
             case HookFact.RoundNumber: return (in HookArgs args) => args.State.RoundNumber + (args.NextTurn ? 1 : 0);
             case HookFact.OwnerDead: return (in HookArgs args) => (Who.IsPet(args.Owner) ? SimEngine.PetHp(args.State, args.Owner) <= 0

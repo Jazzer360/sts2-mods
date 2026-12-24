@@ -202,6 +202,9 @@ internal static class BoardProbe
     private static void AddPlayer(ref HashCode hashCode, Player player)
     {
         if (player.PlayerCombatState is not { } pcs) return;
+        // Whose turn it is: an extra turn only some players take raises their numbers alone, and what its end does is theirs (decision #927).
+        hashCode.Add(pcs.TurnNumber);
+        hashCode.Add(CombatManager.Instance?.IsPartOfPlayerTurn(player));
         hashCode.Add(pcs.Energy);
         hashCode.Add(pcs.Stars);
         if (Arrows != null) hashCode.Add(Arrows(pcs));

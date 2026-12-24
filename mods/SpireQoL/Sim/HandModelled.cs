@@ -179,7 +179,7 @@ public static class HandModelled
             new[] { "SimEngine.ExtraTurns", "SimEngine.ExtraTurnSource" },
             new[] { "CombatManager.SwitchFromPlayerToEnemySide", "Hook.ShouldTakeExtraTurn" }),
         new("The extra turns a projection's players take before the enemies act (decision #906): each one's source told, then the start and end of a turn of theirs alone, the same round, no enemy rolling, asked again as it ends",
-            new[] { "SimEngine.TakeExtraTurns", "SimEngine.ExtraTurnTakers", "SimEngine.ExtraTurnStarts" },
+            new[] { "SimEngine.TakeExtraTurns", "SimEngine.ExtraTurnTakers", "SimEngine.ExtraTurnStarts", "SimEngine.TurnNumbersMoveOn" },
             new[] { "CombatManager.SwitchFromPlayerToEnemySide", "CombatManager.SwitchSides", "CombatManager.StartTurn", "CombatManager.EndPlayerTurnPhaseOneInternal", "Hook.AfterTakingExtraTurn", "Hook.ShouldTakeExtraTurn" }),
         new("The bonuses the players' next turn's start pays, judged on the turn's outcome (decision #483): each listener's for its owner asked as the players' turn is over, its condition as it stands then (the next turn's start's stores before it put in place), or the extra turn the ask just gave it",
             new[] { "SimEngine.NextTurnPayouts" },

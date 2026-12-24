@@ -385,12 +385,12 @@ public sealed class TurnEndModel
         var combat = Sts2State.Combat;
         if (Compute() is { } forecast)
         {
-            _shown = (forecast, combat, Sts2State.TurnNumber);
+            _shown = (forecast, combat, TurnsOf(Sts2State.Me, forecast.Teammates));
             _waitingSince = 0;
             forecast.Waiting = false;
             return forecast;
         }
-        if (_shown is { } modelCombat && combat != null && ReferenceEquals(modelCombat.Combat, combat) && modelCombat.Turn == Sts2State.TurnNumber)
+        if (_shown is { } modelCombat && combat != null && ReferenceEquals(modelCombat.Combat, combat) && modelCombat.Turns == TurnsOf(Sts2State.Me, modelCombat.Model.Teammates))
         {
             var frame = Godot.Engine.GetProcessFrames();
             if (frame != _heldFrame)
@@ -412,8 +412,19 @@ public sealed class TurnEndModel
     /// <summary>This is a held forecast (Shown) waiting on a newer result past ShownWaitMs.</summary>
     public bool Waiting { get; private set; }
 
-    private static (TurnEndModel Model, MegaCrit.Sts2.Core.Combat.ICombatState? Combat, int Turn)? _shown;
+    private static (TurnEndModel Model, MegaCrit.Sts2.Core.Combat.ICombatState? Combat, int Turns)? _shown;
     private static ulong _heldFrame = ulong.MaxValue;
+
+    /// <summary>
+    /// Your turn number and these teammates', added up (no list of the game's made: it's read every frame): one turn from the next, an extra turn included,
+    /// which raises only the numbers of the players taking it (decision #912).
+    /// </summary>
+    internal static int TurnsOf(Player? me, IReadOnlyList<Player> teammates)
+    {
+        var turns = me?.PlayerCombatState?.TurnNumber ?? 0;
+        for (var i = 0; i < teammates.Count; i++) turns += teammates[i].PlayerCombatState?.TurnNumber ?? 0;
+        return turns;
+    }
     private static int _heldFrames;
 
     /// <summary>Frames that showed a held forecast since the last call (the combat summary).</summary>

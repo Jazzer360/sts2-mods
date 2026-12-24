@@ -83,6 +83,7 @@ public static partial class SimEngine
     {
         foreach (var player in state.PlayerIds)
         {
+            if (!state.TurnIsFor(player)) continue; // an extra turn's end: its players' hands alone (decision #927)
             var simPlayer = state.Player(player);
             // Its cards' single-turn flags cleared after the flush (EndOfTurnCleanup), whatever it flushed: Havoc's on your exhaust pile's cards (decision #825).
             if (state.TakesPart(player) && simPlayer is { Died: false }) ExhaustFlagsCleared(state, player);
@@ -157,7 +158,8 @@ public static partial class SimEngine
     /// <summary>
     /// The players no turn's end comes to (decision #487), as the players' turn would end, kept in the branch (SimState.Payouts, SimKeys.NoTurnEnd):
     /// every player where the fight is over (CombatManager's CheckWinCondition after the play ends the combat before EndPlayerTurnPhaseOne's
-    /// Hook.BeforeSideTurnEnd, both branches: decision #301), and a player out of the fight (dead: their relics and powers hear no hook). A payout of
+    /// Hook.BeforeSideTurnEnd, both branches: decision #301), a player out of the fight (dead: their relics and powers hear no hook), and one not taking the
+    /// extra turn that ends (decision #927). A payout of
     /// the turn's end (decision #239: Orichalcum's block, Cloak Clasp's, Hailstorm's damage) is neither given up nor set up for them there
     /// (ReadModel.PaidWhere), as a bonus of a next turn that doesn't come isn't (decision #483). One whose hook is asked once the turn's end has won the
     /// fight is the same (ReadModel.TurnEnd: SimKeys.NotAtStake).
@@ -166,7 +168,7 @@ public static partial class SimEngine
     {
         var over = FightOver(state);
         foreach (var player in state.PlayerIds)
-            if (over || state.Player(player) is not { Died: false, Hp: > 0 }) state.Payouts = state.Payouts.With(SimKeys.NoTurnEnd(player), 1);
+            if (over || !state.TurnIsFor(player) || state.Player(player) is not { Died: false, Hp: > 0 }) state.Payouts = state.Payouts.With(SimKeys.NoTurnEnd(player), 1);
     }
 
     /// <summary>

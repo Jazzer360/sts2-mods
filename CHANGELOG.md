@@ -10,6 +10,8 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 In multiplayer, a teammate's Stampede or Simpleton no longer turns your predictions into a `?`: every card their hand could hold is followed.
 
 #### Fixed
+- Multiplayer: in an extra turn only some players take (The Hanged Man, Ambergris, Pael's Eye), Incoming Damage, Teammate Incoming Damage and the Death Skull run its end for those players alone, as the game does. In a teammate's extra turn your Plating, orbs, cards in hand and end-of-turn relics counted a second time, and in yours theirs did; your hand also kept its tabs and lethal tags in a turn you can't play a card in.
+- Multiplayer: a teammate's relic that counts turns (Stone Calendar) goes by their own turn number, which isn't yours once one of you has had an extra turn.
 - A card's prediction no longer fails now and then with an error (its tabs and Play Preview missing until the next change on the board): the searches of a card's targets run at the same time from one board, and one could read what another was just writing down on it.
 - The creatures an enemy's death brings in are predicted in the slot the game puts them in (the Phrog Parasite's Wrigglers, the next Axebot, Surprise's gremlins), where the prediction didn't know it; the forecast check no longer reports a mismatch when an enemy's poison or your turn's end kills one.
 - The card relic check no longer reports an egg as wrong when a card reward's card came already upgraded: the egg upgrades it as it's offered, and has nothing left to change as the card joins your deck. The tags and icons shown were right.

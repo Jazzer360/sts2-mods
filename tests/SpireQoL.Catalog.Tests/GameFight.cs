@@ -72,6 +72,19 @@ internal sealed class GameFight
         return new PutBack(() => field.SetValue(manager, before));
     }
 
+    /// <summary>
+    /// The fight inside an extra turn these players take (CombatTurnState.PlayersTakingExtraTurn, with their turn numbers raised as CombatManager.SwitchSides
+    /// does), in an <see cref="InProgress"/> fight; none: an ordinary turn, every player's.
+    /// </summary>
+    public static void ExtraTurnOf(params Player[] taking)
+    {
+        var turnState = typeof(CombatManager).GetField("_turnState", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(CombatManager.Instance)!;
+        var players = (List<Player>)turnState.GetType().GetProperty("PlayersTakingExtraTurn")!.GetValue(turnState)!;
+        players.Clear();
+        players.AddRange(taking);
+        foreach (var player in taking) player.PlayerCombatState!.IncrementTurnNumber();
+    }
+
     private sealed class PutBack(Action putBack) : IDisposable
     {
         public void Dispose() => putBack();

@@ -160,6 +160,8 @@ public sealed partial class SkipReason
     public static readonly SkipReason AimedAtTeammate = Gap("aimed at a teammate; the simulator applies it to you", AimedAtTeammateItem);
     public static readonly SkipReason StaleTabs = Gap("its tabs were computed before another play finished", StaleTabsItem);
     public static readonly SkipReason ExtraTurn = Gap("an extra turn (where your turn's end stopped can't be read from the fight's log)", ExtraTurnItem);
+    // Held at the end of that extra turn instead: the bonus is paid as your own next turn starts, after it (decision #927).
+    public static readonly SkipReason ExtraTurnOfOthersFirst = NothingToCheck("an extra turn others took came first", "the forecast as that turn ended is held to it instead");
     public static readonly SkipReason ExtraTurnEnemiesActed = Gap("an extra turn forecast, and the enemies acted (not modelled)", ExtraTurnItem);
 
     // Multiplayer.

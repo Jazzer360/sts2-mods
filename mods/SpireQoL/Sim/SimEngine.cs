@@ -2361,7 +2361,8 @@ public static partial class SimEngine
         // Your turn is over: block gained now (the auto-played card's, Daughter of the Wind's on it) is end-of-turn block in the
         // Incoming Damage breakdown, as the forecast check counts it.
         branches.Do(branch => branch.EndOfTurnNow = true);
-        foreach (var player in branches.States[0].PlayerIds) AutoPostPlayOf(branches, player);
+        foreach (var player in branches.States[0].PlayerIds)
+            if (branches.States[0].TurnIsFor(player)) AutoPostPlayOf(branches, player); // an extra turn's end: its players' alone (decision #927)
     }
 
     /// <summary>One player's auto-plays.</summary>
@@ -2668,7 +2669,8 @@ public static partial class SimEngine
         else EndOfTurnSteps(branches);
         branches.Do(branch =>
         {
-            (branch.EndOfTurnNow, branch.SideEnding) = (false, TurnSide.None);
+            // An extra turn is over once its end has run, before each player is asked for another (SwitchFromPlayerToEnemySide clears PlayersTakingExtraTurn).
+            (branch.EndOfTurnNow, branch.SideEnding, branch.ExtraTurnPlayers) = (false, TurnSide.None, null);
             ExtraTurns(branch);
             NextTurnPayouts(branch);
             branch.BlockAtEnemyTurn = branch.You.Block;

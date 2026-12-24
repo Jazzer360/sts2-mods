@@ -140,6 +140,22 @@ public static partial class SimAdapter
         catch (Exception exception) when (exception is InvalidOperationException or NullReferenceException) { return null; }
     }
 
+    /// <summary>
+    /// Whose turn the players' is (decision #927): the players taking the extra turn under way (CombatManager.PlayersTakingExtraTurn, asked of each by
+    /// IsPartOfPlayerTurn; null where every one takes it, or none: the enemies' turn), and each teammate's own turn number where one isn't yours. Everyone
+    /// sees both: the End Turn button lets only its players act and shows the others as ready, and the extra turn's source is on its player's belt or powers.
+    /// </summary>
+    internal static void FillTurnTakers(SimState state, Player me, IReadOnlyList<Player> mates)
+    {
+        if (mates.Count == 0) return;
+        var taking = new List<int>();
+        if (CombatManager.Instance.IsPartOfPlayerTurn(me)) taking.Add(Who.You);
+        for (var i = 0; i < mates.Count; i++) if (CombatManager.Instance.IsPartOfPlayerTurn(mates[i])) taking.Add(Who.Teammate(i));
+        if (taking.Count > 0 && taking.Count <= mates.Count) state.ExtraTurnPlayers = taking.ToArray();
+        var numbers = mates.Select(mate => mate.PlayerCombatState?.TurnNumber ?? state.TurnNumber).ToArray();
+        if (numbers.Any(number => number != state.TurnNumber)) state.TeammateTurnNumbers = numbers;
+    }
+
     private static SimState BuildFromGame(Player me, ICombatState combat, out Dictionary<Creature, int> ids, bool pileAutoPlays)
     {
         var idMap = new BoardIds { You = me, Teammates = Teammates(me, combat) };
@@ -291,6 +307,7 @@ public static partial class SimAdapter
             teamCreatures.Add(creature);
             if (i < myIndex) state.TeammatesBeforeMe++;
         }
+        FillTurnTakers(state, me, mates);
         // The pets the simulator keeps (each player's Osty, the Wuppy relic's): their powers' values under the pet's own id, as a player's are; one
         // that keeps numbers of its own makes the state unknown (TRACKER §22 "Pets, the rest": SimEngine.FieldsOf keeps none for a pet).
         foreach (var player in players)

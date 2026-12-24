@@ -2159,6 +2159,19 @@ public sealed class SimState
     /// </summary>
     public int RoundNumber { get => _board.RoundNumber; set { if (value != _board.RoundNumber) BoardToChange().RoundNumber = value; } }
     /// <summary>
+    /// Each teammate's own turn number, in Teammates' order, where one's isn't yours (decision #927: an extra turn raises only the numbers of the players
+    /// taking it, so from then on they differ); null: every one's is yours (TurnNumber).
+    /// </summary>
+    public int[]? TeammateTurnNumbers { get => _board.TeammateTurnNumbers; set { if (value != _board.TeammateTurnNumbers) BoardToChange().TeammateTurnNumbers = value; } }
+    /// <summary>A creature's owner's turn number (PlayerCombatState.TurnNumber): a teammate's own where it differs, else yours.</summary>
+    public int TurnNumberOf(int owner)
+    {
+        var numbers = TeammateTurnNumbers;
+        if (numbers == null || owner == Who.You) return TurnNumber;
+        for (var i = 0; i < numbers.Length; i++) if (Who.Teammate(i) == owner) return numbers[i];
+        return TurnNumber;
+    }
+    /// <summary>
     /// The run is on the Dread ascension (AscensionHelper.IsDread, read from the game: beta only, decision #163), which a monster's code asks (Ceremonial
     /// Beast's RitualAmount, as Plow stuns it: decision #275). A player knows it. Constant in a simulation.
     /// </summary>
@@ -2276,10 +2289,11 @@ public sealed class SimState
     /// </summary>
     internal TurnSide SideStarting;
     /// <summary>
-    /// The players taking the extra turn a projection is in (CombatManager's PlayersTakingExtraTurn, decision #906), from its start to its end: they alone
-    /// start and end it, without their pets (StartTurn's creaturesStartingTurn). Null in every other turn, which every player of the side takes. Shared, never changed.
+    /// The players taking the extra turn under way (CombatManager's PlayersTakingExtraTurn), until its end has run: the board's, read by the adapter
+    /// (decision #927), or one a projection is in (decision #906). They alone start and end it, without their pets (StartTurn's creaturesStartingTurn). Null
+    /// in every other turn, which every player of the side takes. Shared, never changed.
     /// </summary>
-    internal int[]? ExtraTurnPlayers;
+    public int[]? ExtraTurnPlayers;
     /// <summary>The player is among those the players' turn under way is for: everyone, but in an extra turn those taking it.</summary>
     internal bool TurnIsFor(int player) => ExtraTurnPlayers == null || Array.IndexOf(ExtraTurnPlayers, player) >= 0;
     /// <summary>
@@ -2645,6 +2659,7 @@ public sealed class SimState
         public int? EncounterSlots;
         public MainRule MainRules;
         public int TurnNumber, RoundNumber, TeammatesBeforeMe;
+        public int[]? TeammateTurnNumbers;
 
         public BoardFacts Copy() => (BoardFacts)MemberwiseClone();
     }

@@ -34,7 +34,7 @@ public class SimTeammateParityTests
         new object[] { "Ethereal and Forgotten Soul" },
     };
 
-    private static void Setup(string name, SimState state, int id)
+    internal static void Setup(string name, SimState state, int id)
     {
         var player = state.MutablePlayer(id);
         player.OrbCapacity = 3;

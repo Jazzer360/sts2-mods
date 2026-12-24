@@ -29,8 +29,7 @@ public static partial class SimEngine
                 return;
             }
             phase(() => ExtraTurnStarts(branches, takers));
-            phase(() => EndOfTurn(branches));
-            foreach (var state in branches.States) state.ExtraTurnPlayers = null;
+            phase(() => EndOfTurn(branches)); // which ends it (ExtraTurnPlayers)
         }
     }
 

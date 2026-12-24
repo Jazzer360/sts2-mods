@@ -50,7 +50,7 @@ public sealed class ShuffleWarningFeature : IFeature, IFrameFeature
     public void OnFrame(OverlayHost host)
     {
         var me = Sts2State.Me;
-        if (me == null || !Sts2State.IsPlayerTurn) return;
+        if (me == null || !Sts2State.IsYourTurn) return;
         if (Sts2State.DiscardPileCount(me) == 0) return;
 
         var combat = Sts2State.Combat;
