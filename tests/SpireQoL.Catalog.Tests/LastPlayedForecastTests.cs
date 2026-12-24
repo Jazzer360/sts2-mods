@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Monsters;
+using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.MonsterMoves.MonsterMoveStateMachine;
 using SpireQoL.Sim;
@@ -139,6 +140,23 @@ public sealed class LastPlayedForecastTests : IDisposable
     }
 
     [Fact]
+    public void AnAttackStampedePlaysFromYourHandIsTheOneReplayed()
+    {
+        HistoryCourse(_fight.Me);
+        Played<StrikeSilent>();
+        ModelDb.Power<StampedePower>().ToMutable().ApplyInternal(_fight.Me.Creature, amount: 1);
+        InHand<Neutralize>();
+        // Neutralize goes from your hand as your turn ends: 1 Weak for this turn, and its copy's for the next.
+        Assert.Equal("12 | 19 | 22", Turns());
+        InHand<Neutralize>();
+        Assert.Equal("12 | 19 | 22", Turns()); // either copy: the same card
+        InHand<StrikeSilent>();
+        Assert.Contains(SimEngine.ReplayApart, Turns()); // one or the other: a roll
+    }
+
+    private void InHand<T>() where T : CardModel => PileType.Hand.GetPile(_fight.Me).AddInternal(_fight.Combat.CreateCard(ModelDb.Card<T>(), _fight.Me));
+
+    [Fact]
     public void EveryAttackIsReplayedOrSaysWhyNot()
     {
         HistoryCourse(_fight.Me);
@@ -164,11 +182,19 @@ public sealed class LastPlayedForecastTests : IDisposable
                 Assert.True(play.Card!.Card is { Dupe: true, ExhaustsSelf: false }, name);
                 Assert.DoesNotContain(play.After, action => action is CardEventAction { Event: CardEvent.Exhausted });
             }
-            if (replay.Card.Plays.All(play => SimEngine.AsksWhatIsLeftOut(play) == null)) replayed.Add(name);
+            if (replay.Card.Plays.All(play => SimEngine.WaysItMayGo(play, replay, out _).Asked == null)) replayed.Add(name);
         }
         Assert.Empty(unread);
-        // Followed: hits, block, powers, draws and what the simulator counts itself; not: an X cost, cards of your hand or piles, a number worked out as the board is read, Osty.
-        Assert.Superset(new HashSet<string> { nameof(Bash), nameof(BodySlam), nameof(PommelStrike), nameof(SwordBoomerang), nameof(Neutralize), nameof(Rampage) }, replayed.ToHashSet());
-        Assert.Empty(replayed.Intersect(new[] { nameof(Whirlwind), nameof(FiendFire), nameof(PerfectedStrike), nameof(Snap) }));
+        // Followed: hits, block, powers, draws and what the simulator counts itself; what only moves cards between your hand and piles (Headbutt, Photon Cut), orbs and
+        // arrows (Ball Lightning, Sky Shot), a test of a kill (Feed), and hits or damage a number then decides, where nothing on the board counts them
+        // (Whirlwind's X, Perfected Strike's Strikes).
+        Assert.Superset(new HashSet<string>
+        {
+            nameof(Bash), nameof(BodySlam), nameof(PommelStrike), nameof(SwordBoomerang), nameof(Neutralize), nameof(Rampage),
+            nameof(Headbutt), nameof(PhotonCut), nameof(BallLightning), nameof(Feed), nameof(Whirlwind), nameof(PerfectedStrike),
+        }, replayed.ToHashSet());
+        // Not: Osty's, what a card exhausted or discarded may do, the card it draws, a power or block of a number worked out on this board, what it turns into.
+        Assert.Empty(replayed.Intersect(new[] { nameof(FiendFire), nameof(DaggerThrow), nameof(Pillage), nameof(Misery), nameof(Snap), nameof(MourningBlow) }));
+        Assert.InRange(replayed.Count, 200, int.MaxValue); // most of them: a reader that lost its way would leave them unknown without a word
     }
 }

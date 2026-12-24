@@ -165,6 +165,7 @@ public class SimKeyCoverageTests
             return new List<(int, int)>((IReadOnlyList<(int Taken, int OstyTaken)>?)original ?? Array.Empty<(int, int)>()) { (3, 1) };
         if (type == typeof(IReadOnlyList<SimLastPlay>))
             return new[] { new SimLastPlay(new HistoryQuery(HistoryKind.CardPlayFinished, HistoryScope.LastPlayerTurn, HistoryWhose.Owner), new SimReplay(Card: null, "probe"), SimReplay.None) };
+        if (type == typeof(IReadOnlyList<SimReplayAhead>)) return new[] { new SimReplayAhead(new SimHandCard { Id = 7 }, SimReplay.None) };
         if (type == typeof(IReadOnlyList<SimDrawCard>)) return new List<SimDrawCard>((IReadOnlyList<SimDrawCard>?)original ?? Array.Empty<SimDrawCard>()) { new("probe") };
         if (type == typeof(IReadOnlyList<(string Monster, double Chance)>))
             return new List<(string, double)>((IReadOnlyList<(string Monster, double Chance)>?)original ?? Array.Empty<(string, double)>()) { ("Probebot", 0.5) };

@@ -135,7 +135,8 @@ public static class HandModelled
             new[] { "SimEngine.AutoPlayFromDraw", "SimEngine.TakeFromDraw", "SimEngine.EveryReservedTaken", "SimEngine.SettleReserved", "SimEngine.PlayNextTaken", "SimEngine.PlayOneOf", "SimEngine.PlayGroupInAnyOrder", "SimEngine.Commute", "SimEngine.BuiltFromPile", "SimEngine.AutoPlayTop", "SimEngine.UnbuiltFromPile", "SimEngine.PlayFromPile", "SimEngine.AutoPlayDrawn", "SimEngine.InvincibleFromPile", "SimEngine.AutoPlayFromHand", "SimEngine.PlayPicked", "SimEngine.AutoPlayUnseen", "SimEngine.UnseenOptions", "SimEngine.UnseenChanged", "SimEngine.Picked", "SimEngine.AutoPostPlay", "SimEngine.AutoPostPlayOf",
                 "SimEngine.RunAutoPlayCards", "SimEngine.AutoPlayRandom", "SimEngine.AutoPlayListed", "SimEngine.ListCards", "SimEngine.PlayFromHand", "SimEngine.PlayFromExhaust",
                 "SimEngine.LeavesHandUnplayed", "SimEngine.UnplayedToResultPile", "SimEngine.ExhaustsUnplayed", "SimEngine.UnplayedExhaustHeard", "SimEngine.UnplayedIntoDiscardPile",
-                "SimEngine.HandCardIntoExhaustPile", "SimEngine.AtAnyTarget", "SimEngine.AutoPlayLastPlayed", "SimEngine.AsksWhatIsLeftOut", "SimEngine.AskedIn", "SimEngine.Asked", "SimEngine.FollowedThere",
+                "SimEngine.HandCardIntoExhaustPile", "SimEngine.AtAnyTarget", "SimEngine.AutoPlayLastPlayed", "SimEngine.WaysItMayGo", "SimEngine.WithoutLeftOut", "SimEngine.LeavesOut", "SimEngine.Bounds", "SimEngine.OnlyAttacks", "SimEngine.FollowedAlike", "SimEngine.OrbsOrArrowsApart", "SimEngine.AsksOrbsOrArrows", "SimEngine.AsksThem", "SimEngine.AsksThemIn", "SimEngine.AsksOstyIn", "SimEngine.AsksItsNumbers", "SimEngine.AsksItsHits",
+                "SimEngine.KeepReplayAhead", "SimEngine.AskedIn", "SimEngine.Asked", "SimEngine.FollowedThere",
                 "SimEngine.NoteLastPlay", "SimEngine.LastPlaysMoveOn", "SimEngine.SharedLastPlays", "SimEngine.AimedAtNoOne", "SimEngine.AimedAtAPlayer", "SimEngine.UnseenCostsChanged" },
             new[] { "CardPileCmd.AutoPlayFromDrawPile", "CardCmd.AutoPlay", "CardModel.CreateDupe", "CardModel.MoveToResultPileWithoutPlaying", "CardPileCmd.RemoveFromCombat", "Hook.BeforeCardAutoPlayed", "Hook.AfterAutoPostPlayPhaseEntered", "IAmInvincible.AfterAutoPostPlayPhaseEntered" }),
         new("Orbs: the slots, a channel into them (the front one evoked when they're full), an evoke out of them, the passives' order at the turn's end, " +
@@ -260,5 +261,6 @@ public static class HandModelled
         "SimEngine.AsksAnHpRange", "SimEngine.AsksTheHpRange", "SimEngine.HoldsAtTheLeastHp", "SimEngine.LeastHpPickSplits",
         "SimEngine.AutoPlayInAnyOrder", "SimEngine.PlaysInAnyOrder", "SimEngine.PlainScript", "SimEngine.PlainAction", "SimEngine.ListenersBlindToOrder", "SimEngine.Attacks", "SimEngine.Killed",
         "SimEngine.TakeInAnyOrder", "SimEngine.PlayCopies", "SimEngine.ComesBefore", "SimEngine.ActsInAPlay", "SimEngine.CandidatesOf",
+        "SimEngine.Replaced", "SimEngine.WithAttack", "SimEngine.Nested", "SimEngine.SameOrbs", "SimEngine.SameSet",
     };
 }

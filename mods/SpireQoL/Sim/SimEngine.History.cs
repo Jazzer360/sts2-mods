@@ -94,7 +94,7 @@ public static partial class SimEngine
         var kind = stage == PlayStage.Started ? HistoryKind.CardPlayStarted : HistoryKind.CardPlayFinished;
         var entry = new HistoryEvent(kind, play.Owner) { Details = details, CardType = play.Card.Type, CardTags = play.Card.Tags, CardKnown = true };
         Record(state, entry);
-        NoteLastPlay(state, entry);
+        NoteLastPlay(state, entry, play.Card);
     }
 
     /// <summary>

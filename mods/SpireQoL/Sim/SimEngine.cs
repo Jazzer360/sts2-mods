@@ -2516,6 +2516,7 @@ public static partial class SimEngine
                         ? handCard.WithRollUnknown(RolledCostReadAgain) : handCard).ToList();
             var simPlayer = branch.MutablePlayer(player);
             simPlayer.AutoHand = simPlayer.AutoHand!.Where(handCard => handCard.Id != card.Id).ToList();
+            KeepReplayAhead(simPlayer, card);
             PlayPicked(branch, player, card, target => new SimPick(card.Key, target), result);
         }
         return result;

@@ -69,6 +69,23 @@ public static partial class ReadModels
     });
 
     /// <summary>
+    /// The listeners' hooks the commands of <paramref name="type"/>'s <paramref name="method"/> set off that change only what a projection doesn't follow
+    /// (ProjectionIgnores), but a draw's (left out with its own: DrawTells) and a block's (the simulator's to run): what a card replayed there leaves out may
+    /// tell (decision #928), and whether none of it moves a card into a run's deck. Sim.SkipListening.NotRead among them where its code, or one of theirs,
+    /// can't be read.
+    /// </summary>
+    internal static (IReadOnlyList<string> Tells, bool NotIntoTheDeck) LeftOutTells(Type type, string method, Func<MethodBase, List<CodeOp>> read) => LeftOutTellsCache.GetOrAdd((type, method), _ =>
+    {
+        var commands = ForecastCommands(type, new[] { method }, read, others: true);
+        if (commands == null) return (new[] { Sim.SkipListening.NotRead }, false);
+        var moves = MovesIn(type, new[] { method }, read);
+        return (ForecastTells(type.Assembly, commands.Where(command => command is not ({ DeclaringType: "CardPileCmd", Name: "Draw" } or { DeclaringType: "CreatureCmd", Name: "GainBlock" })), read, moves.NewCards),
+            !moves.IntoTheDeck);
+    });
+
+    private static readonly ConcurrentDictionary<(Type Type, string Method), (IReadOnlyList<string> Tells, bool NotIntoTheDeck)> LeftOutTellsCache = new();
+
+    /// <summary>
     /// The hook calls of <paramref name="code"/> told only for a card that had no pile (decision #884): those inside an `if` whose test is that the
     /// card's old pile (CardPileAddResult.oldPile, read straight or from a local or field only it is stored in) is null: CardPileCmd.Add's
     /// `if (oldPile == null &amp;&amp; cardPile.IsCombatPile ...) await Hook.AfterCardEnteredCombat(...)`, a card made for the fight entering it. By

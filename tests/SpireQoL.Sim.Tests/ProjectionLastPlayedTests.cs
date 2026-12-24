@@ -39,7 +39,39 @@ public class ProjectionLastPlayedTests
         return state;
     }
 
-    private static SimReplay Of(SimHandCard card) => new(card, Unknown: null);
+    /// <summary>The card's replay, what it leaves out told to no listener that matters (its card moves' hooks, SimReplay.LeftOutTells).</summary>
+    private static SimReplay Of(SimHandCard card) => new(card, Unknown: null) { LeftOutTells = new[] { "AfterCardChangedPiles", "AfterCardExhausted" }, NotIntoTheDeck = true };
+
+    /// <summary>An attack whose damage counts something a turn's start doesn't follow (your discard pile, Ashen Strike's exhaust pile's).</summary>
+    private static AttackAction CountsAPile(int hits = 1) => new(hits, SimPlay.Target.Single,
+        new DamageSpec(Base: 6, SimProps.Move) { Multiplied = new SimMultiplier(new CountCondition(SimCounted.ExhaustPile, SimCompare.Equal, Than: 0), Per: 3) });
+
+    private static SimAction When(SimCondition condition, params SimAction[] then) => new WhenAction(condition, then);
+
+    /// <summary>A board where a card auto-played as your turn ends (Stampede) comes from your hand, each Attack there with how it would be replayed.</summary>
+    private static SimState Stampeding(SimReplay before, params (SimHandCard Copy, bool Read, int Grows)[] hand)
+    {
+        var state = Board(before);
+        state.You.Stampede = 1;
+        state.You.AutoHand = new();
+        var ahead = new List<SimReplayAhead>();
+        foreach (var (copy, read, grows) in hand)
+        {
+            var id = 11 + state.You.AutoHand.Count;
+            var card = new SimCard(copy.Name, SimCardType.Attack) { HandId = id, Grows = grows };
+            var play = new SimPlay
+            {
+                Name = copy.Name, TargetId = One, IsAttack = true, AutoPlay = true, HandCard = id, Body = { Attack(baseDamage: 6) },
+                Card = new SimCardPlay(card, Who.You, One, PlayIndex: 0, PlayCount: 1, AutoPlay: true),
+            };
+            var held = new SimHandCard { Id = id, Name = copy.Name, IsAttack = true, Cost = 1, Card = card, Plays = { play } };
+            state.You.AutoHand.Add(held);
+            if (read) ahead.Add(new SimReplayAhead(held, Of(copy)));
+        }
+        state.You.HandCount = hand.Length;
+        state.You.ReplaysAhead = ahead;
+        return state;
+    }
 
     /// <summary>What the first enemy's 8 reads as each of your next two turns starts, or why it isn't known.</summary>
     private static string Reads(SimState state)
@@ -78,11 +110,86 @@ public class ProjectionLastPlayedTests
     public void OneThatCantBeReadOrRunThereLeavesTheTurnUnknown()
     {
         Assert.StartsWith("Whirlwind costs X", Reads(Board(new SimReplay(Card: null, "Whirlwind costs X"))));
-        Assert.Contains("asks the cards in your hand or piles", Reads(Board(Of(Card("Headbutt", aimed: true, new TakeFromHandAction(HandTakeWay.Each))))));
+        Assert.Contains("asks the cards in your hand or piles", Reads(Board(Of(Card("FiendFire", aimed: true, new TakeFromHandAction(HandTakeWay.Each) { Event = CardEvent.Exhausted })))));
         Assert.StartsWith(SimEngine.ReplayTargetUnbuilt, Reads(Board(Of(Card("Neutralize", aimed: true, Weak())), enemies: 3)));
         var unread = Board(SimReplay.None);
         unread.You.LastPlays = null;
         Assert.StartsWith(SimEngine.ReplayNotRead, Reads(unread));
+    }
+
+    [Fact]
+    public void WhatOnlyMovesCardsIsLeftOutUnlessAListenerOnTheBoardHearsIt()
+    {
+        // Headbutt's card from the discard pile onto the draw pile, Photon Cut's from the hand: neither pile is followed there (decision #308).
+        var headbutt = Of(Card("Headbutt", aimed: true, Weak(), new PickDiscardOntoDrawTopAction(), new TakeFromHandAction(HandTakeWay.Pick)));
+        Assert.Equal("6, 8", Reads(Board(headbutt)));
+        // Charon's Ashes hits every enemy as a card is exhausted: a hook the card's commands tell.
+        var ashes = Board(headbutt);
+        ashes.You.Relics = ashes.You.Relics.With(RelicId.CharonsAshes, amount: 1);
+        Assert.Contains("CharonsAshes hears AfterCardExhausted", Reads(ashes));
+        // What its commands tell wasn't read.
+        Assert.Contains("isn't read", Reads(Board(headbutt with { LeftOutTells = null })));
+        // A discard may play a Sly card, an exhaust the card's own effect: not left out.
+        Assert.Contains("asks the cards", Reads(Board(Of(Card("DaggerThrow", aimed: true, new TakeFromHandAction(HandTakeWay.Pick) { Event = CardEvent.Discarded })))));
+    }
+
+    [Fact]
+    public void ATestNotKnownThereGoesBothWays()
+    {
+        // Feed's Max HP on a kill: whether it kills isn't known, and nothing followed changes either way.
+        Assert.Equal("6, 8", Reads(Board(Of(Card("Feed", aimed: true, Attack(baseDamage: 10), Weak(), When(new AttackKilledCondition(), new GainMaxHpAction(Amount: 3)))))));
+        // Weak on that same test: one way gives it, the other doesn't.
+        Assert.Contains("asks numbers worked out as the board was read", Reads(Board(Of(Card("Bully", aimed: true, Attack(baseDamage: 10), When(new AttackKilledCondition(), Weak()))))));
+    }
+
+    [Fact]
+    public void ANumberNotKnownThereIsFollowedWhereItChangesNothing()
+    {
+        var strike = Of(Card("AshenStrike", aimed: true, CountsAPile(), Weak()));
+        Assert.Equal("6, 8", Reads(Board(strike)));
+        // Whether it hits at all: Curl Up is gone after the first hit's card, and there may be none.
+        var whirlwind = Of(Card("Whirlwind", aimed: true, Attack(baseDamage: 5, hits: 3))) with { NumbersUnknown = true };
+        Assert.Equal("8, 8", Reads(Board(whirlwind)));
+        var curled = Board(whirlwind);
+        curled.Enemies[0].Powers = PowerSet.Empty.With(PowerId.CurlUp, amount: 5);
+        Assert.Contains("asks numbers worked out as the board was read", Reads(curled));
+        // A power it gives beside hits that aren't known may be of that number too.
+        Assert.Contains("asks numbers", Reads(Board(Of(Card("Malaise", aimed: true, Attack(baseDamage: 5), Weak())) with { NumbersUnknown = true })));
+    }
+
+    [Fact]
+    public void AStepTheBoardDecidedATurnEarlierIsUnknown() =>
+        Assert.Contains("asks numbers worked out as the board was read", Reads(Board(Of(Card("Decided", aimed: true, new FirstPlayOnly(new[] { Weak() }) { LaterPlays = new SimAction[] { new NotModelledAction("later") } })))));
+
+    [Fact]
+    public void ItsOrbsAreChanneledAsYourOrbsStandThen()
+    {
+        var state = Board(Of(Card("ColdSnap", aimed: true, Attack(baseDamage: 6), Weak(), new OrbAction(OrbAction.Op.Channel) { Orb = OrbKind.Frost })));
+        state.You.OrbCapacity = 3;
+        Assert.Equal("6, 8", Reads(state));
+        // Where a roll earlier in the projection left the orbs apart, which ones it finds isn't known; a card that asks none of them plays all the same.
+        state.You.OrbsOrArrowsApart = true;
+        Assert.Contains("asks orbs or arrows a roll decided", Reads(state));
+        var plain = Board(Of(Card("Neutralize", aimed: true, Weak())));
+        plain.You.OrbsOrArrowsApart = true;
+        Assert.Equal("6, 8", Reads(plain));
+    }
+
+    [Fact]
+    public void AnAttackAutoPlayedFromYourHandIsReplayedAsReadThere()
+    {
+        var none = SimReplay.None;
+        var weak = Card("Neutralize", aimed: true, Weak());
+        var plain = Card("StrikeIronclad", aimed: true, Attack(baseDamage: 6));
+        Assert.Equal("6, 8", Reads(Stampeding(none, (weak, Read: true, Grows: 0))));
+        // It takes the place of the one you played.
+        Assert.Equal("8, 8", Reads(Stampeding(Of(weak), (plain, Read: true, Grows: 0))));
+        // One of two copies: either is the same card. One of two cards: a roll.
+        Assert.Equal("6, 8", Reads(Stampeding(none, (weak, Read: true, Grows: 0), (weak, Read: true, Grows: 0))));
+        Assert.StartsWith(SimEngine.ReplayApart, Reads(Stampeding(none, (weak, Read: true, Grows: 0), (plain, Read: true, Grows: 0))));
+        // Not read, or changed by its own play (Rampage's damage).
+        Assert.StartsWith(SimEngine.ReplaysAnAutoPlay, Reads(Stampeding(none, (weak, Read: false, Grows: 0))));
+        Assert.StartsWith(SimEngine.ReplaysAnAutoPlay, Reads(Stampeding(none, (weak, Read: true, Grows: 5))));
     }
 
     [Fact]

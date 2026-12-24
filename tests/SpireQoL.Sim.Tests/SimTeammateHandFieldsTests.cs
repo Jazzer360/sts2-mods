@@ -32,6 +32,7 @@ public class SimTeammateHandFieldsTests
         nameof(SimPlayer.AutoHand), nameof(SimPlayer.UnplayableHand),
         nameof(SimPlayer.HandListsStale), // whether those lists may hold a card gone from their hand (decision #615), cleared with them
         nameof(SimPlayer.PileAutoPlays), // the auto-plays of cards in their piles their hand's cards make (decision #360; never filled for a teammate today)
+        nameof(SimPlayer.ReplaysAhead), // how each Attack in their hand would be replayed (decision #928; never filled for a teammate), cleared all the same
         nameof(SimPlayer.TakenFromDraw), // the cards an auto-play under way took off their draw pile: only with their draw pile (never filled for a teammate), cleared all the same
         nameof(SimPlayer.ExhaustCards), // their exhaust pile card by card: only with their draw pile (never filled for a teammate: the copies there are in Copies), cleared all the same
     };
@@ -75,6 +76,7 @@ public class SimTeammateHandFieldsTests
         nameof(SimPlayer.DrawPileCount), nameof(SimPlayer.DiscardPileCount), // their draw and discard piles' counts: you can look at both (decision #730)
         nameof(SimPlayer.Unseen), // the cards their hand could hold as another player knows them (decision #892): the same whatever it holds (UnseenCardsTests)
         nameof(SimPlayer.LastPlays), // the last card they played this turn, which a relic of theirs replays (decision #910): you watch them play it
+        nameof(SimPlayer.OrbsOrArrowsApart), // their orbs or arrows, on screen, a roll in the projection left apart (decision #928)
         nameof(SimPlayer.PilesUpgraded), // their draw or discard pile upgraded by a card played in the simulation: a play everyone sees
         "_orbsShared",
         "_frozenKey", // its key kept while shared in a run (decision #498): no card of theirs
@@ -157,6 +159,7 @@ public class SimTeammateHandFieldsTests
         else if (type == typeof(SimUnseenCards)) field.SetValue(player, new SimUnseenCards(new[] { new SimUnseenCard(Kind: 0, new SimHandCard { Name = "Strike" }, Count: 2, SimUnseenPlace.MaybeInHand) }));
         else if (type == typeof(IReadOnlyList<SimLastPlay>))
             field.SetValue(player, new[] { new SimLastPlay(new HistoryQuery(HistoryKind.CardPlayFinished, HistoryScope.LastPlayerTurn, HistoryWhose.Owner), new SimReplay(new SimHandCard { Name = "Strike" }, Unknown: null), SimReplay.None) });
+        else if (type == typeof(IReadOnlyList<SimReplayAhead>)) field.SetValue(player, new[] { new SimReplayAhead(new SimHandCard { Id = 3, Name = "Strike" }, SimReplay.None) });
         else if (type == typeof(IReadOnlyList<SimFollowedCopy>)) field.SetValue(player, new[] { new SimFollowedCopy(new SimDrawCard("MakeItSo") { Listens = "MakeItSo" }, SimCopyPile.Hand) });
         else Assert.Fail($"SimPlayer.{field.Name}: type {type.Name} isn't handled by this test's Fill: add it");
     }

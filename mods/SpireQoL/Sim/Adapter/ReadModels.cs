@@ -235,9 +235,10 @@ public static partial class ReadModels
 
     /// <summary>
     /// The commands <paramref name="type"/>'s code calls in <paramref name="hooks"/>, each once, where what it does there changes nothing a projection
-    /// follows (ForecastIgnores); null where it may.
+    /// follows (ForecastIgnores); null where it may. <paramref name="others"/>: whatever else it does, those of its commands that change nothing it
+    /// follows; null only where its code can't be read.
     /// </summary>
-    internal static List<CodeMember>? ForecastCommands(Type type, IEnumerable<string> hooks, Func<MethodBase, List<CodeOp>> read)
+    internal static List<CodeMember>? ForecastCommands(Type type, IEnumerable<string> hooks, Func<MethodBase, List<CodeOp>> read, bool others = false)
     {
         var seen = new HashSet<MethodBase>();
         var commands = new List<CodeMember>();
@@ -256,11 +257,12 @@ public static partial class ReadModels
                 if (IsThis(instruction, thisLocals) && instruction.OpCode == System.Reflection.Emit.OpCodes.Ldfld && index + 1 < code.Count && code[index + 1].Slot is { } local
                     && code[index + 1].OpCode.Name!.StartsWith("stloc", StringComparison.Ordinal)) thisLocals.Add(local);
                 if (instruction.Member is not { Kind: CodeMemberKind.Method } member) continue;
-                if (ProgramReader.IsPowerAction(member) || ProgramReader.IsModelAction(member)) return false;
+                if (!others && (ProgramReader.IsPowerAction(member) || ProgramReader.IsModelAction(member))) return false;
                 if (ProgramReader.IsCommand(member))
                 {
                     var onItself = member.DeclaringType == "PowerCmd" && member.ParameterCount == 1 && index > 0 && IsThis(code[index - 1], thisLocals);
                     var ignored = ProjectionIgnores(member) || onItself && showsNoMath && !member.Name.Contains("Play", StringComparison.Ordinal);
+                    if (!ignored && others) continue;
                     if (!ignored) return false;
                     if (!commands.Contains(member)) commands.Add(member);
                     continue;

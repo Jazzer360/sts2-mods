@@ -96,6 +96,13 @@ public sealed class SimPlay
         if (Card is { } played) play.Card = played with { Card = played.Card with { Affliction = affliction } };
         return play;
     }
+    /// <summary>This play doing <paramref name="body"/>, with these actions before and after it (SimEngine.WaysItMayGo: one way a replayed card may go); the rest is shared, as it isn't changed.</summary>
+    public SimPlay Doing(IReadOnlyList<SimAction> before, IReadOnlyList<SimAction> body, IReadOnlyList<SimAction> after)
+    {
+        var play = (SimPlay)MemberwiseClone();
+        (play.Before, play.Body, play.After) = (before.ToList(), body.ToList(), after.ToList());
+        return play;
+    }
     /// <summary>Cards it draws (the draw pile it leaves: I Am Invincible on top).</summary>
     public int Draws;
     /// <summary>An auto-play (CardPlay.IsAutoPlay): Pael's Eye doesn't count it as a card you played.</summary>

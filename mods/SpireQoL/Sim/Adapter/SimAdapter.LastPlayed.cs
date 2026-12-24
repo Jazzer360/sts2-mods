@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
 using SpireQoL.Procs.Programs;
+using Sts2Mods.Core.Game;
 
 namespace SpireQoL.Sim;
 
@@ -32,18 +33,24 @@ public static partial class SimAdapter
                 .Select(model => SimModels.Get(model.GetType().Name)).OfType<ReadModel>().SelectMany(model => model.ReplaysLastPlayed).Distinct().ToList();
             if (queries.Count == 0) return;
             read ??= state.Clone();
-            read.MutablePlayer(owner).LastPlays = queries.Select(query => new SimLastPlay(query, ReplayOf(query, player, owner, me, combat, ids), SimReplay.None)).ToArray();
+            read.MutablePlayer(owner).LastPlays = queries.Select(query => new SimLastPlay(query, ReplayOf(() => HistoryLedger.LastPlayOfTurn(query, player, combat), player, owner, combat, ids), SimReplay.None)).ToArray();
+            // One of your hand's Attacks a pick plays as your turn ends is the last one then (decision #928). A teammate's hand isn't known.
+            if (owner != Who.You || state.You.AutoHand is not { Count: > 0 } hand) return;
+            var ahead = new List<SimReplayAhead>();
+            foreach (var card in Sts2State.Hand(me))
+                if (card.Type == CardType.Attack && hand.Find(handCard => handCard.Id == HandId(card)) is { } followed && ReplayOf(() => card, player, owner, combat, ids) is { Unknown: null } replay)
+                    ahead.Add(new SimReplayAhead(followed, replay));
+            read.MutablePlayer(owner).ReplaysAhead = ahead;
         }
     }
 
-    private static SimReplay ReplayOf(HistoryQuery query, Player player, int owner, Player me, ICombatState combat, IReadOnlyDictionary<Creature, int> ids)
+    /// <summary>The replay of the card <paramref name="found"/> gives (none: nothing is replayed); unknown where it can't be read.</summary>
+    private static SimReplay ReplayOf(Func<CardModel?> found, Player player, int owner, ICombatState combat, IReadOnlyDictionary<Creature, int> ids)
     {
         try
         {
-            if (HistoryLedger.LastPlayOfTurn(query, player, combat) is not { } card) return SimReplay.None;
-            if (WorkedOutAsPlayed(card) is { } why) return new SimReplay(Card: null, $"{card.GetType().Name}, replayed as your next turn starts, {why}");
-            return CopyPlays(card, player, owner, combat, ids) is { } built ? new SimReplay(built, Unknown: null)
-                : new SimReplay(Card: null, $"{card.GetType().Name}, replayed as your next turn starts: its play isn't built");
+            if (found() is not { } card) return SimReplay.None;
+            return ReplayOf(card, player, owner, combat, ids);
         }
         catch (Exception exception)
         {
@@ -53,21 +60,65 @@ public static partial class SimAdapter
     }
 
     /// <summary>
-    /// What a card's play works out as it's played that the board read a turn earlier can't give (null: nothing): the X of its cost, the cards of its owner's
-    /// hand or draw pile, the card it draws, a power's amount or a hit count or damage from a count the simulator doesn't keep, and what it turns into.
+    /// How a copy of <paramref name="card"/> plays as its owner's next turn starts (decision #928), with what its code leaves to the engine: the hooks its
+    /// commands on cards and piles tell, whether its attacks' numbers were worked out on this board from what isn't followed until then, and the least its
+    /// calculated damage can be.
+    /// </summary>
+    private static SimReplay ReplayOf(CardModel card, Player player, int owner, ICombatState combat, IReadOnlyDictionary<Creature, int> ids)
+    {
+        SimReplay Unknown(string why) => new(Card: null, $"{card.GetType().Name}, replayed as your next turn starts, {why}");
+        if (WorkedOutAsPlayed(card) is { } why) return Unknown(why);
+        if (CopyPlays(card, player, owner, combat, ids) is not { } built) return new SimReplay(Card: null, $"{card.GetType().Name}, replayed as your next turn starts: its play isn't built");
+        var numbersUnknown = NumbersWorkedOutAsPlayed(card);
+        if (numbersUnknown && built.Plays.Any(play => !HasEveryAttack(card, play)) || GivesACountedPower(card) && built.Plays.Any(play => !CountsItsPowers(play)))
+            return Unknown("asks numbers worked out as the board was read");
+        var left = ReadModels.LeftOutTells(card.GetType(), "OnPlay", RuntimeCode.Read);
+        return new SimReplay(built, Unknown: null)
+        {
+            LeftOutTells = left.Tells, NotIntoTheDeck = left.NotIntoTheDeck,
+            NumbersUnknown = numbersUnknown,
+            LeastDamage = LeastDamage(card),
+        };
+    }
+
+    /// <summary>A card whose hits come from its X, the cards of your hand or draw pile, or a calculated count (CalculatedVar: Finisher's, Barrage's).</summary>
+    private static bool NumbersWorkedOutAsPlayed(CardModel card) => card.EnergyCost.CostsX || card.HasStarCostX || ReadsHiddenCards(card.GetType(), Array.Empty<SimAction>())
+        || card.DynamicVars.Values.Any(value => value is CalculatedVar and not (CalculatedDamageVar or CalculatedBlockVar));
+
+    /// <summary>
+    /// The play holds an attack for each its card's code makes, each hit's damage the card's own (or asked as calculated): a count of 0 on this board leaves none
+    /// out, and no number of the board's is taken for the card's.
+    /// </summary>
+    private static bool HasEveryAttack(CardModel card, SimPlay play)
+    {
+        var attacks = play.Body.SelectMany(action => action is WhenAction tested ? tested.Then : new[] { action }).OfType<AttackAction>().ToList();
+        return attacks.Count >= CardPrograms.Of(card.GetType()).Commands.Count(command => command.Command is { DeclaringType: "DamageCmd", Name: "Attack" } or { DeclaringType: "CreatureCmd", Name: "Damage" })
+            && attacks.All(attack => attack.Damage.Base == 0m || attack.Damage.Multiplied != null || card.DynamicVars.Values.Any(value => value is DamageVar && value.BaseValue == attack.Damage.Base));
+    }
+
+    /// <summary>A PowerCmd.Apply of the card's whose amount is counted as it runs.</summary>
+    private static bool GivesACountedPower(CardModel card) => CardPrograms.Of(card.GetType()).Commands.Any(command => command.Command is { DeclaringType: "PowerCmd", Name: "Apply" }
+        && command.Values.Any(value => value.Parts().Any(part => part is CardValue { Key: var key } ? card.DynamicVars.TryGetValue(key, out var named) && named is CalculatedVar
+            : part is QueryValue { ValueType: "Int32" or "Decimal" })));
+
+    /// <summary>Every power the play gives is of an amount the simulator counts as it runs (the target's own, what the attack dealt, a block): none is the board's number.</summary>
+    private static bool CountsItsPowers(SimPlay play) => play.Body.SelectMany(action => action is WhenAction tested ? tested.Then : new[] { action }).OfType<ApplyPowerAction>().ToList() is { Count: > 0 } given
+        && given.TrueForAll(power => power.CopiesOwn || power.CopiesTarget || power.TargetsAmountOf != null || power.FromAttackDealt || power.FromBlockGained || power.FromOwnBlock);
+
+    /// <summary>The least a card's calculated damage can be: its CalculationBase, where each one it counts adds to it (CalculatedVar.Calculate: base + extra × count); 0 otherwise.</summary>
+    private static decimal LeastDamage(CardModel card) =>
+        card.DynamicVars.Values.OfType<ExtraDamageVar>().FirstOrDefault() is { BaseValue: >= 0m } && card.DynamicVars.Values.OfType<CalculationBaseVar>().FirstOrDefault() is { } least ? least.BaseValue : 0m;
+
+    /// <summary>
+    /// What a card's play does that can't be followed as your next turn starts, whatever its numbers (null: nothing): a teammate at random, the card it draws,
+    /// what it turns into.
     /// </summary>
     private static string? WorkedOutAsPlayed(CardModel card)
     {
         var type = card.GetType();
-        if (card.EnergyCost.CostsX || card.HasStarCostX) return "costs X, and what you'd have then isn't followed";
-        if (ReadsHiddenCards(type, Array.Empty<SimAction>()) || DrawnCardReaderOf(type) != null) return "asks the cards in your hand or piles, which aren't followed there";
+        if (DrawnCardReaderOf(type) != null) return "asks the card it draws, which isn't followed there";
         if (card.TargetType == TargetType.AnyAlly) return "is aimed at a teammate at random";
-        if (TurnsIntoAfterPlay(card) != null) return "turns into another card once played";
-        var counted = card.DynamicVars.Values.Any(value => value is CalculatedVar and not (CalculatedDamageVar or CalculatedBlockVar))
-            || CardPrograms.Of(type).Commands.Any(command => command.Command is { DeclaringType: "PowerCmd", Name: "Apply" }
-                && command.Values.Any(value => value.Parts().Any(part => part is CardValue { Key: var key } ? card.DynamicVars.TryGetValue(key, out var named) && named is CalculatedVar
-                    : part is QueryValue { ValueType: "Int32" or "Decimal" })));
-        return counted ? "asks numbers worked out as the board was read" : null;
+        return TurnsIntoAfterPlay(card) != null ? "turns into another card once played" : null;
     }
 
     /// <summary>

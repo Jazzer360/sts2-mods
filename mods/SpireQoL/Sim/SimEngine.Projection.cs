@@ -1090,8 +1090,11 @@ public static partial class SimEngine
             var fields = CertainSet(was?.Fields ?? NamedCounts.Empty, others.Select(other => other.Fields));
             var player = result.Player(id)!;
             var lastPlays = SharedLastPlays(player.LastPlays, others.Select(other => other.LastPlays));
-            if (ReferenceEquals(powers, player.Powers) && ReferenceEquals(relics, player.Relics) && ReferenceEquals(fields, player.Fields) && ReferenceEquals(lastPlays, player.LastPlays)) continue;
+            var apart = player.OrbsOrArrowsApart || lastPlays != null && OrbsOrArrowsApart(states, id);
+            if (ReferenceEquals(powers, player.Powers) && ReferenceEquals(relics, player.Relics) && ReferenceEquals(fields, player.Fields) && ReferenceEquals(lastPlays, player.LastPlays)
+                && apart == player.OrbsOrArrowsApart) continue;
             var mutable = result.MutablePlayer(id);
+            mutable.OrbsOrArrowsApart = apart;
             (mutable.Powers, mutable.Relics, mutable.Fields, mutable.LastPlays) = (powers, relics, fields, lastPlays);
         }
         return result;

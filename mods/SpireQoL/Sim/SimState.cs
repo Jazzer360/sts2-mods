@@ -1393,6 +1393,17 @@ public sealed class SimPlayer : IJsonOnDeserialized
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<SimLastPlay>? LastPlays;
     /// <summary>
+    /// How each Attack in your hand would be replayed, were it auto-played as your turn ends (decision #928: Stampede's pick is then the last Attack of the
+    /// turn); null where nothing replays one, and for a teammate, whose hand isn't known. Never changed in place.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SimReplayAhead>? ReplaysAhead;
+    /// <summary>
+    /// A roll left their orbs or arrows apart in a projection with a play to replay (SimEngine.Certain, decision #928): the one state it goes on with holds one
+    /// outcome's, which a replayed card can't ask.
+    /// </summary>
+    [JsonIgnore] internal bool OrbsOrArrowsApart;
+    /// <summary>
     /// Your Unplayable cards in hand, by their costs (no plays), with Simpleton: Mummified Hand picks among your whole hand (SimEngine.FreeInHand), so one
     /// that costs (Beat Down, Eidolon) can take its pick from the cards AutoHand follows. Null where nothing asks it.
     /// </summary>
@@ -1524,6 +1535,12 @@ public sealed class SimPlayer : IJsonOnDeserialized
     /// <summary>Which of the last plays they replay are known (SimLastPlay): each card read is the same in every branch of a run.</summary>
     private void HashLastPlays(ref BranchKey key)
     {
+        if (OrbsOrArrowsApart) key.Add(-617);
+        if (ReplaysAhead != null)
+        {
+            key.Add(-618); key.Add(ReplaysAhead.Count);
+            foreach (var ahead in ReplaysAhead) key.Add(ahead.Card.Id);
+        }
         if (LastPlays == null) return;
         key.Add(-616);
         foreach (var last in LastPlays) { key.Add(last.ThisTurn.Key); key.Add(last.LastTurn.Key); }
@@ -2858,6 +2875,7 @@ public sealed class SimState
             // Their Stampede and Simpleton stay (their powers are on screen); the hand they pick from doesn't: a pick due is any card it could hold as you
             // know their cards (decision #892: SimPlayer.Unseen, which stays), else unknown (decision #729: SimEngine.AutoPlayFromHand), never no play.
             player.AutoHand = player.UnplayableHand = null;
+            player.ReplaysAhead = null;
             player.HandListsStale = false;
             player.PileAutoPlays = null;
             player.TakenFromDraw = null;

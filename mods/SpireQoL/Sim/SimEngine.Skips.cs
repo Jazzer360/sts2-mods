@@ -22,12 +22,12 @@ public static partial class SimEngine
     /// (SimModels.SkipListenersOf, the game's code read: skip-listeners.json). Where the source is a draw (<paramref name="aDraw"/>, the hand's included), a
     /// listener that hears only a card moved into the run's deck (SkipListener.OnlyIntoTheDeck: Book of Five Rings', decision #878) hears none of it, nor
     /// anything of a source, or of a listener's code in turn, whose commands move none there (<paramref name="notIntoTheDeck"/>, NotIntoTheDeck: decision #905).
-    /// A draw is its player's. What a listener tells in turn is about whom its own code there acts on (SkipListener.About), for each creature it's on.
+    /// A draw is its player's. <paramref name="always"/>: asked in every projection, what's shown too (a replayed card's steps left out: decision #928). What a listener tells in turn is about whom its own code there acts on (SkipListener.About), for each creature it's on.
     /// </summary>
     internal static void SkipHeard(SimState state, IReadOnlyList<string>? tells, int owner, string source, string? powerTold, bool handDraw = false, int draws = 0,
-        Func<string, IReadOnlyList<SkipListener>>? listenersOf = null, bool aDraw = false, bool notIntoTheDeck = false, SkipAbout about = SkipAbout.Anyone)
+        Func<string, IReadOnlyList<SkipListener>>? listenersOf = null, bool aDraw = false, bool notIntoTheDeck = false, SkipAbout about = SkipAbout.Anyone, bool always = false)
     {
-        if (!state.ListenersOfSkipsUnknown || state.Unmodelled != null || tells is not { Count: > 0 }) return;
+        if (!state.ListenersOfSkipsUnknown && !always || state.Unmodelled != null || tells is not { Count: > 0 }) return;
         if (tells.Contains(SkipListening.NotRead))
         {
             state.Unmodelled = $"what {source} sets off isn't read from the game's code, and a projection goes past it";

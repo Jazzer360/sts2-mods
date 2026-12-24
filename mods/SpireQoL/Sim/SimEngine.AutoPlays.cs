@@ -254,6 +254,7 @@ public static partial class SimEngine
             branch.Weight = weight;
             var simPlayer = branch.MutablePlayer(owner);
             simPlayer.AutoHand = simPlayer.AutoHand!.Where(handCard => handCard.Id != card.Id).ToList();
+            KeepReplayAhead(simPlayer, card);
             // A listener's ShouldPlay says no (Smoggy's Smog cards, decision #475): to the discard pile unplayed (CardCmd.AutoPlay).
             if (RefusesToPlay(branch, card.Plays))
             {
