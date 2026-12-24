@@ -6,6 +6,14 @@ Every pull request or commit that changes behavior adds a line under **Unrelease
 
 ## [Unreleased]
 
+### Spire QoL 2.2.3
+
+#### Fixed
+- A card's prediction no longer fails now and then with an error (its tabs and Play Preview missing until the next change on the board): the searches of a card's targets run at the same time from one board, and one could read what another was just writing down on it.
+- The creatures an enemy's death brings in are predicted in the slot the game puts them in (the Phrog Parasite's Wrigglers, the next Axebot, Surprise's gremlins), where the prediction didn't know it; the forecast check no longer reports a mismatch when an enemy's poison or your turn's end kills one.
+- The card relic check no longer reports an egg as wrong when a card reward's card came already upgraded: the egg upgrades it as it's offered, and has nothing left to change as the card joins your deck. The tags and icons shown were right.
+- The intent check no longer reports a mismatch after an extra turn: the enemies had no turn, so each still holds the move it was about to make.
+
 ### Spire QoL 2.2.2
 Cards a play makes go where the game puts them (your discard or draw pile), and Ethereal copies exhaust as your turn ends. Intent Forecast follows more of the turns ahead (Tormentous Collar, Infinite Blades' and Ninja Scroll's Shivs, Toasty Mittens, stuns, the Minion on Fabricator's bots and Ovicopter's eggs). On the game's main branch, predictions are no longer worked out again on every frame while you hold cards. The mod's checks report far fewer false mismatches, and a long play (The Devil playing seven cards) no longer holds up the game.
 

@@ -27,6 +27,13 @@ public sealed record CapturedTerms
 /// </summary>
 public enum ListenerKind { Power, Relic, Potion, Orb, Card, Monster }
 
+/// <summary>
+/// The listeners kept on a state (SimState.ListenerCache) and what they were built from (SimEngine.ListenerStampsOf): a dead enemy whose powers still
+/// listen as its own move runs, where you are among the players, and each player's and enemy's stamp (ListenerStamps), in listener order. The same
+/// again: the same listeners. Never changed: a state whose listeners differ gets another.
+/// </summary>
+internal sealed record ListenersKept(List<(SimModel Model, int Owner)> Listeners, long[] BuiltFrom);
+
 public static partial class SimEngine
 {
     /// <summary>
@@ -46,16 +53,15 @@ public static partial class SimEngine
         // were last found current, nothing has (one comparison); otherwise each creature's stamp is compared with the one it was built from.
         if (state.ListenerCache is { } cached)
         {
-            if (state.ListenersCheckedAt == ListenerStamps.Last) return KeptListeners(state, cached);
-            if (SameStamps(state, state.ListenerStampsBuiltFrom!))
+            if (state.ListenersCheckedAt == ListenerStamps.Last) return KeptListeners(state, cached.Listeners);
+            if (SameStamps(state, cached.BuiltFrom))
             {
                 state.ListenersCheckedAt = ListenerStamps.Now;
-                return KeptListeners(state, cached);
+                return KeptListeners(state, cached.Listeners);
             }
         }
         var result = AnyModelled(state) ? BuildListeners(state, kinds: null, alsoDead: null) : NoListeners;
-        state.ListenerCache = result;
-        state.ListenerStampsBuiltFrom = ListenerStampsOf(state);
+        state.ListenerCache = new ListenersKept(result, ListenerStampsOf(state));
         state.ListenersCheckedAt = ListenerStamps.Now;
         return result;
     }
@@ -94,7 +100,7 @@ public static partial class SimEngine
     private static long DeadStillListening(SimState state) =>
         state.PerformingMove is { } id && (state.MainRules & MainRule.PowersGoAtDeath) == 0 && state.Enemy(id) is { Alive: false } ? id : long.MinValue;
 
-    /// <summary>What the listeners are built from, as numbers (SimState.ListenerStampsBuiltFrom): the board's, then each player's and enemy's stamp.</summary>
+    /// <summary>What the listeners are built from, as numbers (ListenersKept.BuiltFrom): the board's, then each player's and enemy's stamp.</summary>
     private static long[] ListenerStampsOf(SimState state)
     {
         var teammates = state.Teammates;
@@ -149,7 +155,7 @@ public static partial class SimEngine
     private static List<(SimModel Model, int Owner)> BuildListeners(SimState state, List<ListenerKind>? kinds, int? alsoDead, List<(SimModel Model, int Owner)>? into = null)
     {
         // Sized as the list it replaces (the cache's), so it isn't grown as it's filled: it's built again whenever what it's built from changes.
-        var list = into ?? new List<(SimModel, int)>(Math.Max(state.ListenerCache?.Count ?? 0, 4));
+        var list = into ?? new List<(SimModel, int)>(Math.Max(state.ListenerCache?.Listeners.Count ?? 0, 4));
         // Over the set's entries themselves: no iterator or delegate for each set.
         void Add<TName>(NamedSet<TName> names, int owner, ListenerKind kind) where TName : ISimName<TName>
         {

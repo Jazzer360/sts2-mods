@@ -133,29 +133,29 @@ public sealed class ReadModel : SimModel
     private readonly bool _upgradesCardInPlay;
 
     /// <summary>Its code asks the attack's results (a HookFactValue of AttackResultOn or AttackUnblockedOn: decision #421).</summary>
-    public override bool ReadsAttackResults => _readsAttackResults ??= ReadsAttackHits || Spec.Values().OfType<HookFactValue>().Any(fact => fact.Fact is HookFact.AttackResultOn or HookFact.AttackUnblockedOn);
-    private bool? _readsAttackResults;
+    public override bool ReadsAttackResults => (_readsAttackResults ??= new(ReadsAttackHits || Spec.Values().OfType<HookFactValue>().Any(fact => fact.Fact is HookFact.AttackResultOn or HookFact.AttackUnblockedOn))).Value;
+    private Kept<bool>? _readsAttackResults;
 
     /// <summary>Its code asks each hit's results (decision #422: a list over HookItems.AttackHits or HitResults, HookFact.HitUnblockedOn).</summary>
-    public override bool ReadsAttackHits => _readsAttackHits ??= Spec.Values().Any(value => value is HookCount { Over: HookItems.AttackHits or HookItems.HitResults }
+    public override bool ReadsAttackHits => (_readsAttackHits ??= new(Spec.Values().Any(value => value is HookCount { Over: HookItems.AttackHits or HookItems.HitResults }
         or HookFirst { Over: HookItems.AttackHits or HookItems.HitResults } or HookFactValue { Fact: HookFact.HitUnblockedOn })
-        || Spec.Steps().Any(step => step is ForEachStep { Over: HookItems.AttackHits or HookItems.HitResults });
-    private bool? _readsAttackHits;
+        || Spec.Steps().Any(step => step is ForEachStep { Over: HookItems.AttackHits or HookItems.HitResults }))).Value;
+    private Kept<bool>? _readsAttackHits;
 
     /// <summary>
     /// Its damage and block terms' code (decision #679) reads only constants, its own numbers and fields, and facts a set of plays in any order keeps
     /// (<see cref="KeptFacts"/>): no count of the fight's log, no list, no HP or block. Its own fields can't change during such plays, as none of its
     /// other hooks that run then may be overridden (SimEngine.ListenersBlindToOrder). Worked out once, on whichever thread asks first (the same answer).
     /// </summary>
-    public override bool TermsReadOnlyWhatPlaysKeep => _termsReadOnlyWhatPlaysKeep ??= Spec.Unread == null
+    public override bool TermsReadOnlyWhatPlaysKeep => (_termsReadOnlyWhatPlaysKeep ??= new(Spec.Unread == null
         && (Spec with { Hooks = Spec.Hooks.Where(program => SimEngine.TermHooks.Contains(SimHookOf(program.Hook))).ToList(), Commands = null, Payouts = null, OrbValues = null })
             .Values().All(value => value switch
             {
                 HookConstant or HookVar or HookField or HookLocal or HookMath or HookNot or HookTest or HookWays or HookBound => true,
                 HookFactValue fact => KeptFacts.Contains(fact.Fact),
                 _ => false,
-            });
-    private bool? _termsReadOnlyWhatPlaysKeep;
+            }))).Value;
+    private Kept<bool>? _termsReadOnlyWhatPlaysKeep;
 
     /// <summary>
     /// The facts no play of a set in any order changes (decision #679): the power amounts on the creatures and who they are (no such play applies a
@@ -439,10 +439,10 @@ public sealed class ReadModel : SimModel
     /// listens as (SimDrawCard.Listens); a card whose hooks never ask (one unknown where it acts: decision #515) keeps its profile with its like. An arrow knocked
     /// loose asks the play in progress's card (decision #529: Epic Retrieval's), not a drawn one: that hook's ask splits no profile.
     /// </summary>
-    public bool AsksItsCard => _asksItsCard ??= (Spec with { Hooks = Spec.Hooks.Where(program => program.Hook != HookName.AfterArrowDislodged).ToList() })
-        .Values().Any(value => value is HookFactValue { Fact: HookFact.EventIsThisCard });
+    public bool AsksItsCard => (_asksItsCard ??= new((Spec with { Hooks = Spec.Hooks.Where(program => program.Hook != HookName.AfterArrowDislodged).ToList() })
+        .Values().Any(value => value is HookFactValue { Fact: HookFact.EventIsThisCard }))).Value;
 
-    private bool? _asksItsCard;
+    private Kept<bool>? _asksItsCard;
 
     /// <summary>
     /// The value of its own a card's OnTurnEndInHand deals (decision #505: Bad Luck's HpLoss, Burn's Damage: ModelSpec.InHandValueOf), which each copy in its
@@ -1435,7 +1435,7 @@ public sealed class ReadModel : SimModel
     private Evaluate? _lowHpBound;
 
     /// <summary>Its stun names the move after it (StunStep.NextMove: Asleep's "SLASH_MOVE", Slumber's "ROLL_OUT_MOVE"): read from its code.</summary>
-    private bool StunNamesNextMove => _stunNamesNextMove ??= Spec.Steps().OfType<StunStep>().Any(stun => stun.NextMove != null);
+    private bool StunNamesNextMove => (_stunNamesNextMove ??= new(Spec.Steps().OfType<StunStep>().Any(stun => stun.NextMove != null))).Value;
 
     /// <summary>Its owner's move rules branch on this power (a conditional branch's condition counting it: its HasPower), read from the game's lambdas.</summary>
     private bool BranchesOnIt(SimMoveRules rules)
@@ -1454,7 +1454,7 @@ public sealed class ReadModel : SimModel
     /// <summary>Its tab compares its owner's next move (NextMoveRule): the adapter reads that enemy's move rules (SimEnemy.Rules).</summary>
     public bool ComparesNextMove => StunNamesNextMove;
 
-    private bool? _stunNamesNextMove;
+    private Kept<bool>? _stunNamesNextMove;
 
     /// <summary>
     /// A stun that names the move after it, on an enemy whose move rules branch on this power (decision #307, the owner's rule of 2026-11-25:
@@ -1562,22 +1562,22 @@ public sealed class ReadModel : SimModel
     /// each plays from there. One at its owner's next turn's start only (Mayhem's auto-pre-play phase) asks none: a projection leaves that hand's draw
     /// out, so what's on top then isn't known (SimEngine.AutoPlayTop).
     /// </summary>
-    public bool AutoPlaysFromDrawPile => _autoPlaysFromDrawPile ??= (Spec with { Hooks = Spec.Hooks.Where(program => program.Hook != HookName.AfterAutoPrePlayPhaseEntered).ToList() })
-        .Steps().Any(step => step is AutoPlayFromDrawStep);
-    private bool? _autoPlaysFromDrawPile;
+    public bool AutoPlaysFromDrawPile => (_autoPlaysFromDrawPile ??= new((Spec with { Hooks = Spec.Hooks.Where(program => program.Hook != HookName.AfterAutoPrePlayPhaseEntered).ToList() })
+        .Steps().Any(step => step is AutoPlayFromDrawStep))).Value;
+    private Kept<bool>? _autoPlaysFromDrawPile;
 
     /// <summary>
     /// Its code gives its owner's cards Retain (decision #709): its keyword pass adds Retain on some way (beta's Phantom Blades on its owner's Shivs), or a
     /// hook of its gives it with no step (ModelSpec.GivesRetain: main's). A card joining its owner's hand may keep Retain while it's on, and as it lands each
     /// card in their hand may (SimEngine.RetainGivenAsItJoins, RetainWholeHand). Worked out once.
     /// </summary>
-    public bool GivesRetain => _givesRetain ??= Spec.GivesRetain
-        || Spec.Of(HookName.TryModifyKeywordsInCombat)?.Returns is { } keywords && HookBound.Through(keywords) is HookWays { Ways: var ways } && ways.Any(way => way.Value is HookConstant { Value: var keyword } && keyword == (int)SimKeyword.Retain);
-    private bool? _givesRetain;
+    public bool GivesRetain => (_givesRetain ??= new(Spec.GivesRetain
+        || Spec.Of(HookName.TryModifyKeywordsInCombat)?.Returns is { } keywords && HookBound.Through(keywords) is HookWays { Ways: var ways } && ways.Any(way => way.Value is HookConstant { Value: var keyword } && keyword == (int)SimKeyword.Retain))).Value;
+    private Kept<bool>? _givesRetain;
 
     /// <summary>It keeps its applier as its Data (its code asks base.Applier): the engine lands it so (SimEngine.ApplyPower). Worked out once.</summary>
-    public bool UsesApplier => _usesApplier ??= Spec.UsesApplier();
-    private bool? _usesApplier;
+    public bool UsesApplier => (_usesApplier ??= new(Spec.UsesApplier())).Value;
+    private Kept<bool>? _usesApplier;
 
     /// <summary>The classes of the cards its code makes into a draw pile (MakeIntoDrawStep: Biiig Hug's Soot): the adapter reads their profiles for a later draw. Worked out once.</summary>
     public IReadOnlyList<string> CardsMadeIntoDraw => _cardsMadeIntoDraw ??= Spec.Steps().OfType<MakeIntoDrawStep>().Select(make => make.Card).Distinct(StringComparer.Ordinal).ToArray();

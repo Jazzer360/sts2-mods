@@ -51,6 +51,15 @@ public class ProjectedIntentCheckTests
     }
 
     [Fact]
+    public void AnExtraTurnRollsNoMoveToHold()
+    {
+        // #650 (decision #888): the Terror Eel about to Crash (18 and its Vigor 6) as turn 3 ended, projected to Thrash after it; turn 4 began with the
+        // Crash still its move and the Vigor still on it, since the enemies had no turn. An extra turn stays in its round (SwitchSides).
+        Assert.False(ProjectedIntentCheck.EnemiesTurnCame(roundAtTurnEnd: 3, roundNow: 3));
+        Assert.True(ProjectedIntentCheck.EnemiesTurnCame(roundAtTurnEnd: 3, roundNow: 4));
+    }
+
+    [Fact]
     public void WhatTheProjectionDoesntFollowBetweenTheRollAndThePlayIsNotChecked()
     {
         Assert.Equal(ProjectedIntentCheck.Hold.Compare, ProjectedIntentCheck.Held(enemyDiedSinceRoll: false, sameMove: true, cardPlayedSinceRoll: false));

@@ -33,6 +33,29 @@ public class JoinedCheckTests
 
     private static IReadOnlySet<int> OnBoard(SimState start) => start.Enemies.Select(enemy => enemy.Id).ToHashSet();
 
+    [Theory]
+    [InlineData(SimSpawnSlot.Named)]
+    [InlineData(SimSpawnSlot.Outside)]
+    [InlineData(SimSpawnSlot.Unread)]
+    public void ACreatureADeathInTheEnemyTurnAddsStandsInTheSlotItsCodeNames(SimSpawnSlot slot)
+    {
+        // The Phrog Parasite's poison kills it as the enemies' turn starts, and Infested's Wrigglers join in wriggler1 to wriggler4, slots its encounter
+        // lists (decision #887; reports #643 and #651: read as in none, and the fight's free slots then not known).
+        var spawn = new SimSpawn("Wriggler", new[] { 17 }) { Source = PowerId.Infested, Monster = "Wriggler", UniqueFromEarlier = true, Slot = slot };
+        var start = Fight(new SimEnemy
+        {
+            Id = 0, Name = "Phrog Parasite", Monster = "PhrogParasite", Hp = 5, InSlot = true, Spawns = new List<SimSpawn> { spawn },
+            Powers = PowerSet.Empty.With(PowerId.Infested, amount: 1).With(PowerId.Poison, amount: 6),
+        });
+        start.EncounterSlots = 5;
+        var branch = Assert.Single(SimEngine.Run(start).Branches);
+        var joined = new JoinedCreature(Monster: "Wriggler", Name: "Wriggler", InSlot: true, Hp: 17, MaxHp: 17, Powers: PowerSet.Empty);
+        var differs = JoinedCheck.Differs(branch, OnBoard(start), new[] { joined });
+        if (slot == SimSpawnSlot.Named) Assert.Null(differs);
+        else Assert.Contains("outside the encounter's slots, the game's in", differs);
+        Assert.Equal(slot == SimSpawnSlot.Unread ? null : 5, branch.EncounterSlots);
+    }
+
     [Fact]
     public void ACreatureThatJoinedAsABranchHadItIsAMatch()
     {

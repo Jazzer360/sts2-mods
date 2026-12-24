@@ -1,5 +1,6 @@
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Encounters;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Powers;
 using SpireQoL.Procs.Programs;
@@ -218,6 +219,89 @@ public class SpawnTests
         fight.Combat.AddCreature(parasite);
         ModelDb.Power<InfestedPower>().ToMutable().ApplyInternal(parasite, amount: 1m);
         Assert.All(SimAdapter.SpawnsOf(parasite, fight.Combat)!, spawn => Assert.Null(spawn.ReadAtAmount));
+    }
+
+    /// <summary>
+    /// The slot each creature a death adds joins in is read from its code (decision #887), as the game gives it: Infested's four in
+    /// PhrogParasiteElite.GetWrigglerSlotName(i), its loop's counter; Stock's next Axebot in its owner's own slot, and the one after it in the same;
+    /// Surprise's Fat Gremlin in the one it was made with (CombatState.CreateCreature's), its Sneaky Gremlin in the one its add names. One of the
+    /// encounter's slots where it lists that name, outside them where it doesn't, never unread.
+    /// </summary>
+    [Fact]
+    public void ACreatureADeathAddsJoinsInTheSlotItsCodeNames()
+    {
+        static List<SimSpawn> SpawnsIn<TEncounter, TMonster, TPower>(string? slot) where TEncounter : EncounterModel where TMonster : MonsterModel where TPower : PowerModel
+        {
+            var fight = InEncounter<TEncounter>();
+            var dying = fight.Combat.CreateCreature(ModelDb.Monster<TMonster>().ToMutable(), CombatSide.Enemy, slot);
+            fight.Combat.AddCreature(dying);
+            ModelDb.Power<TPower>().ToMutable().ApplyInternal(dying, amount: 2m);
+            return SimAdapter.SpawnsOf(dying, fight.Combat)!;
+        }
+        static IEnumerable<SimSpawnSlot> Slots(List<SimSpawn> spawns) => spawns.Select(spawn => spawn.Slot);
+        Assert.Equal(Enumerable.Repeat(SimSpawnSlot.Named, 4), Slots(SpawnsIn<PhrogParasiteElite, PhrogParasite, InfestedPower>(slot: "phrog")));
+        // The Gremlin Merc's own encounter names "sneaky" and "fat" but lists no slots: outside, as the game's Slots.Contains has them.
+        Assert.Equal(new[] { SimSpawnSlot.Outside, SimSpawnSlot.Outside }, Slots(SpawnsIn<GremlinMercNormal, GremlinMerc, SurprisePower>(slot: "merc")));
+        var next = Assert.Single(SpawnsIn<AxebotsNormal, Axebot, StockPower>(slot: "front"));
+        Assert.Equal(SimSpawnSlot.Named, next.Slot);
+        Assert.Equal(SimSpawnSlot.Named, Assert.Single(next.Spawns!).Slot);
+        // The same deaths where the encounter lists no such slot, and an Axebot in no slot of its own: outside, never unread.
+        Assert.Equal(Enumerable.Repeat(SimSpawnSlot.Outside, 4), Slots(SpawnsIn<AxebotsNormal, PhrogParasite, InfestedPower>(slot: null)));
+        Assert.Equal(Enumerable.Repeat(SimSpawnSlot.Outside, 2), Slots(SpawnsIn<AxebotsNormal, GremlinMerc, SurprisePower>(slot: null)));
+        var unslotted = Assert.Single(SpawnsIn<AxebotsNormal, Axebot, StockPower>(slot: null));
+        Assert.Equal((SimSpawnSlot.Outside, SimSpawnSlot.Outside), (unslotted.Slot, Assert.Single(unslotted.Spawns!).Slot));
+    }
+
+    /// <summary>
+    /// Each of Infested's Wrigglers is read with its own round's slot, so an encounter that lists only some of them puts only those in one: the counter
+    /// the slot's name is made of is the round's (i, from 0), never the same for all four.
+    /// </summary>
+    [Fact]
+    public void ALoopsCounterNamesEachRoundsSlot()
+    {
+        GameModels.EnsureLoaded();
+        var fight = InEncounter<PhrogParasiteElite>();
+        var parasite = fight.Combat.CreateCreature(ModelDb.Monster<PhrogParasite>().ToMutable(), CombatSide.Enemy, slot: "phrog");
+        fight.Combat.AddCreature(parasite);
+        var infested = ModelDb.Power<InfestedPower>().ToMutable();
+        infested.ApplyInternal(parasite, amount: 1m);
+        var program = ModelPrograms.Of(typeof(InfestedPower), "AfterDeath");
+        var loop = Assert.Single(program.Steps.OfType<LoopStep>());
+        var add = Assert.Single(loop.Body.OfType<CommandStep>(), command => command.Command.FullName == "CreatureCmd.Add");
+        var names = Enumerable.Range(0, 4).Select(round =>
+            SimAdapter.SlotOf(add, fight.Combat, ProgramBoard.Of(infested), program, SimAdapter.InRound(loop, round, new Dictionary<string, object?>())).Name);
+        Assert.Equal(Enumerable.Range(0, 4).Select(PhrogParasiteElite.GetWrigglerSlotName), names);
+    }
+
+    /// <summary>
+    /// Every slot a power's death or a monster's move gives a creature it adds is of a kind the adapter reads (decision #887), on both branches: listed
+    /// here as the code has it, so a new spawner's slot is seen before a fight's free slots go unknown on it (SimSpawnSlot.Unread).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Branches))]
+    public void EverySpawnersSlotIsOfAKindThatIsRead(string branch)
+    {
+        var path = branch == "main" ? BranchCode.MainPath : BranchCode.BetaPath;
+        if (!File.Exists(path)) return;
+        var code = BranchCode.Of(path);
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var model in code.Models().Where(type => type.Namespace is "MegaCrit.Sts2.Core.Models.Powers" or "MegaCrit.Sts2.Core.Models.Monsters"))
+            foreach (var method in model.GetMethods(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly)
+                         .Where(method => method.ReturnType.Name == "Task" && !method.IsAbstract).Select(method => method.Name).Distinct())
+                foreach (var add in ProgramReader.Read(model, code.Read, method).All().OfType<CommandStep>().Where(command => command.Command.FullName == "CreatureCmd.Add"))
+                    found.Add($"{model.Name}.{method}: " + SimAdapter.SlotKindOf(add));
+        Assert.DoesNotContain(found, entry => entry.EndsWith(nameof(SimSpawnSlot.Unread), StringComparison.Ordinal));
+        Assert.Contains("InfestedPower.AfterDeath: GetWrigglerSlotName(i)", found);
+        Assert.Contains("StockPower.AfterDeath: this.Owner.SlotName", found);
+        Assert.Contains("SurprisePower.AfterDeath: \"fat\"", found);
+        Assert.Contains("SurprisePower.AfterDeath: \"sneaky\"", found);
+    }
+
+    private static GameFight InEncounter<TEncounter>() where TEncounter : EncounterModel
+    {
+        var fight = new GameFight();
+        typeof(CombatState).GetField("_encounter", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(fight.Combat, ModelDb.Encounter<TEncounter>().ToMutable());
+        return fight;
     }
 
     /// <summary>

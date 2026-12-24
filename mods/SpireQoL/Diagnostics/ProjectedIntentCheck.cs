@@ -24,6 +24,14 @@ public static class ProjectedIntentCheck
         Ending,
     }
 
+    /// <summary>
+    /// The enemies had a turn since your turn of round <paramref name="roundAtTurnEnd"/> ended, so each rolled a move for the players' turn begun now
+    /// (decision #888): a round ends only with the enemies' turn (CombatManager.SwitchSides: RoundNumber++ with no player taking an extra turn). An extra
+    /// turn (Extra Turn, Pael's Eye) starts in the same round with no roll (StartTurn: PrepareForNextTurn only outside one): each enemy still holds the
+    /// move it was about to make, which the projection isn't of.
+    /// </summary>
+    public static bool EnemiesTurnCame(int roundAtTurnEnd, int roundNow) => roundNow != roundAtTurnEnd;
+
     /// <summary>The rolled move is held to the forecast's moves: once the game has rolled it.</summary>
     public static bool MoveRolled(TurnPoint point) => point != TurnPoint.NotRolled;
 

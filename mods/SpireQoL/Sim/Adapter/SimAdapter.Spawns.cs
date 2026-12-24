@@ -99,9 +99,10 @@ public static partial class SimAdapter
     /// ModelDb.Monster&lt;T&gt;(), or a CreatureCmd.Add of a monster its code makes and sets up first ((T)ModelDb.Monster&lt;T&gt;().ToMutable() and its
     /// properties set: Infested's StartStunned, Stock's StockAmount), each round of a counter loop its own, on a condition that holds when it dies now
     /// (its hook's target the creature, its removal not prevented). Null when it adds none. Each creature it adds carries what its own death adds in turn
-    /// (SimSpawn.Spawns: JoinedSpawnsOf), <paramref name="depth"/> being how many joined creatures deep this one is (0: on the board).
+    /// (SimSpawn.Spawns: JoinedSpawnsOf), <paramref name="depth"/> being how many joined creatures deep this one is (0: on the board), and
+    /// <paramref name="slotKnown"/> whether the slot it stands in is known by name (a creature that hasn't joined yet may join in one that isn't).
     /// </summary>
-    internal static List<SimSpawn>? SpawnsOf(Creature creature, ICombatState combat, List<string>? gaps = null, int depth = 0)
+    internal static List<SimSpawn>? SpawnsOf(Creature creature, ICombatState combat, List<string>? gaps = null, int depth = 0, bool slotKnown = true)
     {
         List<SimSpawn>? spawns = null;
         var taken = combat.Enemies.Select(enemy => enemy.MaxHp).ToHashSet();
@@ -182,7 +183,8 @@ public static partial class SimAdapter
                                     if (Adds(loop)) Unread("a loop", loop);
                                     continue;
                                 }
-                                for (var round = 0; round < rounds; round++) Walk(loop.Body, new Dictionary<string, List<(string, object?)>>(setUp, StringComparer.Ordinal), bound);
+                                for (var round = 0; round < rounds; round++)
+                                    Walk(loop.Body, new Dictionary<string, List<(string, object?)>>(setUp, StringComparer.Ordinal), InRound(loop, round, bound));
                                 break;
                             // A property set on a monster the code makes before it joins: kept for that monster's CreatureCmd.Add.
                             case StoreStep made when made.Field.StartsWith(ProgramReader.MadeMonsterPrefix, StringComparison.Ordinal):
@@ -233,10 +235,11 @@ public static partial class SimAdapter
                                 if (made != null && madePowers.TryGetValue(made, out var applied))
                                     foreach (var (power, amount) in applied) spawn = spawn with { Powers = spawn.Powers.Add(power, delta: amount) };
                                 var (rolled, unrolled) = JoiningCanTransitionAway(type, properties, combat);
+                                var (slot, slotName) = SlotOf(add, combat, board, program, bound, slotKnown);
                                 (spawns ??= new List<SimSpawn>()).Add(spawn with
                                 {
                                     Source = source, Monster = name, UniqueFromEarlier = madeAsAdded, At = add.Offset,
-                                    Spawns = JoinedSpawnsOf(type, properties, spawn.Powers, combat, depth),
+                                    Slot = slot, Spawns = JoinedSpawnsOf(type, properties, spawn.Powers, combat, depth, slot, slotName),
                                     RolledCanTransitionAway = rolled, UnrolledCanTransitionAway = unrolled,
                                 });
                                 break;
@@ -466,6 +469,70 @@ public static partial class SimAdapter
     }
 
     /// <summary>
+    /// A counter loop's <paramref name="bound"/> names in its round <paramref name="round"/>: its counter (the local its test compares) at its start plus
+    /// that many steps, what a value of the round reads (decision #887: Infested's GetWrigglerSlotName(i)); as they were where its counter isn't followed.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, object?> InRound(LoopStep loop, int round, IReadOnlyDictionary<string, object?> bound) =>
+        loop is { While.Terms: [[{ Test: CompareValue { Left: NamedValue counter } }]], Counter: { Start: ConstantValue start, Step: ConstantValue step } }
+            ? new Dictionary<string, object?>(bound, StringComparer.Ordinal) { [counter.Name] = (decimal)(start.Value + round * step.Value) } : bound;
+
+    private static readonly IReadOnlyDictionary<string, object?> NothingBound = new Dictionary<string, object?>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The slot CreatureCmd.Add puts its creature in (decisions #416, #887), and its name where it's known: its slot argument, or the one
+    /// CombatState.CreateCreature made the creature it's given with (Surprise's Fat Gremlin); none given is outside the encounter's slots. The encounter's
+    /// next free one (MoveConditions.IsNextFreeSlot), or a name the code gives (<see cref="IsFixedSlot"/>), worked out on the board, one of the
+    /// encounter's (Named) or not (Outside). Anything else isn't read, nor is the adder's own slot where <paramref name="slotKnown"/> is false.
+    /// </summary>
+    internal static (SimSpawnSlot Slot, string? Name) SlotOf(CommandStep add, ICombatState combat, ProgramBoard board, ModelProgram program,
+        IReadOnlyDictionary<string, object?> bound, bool slotKnown = true)
+    {
+        if (SlotArgument(add) is not { } slot) return (SimSpawnSlot.Unread, null);
+        if (MoveConditions.IsNextFreeSlot(slot)) return (SimSpawnSlot.Free, null);
+        if (!IsFixedSlot(slot) || !slotKnown && slot.Parts().Any(IsSlotName)) return (SimSpawnSlot.Unread, null);
+        if (!ProgramEvaluator.Told(slot, board, program, bound, out var told)) return (SimSpawnSlot.Unread, null);
+        if (told is not string name) return (told == null ? SimSpawnSlot.Outside : SimSpawnSlot.Unread, null);
+        try { return (combat.Encounter?.Slots.Contains(name) == true ? SimSpawnSlot.Named : SimSpawnSlot.Outside, name); }
+        catch (Exception exception) when (exception is InvalidOperationException or NullReferenceException) { return (SimSpawnSlot.Unread, null); }
+    }
+
+    /// <summary>
+    /// The value of the slot <paramref name="add"/>'s creature is made with: its own argument (NullValue for none given), or CombatState.CreateCreature's for
+    /// a creature made before; null where that one isn't made there.
+    /// </summary>
+    private static ProgramValue? SlotArgument(CommandStep add)
+    {
+        if (add.Command.ParameterTypes is [nameof(Creature)])
+            return add.Values is [var given] && StepValues.Unstored(given) is QueryValue { Name: nameof(CombatState.CreateCreature), Arguments: [_, _, var madeIn] } ? madeIn : null;
+        var parameters = add.Command.GenericArguments.Count == 1 ? 2 : 4;
+        return add.Values.Count < parameters ? new NullValue() : add.Values[parameters - 1];
+    }
+
+    /// <summary>How an add's slot is read, without a board (SpawnTests' scan of every spawner): Free, the fixed value its code gives, or Unread.</summary>
+    internal static string SlotKindOf(CommandStep add) => SlotArgument(add) switch
+    {
+        null => nameof(SimSpawnSlot.Unread),
+        var slot when MoveConditions.IsNextFreeSlot(slot) => nameof(SimSpawnSlot.Free),
+        var slot when IsFixedSlot(slot) => StepValues.Unstored(slot)!.ToString()!,
+        _ => nameof(SimSpawnSlot.Unread),
+    };
+
+    private static bool IsSlotName(ProgramValue part) => part is QueryValue { Name: nameof(Creature.SlotName), IsProperty: true };
+
+    /// <summary>
+    /// The slot is the same whenever the creature joins: a name in the code ("illusion", "sneaky"), the slot its power's owner stands in
+    /// (this.Owner.SlotName, given as a creature is made and never after: Stock's), or what a static method of the game makes of a constant or
+    /// a loop's counter (PhrogParasiteElite.GetWrigglerSlotName(i)).
+    /// </summary>
+    private static bool IsFixedSlot(ProgramValue slot) => StepValues.Unstored(slot) switch
+    {
+        NullValue or NamedValue => true,
+        QueryValue { Name: nameof(Creature.SlotName), IsProperty: true, Of: QueryValue { Name: nameof(PowerModel.Owner), IsProperty: true, Of: NamedValue { Name: "this" } } } => true,
+        QueryValue { Of: null, IsProperty: false } made => made.Arguments.All(argument => StepValues.Unstored(argument) is ConstantValue or NamedValue),
+        _ => false,
+    };
+
+    /// <summary>
     /// The monster a CreatureCmd.Add adds, by its class's name: its type argument, or the ModelDb.Monster&lt;T&gt;() a creature it's given was
     /// made from (CombatState.CreateCreature). Null for a monster given as a model the code makes and sets up first (ProgramReader.MadeMonster).
     /// </summary>
@@ -591,9 +658,11 @@ public static partial class SimAdapter
     /// in the fight but not on its board (new Creature, as MonsterRules makes one: nothing added), given each power it joins with as a new one
     /// off the board (ModelDb.Power&lt;T&gt;().ToMutable().ApplyInternal: Stock 1 on the next Axebot), each one's AfterDeath read there. Null where none of
     /// its powers' AfterDeath adds a creature, and where it can't be read or goes deeper than <see cref="MaxJoinedSpawnDepth"/>: a death of it that
-    /// adds one is then unknown (ReadModel's SpawnStep), never one that adds none.
+    /// adds one is then unknown (ReadModel's SpawnStep), never one that adds none. It stands where it joins (<paramref name="slotName"/>: Stock's next
+    /// Axebot takes the slot of the one that died, and the one after it the same), its slot not known where only that it's a free one is, or nothing is.
     /// </summary>
-    private static List<SimSpawn>? JoinedSpawnsOf(Type type, IReadOnlyList<(string Property, object? Value)> properties, PowerSet powers, ICombatState combat, int depth)
+    private static List<SimSpawn>? JoinedSpawnsOf(Type type, IReadOnlyList<(string Property, object? Value)> properties, PowerSet powers, ICombatState combat, int depth,
+        SimSpawnSlot slot, string? slotName)
     {
         if (powers.Count == 0) return null;
         try
@@ -607,13 +676,13 @@ public static partial class SimAdapter
             // None whose death adds one: nothing to read (most creatures that join).
             if (!givers.Any(giver => ModelPrograms.Of(giver.Power, "AfterDeath").All().Any(step => step is CommandStep { Command.FullName: "CreatureCmd.Add" }))) return null;
             if (depth + 1 > MaxJoinedSpawnDepth || MadeMonster(type, properties) is not { } monster) return null;
-            var creature = new Creature(monster, MegaCrit.Sts2.Core.Combat.CombatSide.Enemy, slotName: null) { CombatState = combat };
+            var creature = new Creature(monster, MegaCrit.Sts2.Core.Combat.CombatSide.Enemy, slotName) { CombatState = combat };
             foreach (var (powerType, amount) in givers)
             {
                 if (Canonical(powerType)?.ToMutable() is not { } power) return null;
                 power.ApplyInternal(creature, amount, silent: true);
             }
-            return SpawnsOf(creature, combat, gaps: null, depth: depth + 1);
+            return SpawnsOf(creature, combat, gaps: null, depth: depth + 1, slotKnown: slot is SimSpawnSlot.Named or SimSpawnSlot.Outside);
         }
         catch (Exception exception)
         {

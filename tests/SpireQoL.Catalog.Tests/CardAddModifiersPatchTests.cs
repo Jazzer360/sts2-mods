@@ -61,10 +61,37 @@ public class CardAddModifiersPatchTests
             CardAddModifiers.Patch(new Harmony(Applying));
             var joined = MegaCrit.Sts2.Core.Hooks.Hook.ModifyCardBeingAddedToDeck(fight.Run, power, out _);
             Assert.NotSame(power, joined);
-            Assert.Equal(new MegaCrit.Sts2.Core.Models.AbstractModel[] { egg }, CardAddModifiers.Of(joined));
+            Assert.Equal(new MegaCrit.Sts2.Core.Models.AbstractModel[] { egg }, CardAddModifiers.Of(joined)!.ChangedBy);
+            Assert.Equal((Predicted: true, Changed: true), RunReminders.JoiningWith(egg, joined));
             var asItCame = MegaCrit.Sts2.Core.Hooks.Hook.ModifyCardBeingAddedToDeck(fight.Run, attack, out _);
             Assert.Same(attack, asItCame);
-            Assert.Empty(CardAddModifiers.Of(attack)!);
+            Assert.Empty(CardAddModifiers.Of(attack)!.ChangedBy);
+            Assert.Equal((Predicted: false, Changed: false), RunReminders.JoiningWith(egg, attack));
+        }
+        finally
+        {
+            new Harmony(Applying).UnpatchAll(Applying);
+        }
+    }
+
+    [Fact]
+    public void ACardAnEggUpgradedAsItWasOfferedIsOneItDoesNotChangeAsItJoins()
+    {
+        // A dev review (five reports: Flak Cannon, Meteor Strike, Momentum Strike, Claw, Go for the Eyes; and six from players with Toxic and Frozen Egg):
+        // an egg upgrades a reward's cards as they're offered (TryModifyCardRewardOptionsLate), and its TryModifyCardBeingAddedToDeck passes a card
+        // already upgraded (CurrentUpgradeLevel >= 1), so the card joins as it came. The check asked the rule of the card before any upgrade.
+        var fight = new GameFight();
+        var egg = MegaCrit.Sts2.Core.Models.ModelDb.Relic<MegaCrit.Sts2.Core.Models.Relics.MoltenEgg>().ToMutable();
+        fight.Me.AddRelicInternal(egg);
+        var offered = new List<MegaCrit.Sts2.Core.Entities.Cards.CardCreationResult> { new(fight.Run.CreateCard<MegaCrit.Sts2.Core.Models.Cards.FlakCannon>(fight.Me)) };
+        MegaCrit.Sts2.Core.Helpers.Models.EggRelicHelper.UpgradeValidCards(offered, MegaCrit.Sts2.Core.Entities.Cards.CardType.Attack, egg);
+        var taken = offered[0].Card;
+        Assert.True(taken.IsUpgraded);
+        try
+        {
+            CardAddModifiers.Patch(new Harmony(Applying));
+            var joined = MegaCrit.Sts2.Core.Hooks.Hook.ModifyCardBeingAddedToDeck(fight.Run, taken, out _);
+            Assert.Equal((Predicted: false, Changed: false), RunReminders.JoiningWith(egg, joined));
         }
         finally
         {

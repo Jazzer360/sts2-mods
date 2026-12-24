@@ -97,6 +97,15 @@ public static class ProgramEvaluator
         return result == Unknown ? null : result;
     }
 
+    /// <summary>Whether the value can be told on the board with its parameters bound, and what it is: a null it works out to is told apart from one it can't.</summary>
+    public static bool Told(ProgramValue value, ProgramBoard board, ModelProgram program, IReadOnlyDictionary<string, object?> parameters, out object? told)
+    {
+        told = Evaluate(value, new Context(board, program, parameters));
+        if (told != Unknown) return true;
+        told = null;
+        return false;
+    }
+
     /// <summary>A number the value works out to on the board (a card value, a count, a constant); null when it can't be told.</summary>
     public static decimal? Number(ProgramValue value, ProgramBoard board, ModelProgram program) =>
         ToNumber(Evaluate(value, new Context(board, program, new Dictionary<string, object?>())));

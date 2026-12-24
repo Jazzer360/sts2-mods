@@ -49,6 +49,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     private TurnEndModel? _last;      // forecast on the latest frame of your turn
     private int _lastHistoryCount;    // history size at that frame
     private int _lastTurn;
+    private int _lastRound;           // the fight's round at that frame (an extra turn stays in its round)
     private bool _wasPlayerTurn;
 
     /// <summary>The game's action executor, watched for each action's end (decision #757).</summary>
@@ -69,6 +70,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             _last = live;
             _lastHistoryCount = _history.Entries.Count();
             _lastTurn = Sts2State.TurnNumber;
+            _lastRound = Sts2State.Combat?.RoundNumber ?? _lastRound;
         }
         catch (Exception ex)
         {
@@ -309,12 +311,19 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     /// The Intent Forecast's projection (decision #304), frozen as your turn ended, against each enemy's intent as your next turn starts: the move
     /// the game rolled, when the forecast gave it, must read what the projection said its intent would read then (each hit's GetSingleDamage, the
     /// game's own damage math on the board now). What it couldn't hold is counted by reason, never a pass: what the simulator can't follow, a card
-    /// played after your turn ended (a teammate's), an enemy's death (a projection works out none: decision #308), a move the forecast didn't give.
+    /// played after your turn ended (a teammate's), an enemy's death (a projection works out none: decision #308), a move the forecast didn't give, an extra
+    /// turn (no roll: decision #888).
     /// Where a roll before it changed what it counts, the projection counted only what's certain, and a mismatch says so (intent-projection-roll).
     /// </summary>
     private void CheckProjection(CombatHistory history, Player me)
     {
         _landingsHeld = null;
+        // An extra turn (yours, or a teammate's): the enemies had no turn and rolled nothing (decision #888), so there's no move to hold.
+        if (Sts2State.Combat is { } current && !ProjectedIntentCheck.EnemiesTurnCame(_frozenRound, current.RoundNumber))
+        {
+            Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionExtraTurn);
+            return;
+        }
         // What came after the freeze, read to its end now if the enemy turn's frames didn't (an extra turn has none).
         HoldProjection(history, me, final: true);
         if (_projectedJob is not { } job || _projectedIds is not { } ids || Sts2State.Combat is not { } combat) return;
@@ -726,6 +735,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
 
     private int _frozenAt;
     private int _frozenTurn;
+    private int _frozenRound;
     /// <summary>How many of the projection's enemies were alive as it was frozen.</summary>
     private int _aliveAtFreeze;
 
@@ -1065,6 +1075,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             _last = TurnEndModel.Compute() ?? TurnEndModel.Pending(_last);
             _lastHistoryCount = history.Entries.Count();
             _lastTurn = Sts2State.TurnNumber;
+            _lastRound = Sts2State.Combat?.RoundNumber ?? _lastRound;
         }
         else if (_wasPlayerTurn && _last == null)
         {
@@ -1095,6 +1106,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             if (_frozen?.Job is { } frozenJob) frozenJob.Pinned = true;
             _frozenAt = _lastHistoryCount;
             _frozenTurn = _lastTurn;
+            _frozenRound = _lastRound;
             // The projection made a turn earlier, held to this turn's window where your turn didn't change it (decision #610).
             LandingsAtTurnEnd(me, frozen: HasFrozen);
             WatchBonuses(me);

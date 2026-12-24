@@ -1661,8 +1661,8 @@ public sealed class SimHandCard
     /// (a hand card isn't changed once built).
     /// </summary>
     [JsonIgnore]
-    public HandCardKey Key => _key ??= ContentKey();
-    private HandCardKey? _key;
+    public HandCardKey Key => (_key ??= new(ContentKey())).Value;
+    private Kept<HandCardKey>? _key;
 
     private HandCardKey ContentKey()
     {
@@ -1678,7 +1678,7 @@ public sealed class SimHandCard
     /// <remarks>Its own plays become the copy's (SimPlay.HandCard): played, it's the copy that leaves your hand.</remarks>
     public SimHandCard CopyWithId(int id) => new()
     {
-        Id = id, Name = Name, IsAttack = IsAttack, Cost = Cost, LocalCost = LocalCost, LocalStarCost = LocalStarCost, CostUnknown = CostUnknown, RolledCosts = RolledCosts, CostsBeforeModifiers = CostsBeforeModifiers, Card = Card, AutoPlayedBy = AutoPlayedBy, Upgraded = Upgraded?.CopyWithId(id), _key = Key,
+        Id = id, Name = Name, IsAttack = IsAttack, Cost = Cost, LocalCost = LocalCost, LocalStarCost = LocalStarCost, CostUnknown = CostUnknown, RolledCosts = RolledCosts, CostsBeforeModifiers = CostsBeforeModifiers, Card = Card, AutoPlayedBy = AutoPlayedBy, Upgraded = Upgraded?.CopyWithId(id), _key = new(Key),
         Plays = Id == 0 ? Plays : Plays.Select(play => play.HandCard == Id ? play.AsHandCard(id) : play).ToList(),
     };
 
@@ -2658,13 +2658,12 @@ public sealed class SimState
         (PlayHandChanges, PlayHandChangesBy, PlayPickedCost) = (handChanges, handChangesBy, pickedCost);
     }
 
-    /// <summary>The listeners (SimEngine.Listeners), kept until what they were built from changes.</summary>
-    internal List<(SimModel Model, int Owner)>? ListenerCache;
     /// <summary>
-    /// What ListenerCache was built from (SimEngine.ListenerStampsOf): a dead enemy whose powers still listen as its own move runs, where you are among
-    /// the players, and each player's and enemy's stamp (ListenerStamps), in listener order. The same again: the same listeners.
+    /// The listeners (SimEngine.Listeners), kept until what they were built from changes: one object, so the reference is written whole. A start is
+    /// shared by the searches of its card's targets (SimJob), and one asking its listeners first keeps them on it as another copies it: a copy has the
+    /// list with what it was built from, or neither (decision #885).
     /// </summary>
-    internal long[]? ListenerStampsBuiltFrom;
+    internal ListenersKept? ListenerCache;
     /// <summary>
     /// The thread's last stamp (ListenerStamps.Now) when ListenerCache was last found current: while no new stamp has been given on the thread, nothing
     /// it was built from has changed.

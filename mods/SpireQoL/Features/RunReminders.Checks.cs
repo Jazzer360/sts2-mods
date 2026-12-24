@@ -11,9 +11,11 @@ namespace SpireQoL.Features;
 ///  - Card rules: after an event option or a card reward pick, each card that joined your deck against the rules of the relics
 ///    that change cards (the eggs, Fresnel Lens). Every card joining the deck, transforms included, goes through
 ///    Hook.ModifyCardBeingAddedToDeck, so a card the rule says the relic changes but that arrived unchanged is a wrong rule:
-///    reported (<c>card-rule</c>). Whether the relic changed the card is the hook's own word (decision #602: CardAddModifiers), so a card
-///    the rule says it doesn't change that the relic did is reported too; where the add wasn't seen, a changed card is judged by its look
-///    and only logged (it may have come upgraded or enchanted some other way: a reward's upgrade roll, Glitter).
+///    reported (<c>card-rule</c>). The rule is asked of the card as it came to that hook, and whether the relic changed it is the hook's own word
+///    (decisions #602, #886: CardAddModifiers), so a card the rule says it doesn't change that the relic did is reported too, and a card the egg had
+///    upgraded as the reward offered it is one it doesn't change as it joins. Where the add wasn't seen, the rule is asked of the card before any
+///    change, and a changed card is judged by its look and only logged (it may have come upgraded or enchanted some other way: a reward's upgrade
+///    roll, Glitter).
 ///  - Odds: for each icon with a chance, whether one of its cards came up (among the cards offered while the option ran, or
 ///    the cards it added). Logged only (<c>[audit] [odds]</c>): a chance can't be checked on one choice, only across many.
 /// </summary>
@@ -27,20 +29,18 @@ public sealed partial class RunReminders
         {
             var name = relic.GetType().Name;
             if (CardAffinity.For(name) is not { Kind: AffinityKind.Modifies, Shows: { } shows } rule) continue;
-            // Cards the option upgrades itself (Astrolabe) can't tell an egg's upgrade apart.
-            if (givesUpgraded && rule.Change == CardChange.Upgrade) continue;
             foreach (var card in cards)
             {
-                // A card that arrived with another enchantment (Glitter, an event's) can't take Fresnel Lens' Nimble.
-                if (rule.Change == CardChange.Enchant && card.Enchantment != null && !rule.Shows!(card)) continue;
-                var canonical = card.IsCanonical ? card : card.CanonicalInstance;
+                // What the rule said of the card as it came, and whether the hook says the relic changed it, where its add was seen (decision #886).
+                var joining = JoiningWith(relic, card);
+                if (joining == null && CardAddModifiers.Of(card) != null) continue; // seen, before you had the relic: it had no part in it
+                // Not seen: cards the option upgrades itself (Astrolabe) can't tell an egg's upgrade apart, and a card that arrived with another
+                // enchantment (Glitter, an event's) can't take Fresnel Lens' Nimble.
+                if (joining == null && (givesUpgraded && rule.Change == CardChange.Upgrade || rule.Change == CardChange.Enchant && card.Enchantment != null && !shows(card))) continue;
                 bool predicted, changed;
-                // The models the game's hook says changed the card as it joined (decision #602: CardAddModifiers), where its add was seen.
-                var changedBy = CardAddModifiers.Of(card);
                 try
                 {
-                    predicted = CardAffinity.AppliesTo(rule, canonical);
-                    changed = changedBy?.Contains(relic) ?? shows(card);
+                    (predicted, changed) = joining ?? (CardAffinity.AppliesTo(rule, card.IsCanonical ? card : card.CanonicalInstance), shows(card));
                 }
                 catch (Exception ex)
                 {
@@ -60,7 +60,7 @@ public sealed partial class RunReminders
                 ModEntry.Log.Detail($"[audit] [card-rule] {what}");
                 // The rule said no change and the card looks changed, its add not seen: something else may have changed it (a reward's upgrade roll,
                 // an event's enchantment), so logged only, and counted. With the hook's word, the relic changed it: a wrong rule.
-                if (!predicted && changedBy == null)
+                if (!predicted && joining == null)
                 {
                     Telemetry.Audits.Skipped(Telemetry.Audits.Reminders, SkipReason.CardRuleCardChanged, $"{name} on {card.GetType().Name}");
                     continue;
@@ -73,6 +73,13 @@ public sealed partial class RunReminders
             }
         }
     }
+
+    /// <summary>
+    /// How a card joined the deck as far as one relic goes (CardAddModifiers): whether its card rule said it changes the card as it came, and whether the
+    /// game's hook says it did; null where the add wasn't seen, or the relic wasn't yet held then (one the same option gave).
+    /// </summary>
+    internal static (bool Predicted, bool Changed)? JoiningWith(RelicModel relic, CardModel card) =>
+        CardAddModifiers.Of(card) is { } joining && joining.RulesSay.TryGetValue(relic, out var says) ? (says, joining.ChangedBy.Contains(relic)) : null;
 
     /// <summary>Whether a card that came up (offered as it was, or added) is one a relic's icon was about.</summary>
     private static bool CameUp(CardAffinityRule rule, CardModel card, List<CardAffinityRule> held, bool givesUpgraded)

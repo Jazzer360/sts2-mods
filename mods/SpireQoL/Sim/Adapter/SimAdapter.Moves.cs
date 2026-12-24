@@ -1325,35 +1325,17 @@ public static partial class SimAdapter
         foreach (var entry in afterJoin.Items) joinsWith = joinsWith.Add(entry.Name, delta: entry.Amount);
         var joining = JoinReadingOf(context.Combat);
         var (rolled, unrolled) = JoiningCanTransitionAway(type, NoSetUp, context.Combat);
+        var (slot, slotName) = SlotOf(add, context.Combat, context.Board, context.Program, NothingBound);
         return spawn with
         {
             Monster = type.Name, UniqueFromEarlier = true, JoinUnread = joining.Unread, JoinPowers = joining.Powers, Fields = MoveConditions.CounterFields(monster, NamedCounts.Empty),
-            NextMoveId = NewMonstersMove, Slot = SlotOf(add, context.Combat), Spawns = JoinedSpawnsOf(type, NoSetUp, joinsWith, context.Combat, depth: 0),
+            NextMoveId = NewMonstersMove, Slot = slot, Spawns = JoinedSpawnsOf(type, NoSetUp, joinsWith, context.Combat, depth: 0, slot, slotName),
             RolledCanTransitionAway = rolled, UnrolledCanTransitionAway = unrolled,
         };
     }
 
     /// <summary>A monster's next move before its first roll (MonsterModel.NextMove's initial value, a MoveState with no move): its Id.</summary>
     private static readonly string? NewMonstersMove = SafeString(() => new MoveState().Id);
-
-    /// <summary>
-    /// The slot CreatureCmd.Add puts its creature in (its slot argument, decision #416): the encounter's next free one (MoveConditions.IsNextFreeSlot), a name
-    /// the encounter lists or one it doesn't, none given (outside its slots); anything else isn't read.
-    /// </summary>
-    internal static SimSpawnSlot SlotOf(CommandStep add, ICombatState combat)
-    {
-        var parameters = add.Command.GenericArguments.Count == 1 ? 2 : 4;
-        if (add.Values.Count < parameters) return SimSpawnSlot.Outside;
-        var slot = add.Values[parameters - 1];
-        if (MoveConditions.IsNextFreeSlot(slot)) return SimSpawnSlot.Free;
-        // A name in the code (ldstr: "illusion"), quoted as the reader keeps it.
-        if (StepValues.Unstored(slot) is NamedValue { Name: ['"', .., '"'] quoted } && quoted.Length >= 2 && quoted[1..^1] is var name)
-        {
-            try { return combat.Encounter?.Slots.Contains(name) == true ? SimSpawnSlot.Named : SimSpawnSlot.Outside; }
-            catch (Exception exception) when (exception is InvalidOperationException or NullReferenceException) { return SimSpawnSlot.Unread; }
-        }
-        return SimSpawnSlot.Unread;
-    }
 
     /// <summary>The powers the move applies to the creature <paramref name="add"/> made (AddedBy, decision #379), each its amount read on the board.</summary>
     private static PowerSet AfterJoin(CommandStep add, MoveContext context)

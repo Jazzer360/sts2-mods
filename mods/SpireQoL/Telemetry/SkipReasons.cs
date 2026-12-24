@@ -119,6 +119,7 @@ public sealed partial class SkipReason
     public static readonly SkipReason ProjectionLandedIntentChanged = NothingToCheck("projection as it lands: its intent changed during your turn",
         "the board changed it on your turn (your plays), which a projection leaves out: the forecast shows what lands then");
     public static readonly SkipReason ProjectionLandedYouDied = NothingToCheck("projection as it lands: you died first", "the enemy turn stopped at your death");
+    public static readonly SkipReason ProjectionExtraTurn = Gap("projection: an extra turn (no enemy turn, so no move rolled)", ExtraTurnItem);
     public static readonly SkipReason ProjectionLandedExtraTurn = Gap("projection as it lands: an extra turn (no enemy turn to compare)", ExtraTurnItem);
     public static readonly SkipReason ProjectionLandedCardPlayed = Gap("projection as it lands: a card was played as your turn ended", IntentItem);
     public static readonly SkipReason ProjectionLandedRedirected = Gap("projection as it lands: another creature took a share of its hit that can't be read (a hit on a pet itself; Osty or Wuppy on main, or one whose redirect hook isn't told)", IntentItem);
