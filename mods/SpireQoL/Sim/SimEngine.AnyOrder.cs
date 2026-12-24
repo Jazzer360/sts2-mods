@@ -161,26 +161,20 @@ public static partial class SimEngine
     };
 
     /// <summary>
-    /// The first <paramref name="count"/> cards an auto-play takes off <paramref name="player"/>'s draw pile, played as one branch per set of cards where
-    /// the order can't change what they do; null where it can, or there's nothing to gain (a known top card first, fewer than two cards, a pile not
-    /// read, a projection that left the hand's draw out): AutoPlayTop then follows each card in turn. How many it took is <paramref name="taken"/>.
+    /// The <paramref name="count"/> cards an auto-play takes off <paramref name="player"/>'s draw pile, played as one branch per set of cards where the
+    /// order can't change what they do; null where it can, there's nothing to gain (a known top card first, fewer than two cards, a pile not read, a
+    /// projection that left the hand's draw out) or it shuffles the discard pile in on the way: AutoPlayFromDraw then follows each card in turn.
     /// </summary>
-    private static List<SimState>? AutoPlayInAnyOrder(ref SimState state, int player, int count, bool forceExhaust, bool upgrade, out int taken)
+    private static List<SimState>? AutoPlayInAnyOrder(ref SimState state, int player, int count, bool forceExhaust, bool upgrade)
     {
-        taken = 0;
         // Held to the game's auto-plays (decision #738), each card is followed in the order the game played them: one branch a card.
         var simPlayer = state.Player(player);
         var pile = simPlayer?.Draw;
         if (count < 2 || state.Work is { EveryOrder: true } || HoldsAutoPlays(state, player) || state.HandLeftOut || !state.TakesPart(player) || simPlayer == null || pile == null) return null;
-        if (pile.Top.Count > 0 || pile.RestCount < 2) return null;
-        if (simPlayer.PilesUpgraded && pile.Rest.Any(group => group.Card.Upgradable)) return null;
-        foreach (var group in pile.Rest)
-            if (!PlaysInAnyOrder(group.Card, forceExhaust, upgrade)) return null;
-        // A hit an enemy's block takes whole isn't one that got through (SimEnemy.UnblockedInstances, what waking rules count): which hits those are
-        // depends on the order. With no block on any enemy every hit that deals damage gets through, in any order.
-        if (state.Enemies.Any(enemy => enemy.Alive && enemy.Block > 0) && pile.Rest.Any(group => Attacks(group.Card, upgrade))) return null;
+        // One that takes more than the pile holds, with a discard pile, shuffles the discard pile in before it plays any: which cards those are is AutoPlayFromDraw's to follow.
+        if (pile.Top.Count > 0 || pile.Reserved != null || pile.RestCount < 2 || pile.RestCount < count && pile.DiscardCount > 0) return null;
         var cards = Math.Min(count, pile.RestCount);
-        if (!ListenersBlindToOrder(state, CandidatesOf(pile.Rest, player, cards, upgrade), cards)) return null;
+        if (!Commute(state, player, pile.Rest, cards, forceExhaust, upgrade)) return null;
         // A kill changes which enemies the later plays can hit: followed in every order again, from the board as it was (a copy kept for it).
         var before = state.Clone();
         var groups = pile.Rest.ToList();
@@ -196,8 +190,38 @@ public static partial class SimEngine
             state = before;
             return null;
         }
-        taken = cards;
         return result;
+    }
+
+    /// <summary>
+    /// The cards of a group an auto-play took whole (SimTakenCards: an unordered rest it emptied before it shuffled the discard pile in) played in one order
+    /// where no order of them changes what they do, as AutoPlayInAnyOrder's sets are; null where it can, or a play kills: PlayNextTaken then plays one of
+    /// them, a branch for each it could be. <paramref name="taken"/> is what the auto-play has taken, the group its first.
+    /// </summary>
+    private static List<SimState>? PlayGroupInAnyOrder(SimState state, int player, SimTakenCards taken, bool forceExhaust, bool upgrade)
+    {
+        var group = taken.Groups[0];
+        if (group.Count < 2 || state.Work is { EveryOrder: true } || HoldsAutoPlays(state, player)) return null;
+        if (!Commute(state, player, group, group.Sum(cards => cards.Count), forceExhaust, upgrade)) return null;
+        var branch = state.Clone();
+        branch.MutablePlayer(player).TakenFromDraw = taken with { Groups = taken.Groups.Skip(1).ToList() };
+        IEnumerable<SimState> states = new[] { branch };
+        foreach (var cards in group)
+            for (var i = 0; i < cards.Count; i++) states = Then(states, played => PlayFromPile(played, player, cards.Card, forceExhaust, upgrade));
+        var result = (List<SimState>)states;
+        return result.Any(played => Killed(state, played)) ? null : result;
+    }
+
+    /// <summary>No order of <paramref name="cards"/> cards out of <paramref name="groups"/> changes what they do, played off the draw pile one after another.</summary>
+    private static bool Commute(SimState state, int player, IReadOnlyList<SimDrawGroup> groups, int cards, bool forceExhaust, bool upgrade)
+    {
+        if (state.Player(player)!.PilesUpgraded && groups.Any(group => group.Card.Upgradable)) return false;
+        foreach (var group in groups)
+            if (!PlaysInAnyOrder(group.Card, forceExhaust, upgrade)) return false;
+        // A hit an enemy's block takes whole isn't one that got through (SimEnemy.UnblockedInstances, what waking rules count): which hits those are
+        // depends on the order. With no block on any enemy every hit that deals damage gets through, in any order.
+        if (state.Enemies.Any(enemy => enemy.Alive && enemy.Block > 0) && groups.Any(group => Attacks(group.Card, upgrade))) return false;
+        return ListenersBlindToOrder(state, CandidatesOf(groups, player, cards, upgrade), cards);
     }
 
     /// <summary>Some play of the card attacks.</summary>

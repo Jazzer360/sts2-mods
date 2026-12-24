@@ -34,6 +34,19 @@ public class FightEndTests
     }
 
     [Fact]
+    public void ADrawThatWinsTheFightIsTheLast()
+    {
+        // Speedster's damage on the first card drawn kills the last enemy: CardPileCmd.DrawInternal's loop breaks there (CombatManager.IsOverOrEnding).
+        var state = new SimState { Enemies = { Enemy(id: 0, hp: 5) } };
+        state.You.Powers = state.You.Powers.With(PowerId.Speedster, amount: 6);
+        state.You.HandCount = 2;
+        state.You.Draw = new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("plain"), Count: 5) } };
+        var after = Assert.Single(After(state, Play(Card("Skim", SimCardType.Skill), target: Who.None, plays: 1, new CardEventAction(CardEvent.Drawn, Count: 3))));
+        Assert.False(after.Enemies[0].Alive);
+        Assert.Equal((3, 4), (after.You.HandCount, after.You.Draw!.Count));
+    }
+
+    [Fact]
     public void AReplaysLaterPlaysDontHappenOnceTheFightIsWon()
     {
         // Played twice, each play 6 damage then 3 block: the first kills the last enemy, so its block (CreatureCmd.GainBlock returns once the

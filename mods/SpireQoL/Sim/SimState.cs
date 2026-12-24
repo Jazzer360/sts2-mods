@@ -1404,6 +1404,8 @@ public sealed class SimPlayer : IJsonOnDeserialized
     /// and where such an auto-play under way is; null with none (one reference, so a copy of every other player's state stays its size).
     /// </summary>
     public SimPileAutoPlays? PileAutoPlays;
+    /// <summary>The cards an auto-play off the top of their draw pile has taken and not played yet (SimEngine.AutoPlayFromDraw); null outside one.</summary>
+    [JsonIgnore] internal SimTakenCards? TakenFromDraw;
     /// <summary>
     /// Their exhaust pile followed card by card (decisions #745, #746), in its order: every card there while a card on the board auto-plays cards from there
     /// (decision #360: Eidolon, Knife Trap; SimExhaustList.Whole), else only the followed copies there (decision #549; the rest by count). A copy holds its own
@@ -1481,6 +1483,7 @@ public sealed class SimPlayer : IJsonOnDeserialized
         if (ExhaustingInHand.Count == 1) { key.Add(ExhaustingInHand[0].Energy); key.Add((int)ExhaustingInHand[0].Type + 8 * (int)ExhaustingInHand[0].Times); if (ExhaustingInHand[0].Replays != 0) key.Add(ExhaustingInHand[0].Replays); }
         else if (ExhaustingInHand.Count > 1) KeyOrder.HashExhausting(ExhaustingInHand, ref key);
         PileAutoPlays?.Hash(ref key);
+        TakenFromDraw?.Hash(ref key);
         ExhaustCards?.Hash(ref key);
         if (Copies != null)
         {
@@ -2837,6 +2840,7 @@ public sealed class SimState
             player.AutoHand = player.UnplayableHand = null;
             player.HandListsStale = false;
             player.PileAutoPlays = null;
+            player.TakenFromDraw = null;
             player.ExhaustCards = null;
             // Which of their cards keep Retain is their hand's (decision #707): any may, so their hand after the flush is a range.
             player.MayRetain = player.HandCount;

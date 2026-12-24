@@ -223,6 +223,10 @@ public sealed class SimScript
     public string Name = "";
     public List<SimAction> Actions = new();
 
+    /// <summary>The card's own exhaust among what follows its play, and what that sets off of its own (Drum of Battle's energy): only where it goes to the exhaust pile.</summary>
+    private static bool IsOwnExhaust(SimAction action, SimCard card) =>
+        action is CardEventAction { Event: CardEvent.Exhausted, Card: { } exhausted } && exhausted.Name == card.Name || action is ExhaustedEnergyAction energy && energy.Card.Name == card.Name;
+
     /// <summary>
     /// A play as its script: the energy it spends, the card play (its actions on every play; the shorthand's on the first, as
     /// totals), what follows it, the card leaving your hand, then the shorthand's procs. <paramref name="fromPile"/>: auto-played from a pile
@@ -250,8 +254,9 @@ public sealed class SimScript
         if (shorthand.Count > 0) body.Add(new FirstPlayOnly(shorthand));
         script.Actions.Add(new CardPlayAction(play, body) { FromHand = simPlay.HandCard != 0, HandCard = simPlay.HandCard, CountByModels = true, Upgraded = simPlay.Upgraded,
             FromPile = fromPile, ExhaustOnNextPlay = exhaustOnNextPlay, PileProfile = simPlay.PileProfile, ExhaustProfile = simPlay.ExhaustProfile,
-            OwnResult = simPlay.OwnResult, OwnResultUnknown = simPlay.OwnResultUnknown });
-        script.Actions.AddRange(simPlay.After);
+            OwnResult = simPlay.OwnResult, OwnResultUnknown = simPlay.OwnResultUnknown,
+            OwnExhaust = play.Card.ExhaustsSelf ? simPlay.After.Where(action => IsOwnExhaust(action, play.Card)).ToList() : null });
+        script.Actions.AddRange(play.Card.ExhaustsSelf ? simPlay.After.Where(action => !IsOwnExhaust(action, play.Card)) : simPlay.After);
         script.Actions.Add(new CardResolvedAction(simPlay.HandDelta, simPlay.HandCard, simPlay.AutoPlay, simPlay.Draws, simPlay.FadingDelta, simPlay.IsAttack) { Owner = play.Owner, KeywordFadingLeaves = simPlay.KeywordFadingLeaves, FadingType = play.Card.Type, TurnEndLeaving = simPlay.TurnEndLeaving });
         if (simPlay.RandomPoison > 0 && simPlay.RandomPoisonTimes > 0)
             script.Actions.Add(new ApplyPowerAction(PowerId.Poison, simPlay.RandomPoison) { To = ApplyPowerAction.Where.RandomEnemy, Times = simPlay.RandomPoisonTimes, Debuff = true });

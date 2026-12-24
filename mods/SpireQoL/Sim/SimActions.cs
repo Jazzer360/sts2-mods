@@ -41,6 +41,11 @@ public sealed record CardPlayAction(SimCardPlay Play, IReadOnlyList<SimAction> B
     /// </summary>
     public bool ExhaustOnNextPlay { get; init; }
     /// <summary>
+    /// What its own exhaust does (a card that exhausts itself: its exhaust, then its own reaction to it), run where the play sends it to the exhaust pile;
+    /// null for a card that doesn't.
+    /// </summary>
+    public IReadOnlyList<SimAction>? OwnExhaust { get; init; }
+    /// <summary>
     /// Where its own code sends it once played, from each of the base's locations (decision #412: SimPlay.OwnResult: Mourning Blow's hand where it
     /// would be discarded); null: as the base's. A base location missing from it makes the play unknown (OwnResultUnknown).
     /// </summary>
@@ -215,7 +220,7 @@ public sealed record AttackAction(int Hits, SimPlay.Target Mode, DamageSpec Dama
     public int HitsBase { get; init; }
     /// <summary>
     /// The game's hit-count hooks (Hook.ModifyAttackHitCount: Thumbscrew's one more past one) on each hit count from 0, taken from the game on the board
-    /// (its hooks can't change in a turn): a kept hit count's hits (HitsKept); one past the list adds the last one's change.
+    /// (its hooks can't change in a turn): a kept hit count's hits (HitsKept) or the cards a take took (HitsFrom: Fiend Fire); one past the list adds the last one's change.
     /// </summary>
     public IReadOnlyList<int>? HitsWithHooks { get; init; }
     /// <summary>The enemy aimed at (Mode Single; -1: the play's target).</summary>

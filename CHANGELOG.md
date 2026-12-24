@@ -37,6 +37,20 @@ In multiplayer, a teammate's Stampede or Simpleton no longer turns your predicti
 - The intent check compares more of its projected moves with the game: those of the enemies left when one dies on your turn, and turns with Aggression, or a card exhausted or made as your turn starts, that it left out for a relic or power that couldn't react (your Juggernaut to a Living Shield's block on its Turret Operators, or to what a teammate's relics do).
 - The forecast check covers a turn an extra turn follows (The Hanged Man, Ambergris, Pael's Eye): what your turn's end did to each player and enemy, where it was left out. A teammate's extra turn is seen too.
 - The play check compares the creatures an enemy's death brings in during your play (Infested's Wrigglers, the next Axebot, Surprise's gremlins) with the game: their number, slots, HP, block and powers.
+- A hit that deals 0 damage still counts as a hit, as in the game: Body Slam with no block takes Thorns' damage, and sets off Curl Up and Personal Hive.
+- An attack with no hits (Finisher as your first Attack of the turn, an X-cost Attack at 0 energy) uses up Vigor and Gigantification in the prediction, as in the game.
+- Omnislice and Rain Shot deal the other enemies what the first one really took (less where Buffer or a damage cap took some), after everything the first hit set off.
+- Timber and Echoing Slash hit again only for the kills their own hits made, not for one The Gambit made.
+- Cascade, The Devil, Distilled Chaos and Lost Lute take every card they'll play off your draw pile before playing the first, as in the game: draws and shuffles on the way no longer find those cards.
+- Brace's block is counted once for each energy spent, with whatever reacts each time.
+- Heirloom Hammer, Dual Wield and Nightmare predict nothing made when your hand has no card for them to pick.
+- A Shiv or another card that exhausts itself isn't counted as exhausted when Feral sends it back to your hand (Feel No Pain, Dark Embrace, Charon's Ashes).
+- A card a relic or power makes, or Feral sends back, goes to your discard pile in the prediction when your hand is full.
+- Automation counts its 10 draws from the moment you play it: with Game Piece, it no longer predicts its energy at once.
+- Secret Weapon and Secret Technique played twice (Throwing Axe, Burst, Duplication, Echo Form) take a second card only where your draw pile has another they can take.
+- Fiend Fire's and Flak Cannon's hits count Thumbscrew's extra one.
+- When Ruined Helmet doubles a temporary Strength gain, the extra Strength stays when your turn ends, as in the game; the prediction took all of it back.
+- End of Days: what the first death gives (Gremlin Horn, Compost) is counted when the last one ends the fight, and no more cards are drawn once a draw has won it (Speedster, Hellraiser).
 
 #### Changed
 - Faster on every change of the board, so Incoming Damage and the card tabs take less of the frame a card is played on: what a card costs, its keywords, how often it plays and which enemies can be hit are asked of the game once each time the board changes, not for every card at every enemy, and reading the board makes a quarter of the garbage it did. It matters most in multiplayer with a teammate's Stampede, and with your own Simpleton. More of the work a launch's first fight did on its first frame is done while the game loads.

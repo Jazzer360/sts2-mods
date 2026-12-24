@@ -224,6 +224,22 @@ public class DoomTests
     }
 
     [Fact]
+    public void WhatADoomKillsDeathGivesComesBeforeTheNextKill()
+    {
+        // DoomPower.DoomKill awaits a CreatureCmd.Kill per doomed enemy: Gremlin Horn's energy for the first comes while the second keeps the fight going;
+        // the second's kill wins it, and gives nothing more.
+        var state = Fight(Attacker(id: 0, hp: 20, hit: 6), Attacker(id: 1, hp: 20, hit: 4));
+        state.You.Relics = state.You.Relics.With(RelicId.GremlinHorn, amount: 0);
+        state.Vars[$"{Who.You}:{RelicId.GremlinHorn}:Energy"] = 1;
+        state.You.Energy = 2;
+        var after = Assert.Single(After(state, Play(Card("EndOfDays", SimCardType.Skill), target: -1, plays: 1,
+            new ApplyPowerAction(PowerId.Doom, Amount: 29) { To = ApplyPowerAction.Where.AllEnemies, Debuff = true },
+            new KillEachAction(PowerId.Doom, "IsOwnerDoomed") { TellsDiedToDoom = true })));
+        Assert.All(after.Enemies, enemy => Assert.False(enemy.Alive));
+        Assert.Equal(3, after.You.Energy);
+    }
+
+    [Fact]
     public void EndOfDaysKillsEachHittableEnemyItsDoomTakes()
     {
         // EndOfDays.OnPlay: 29 Doom on each hittable enemy, then DoomPower.DoomKill(GetDoomedCreatures(HittableEnemies)): E0 (20 HP) dies at once,

@@ -294,6 +294,8 @@ public static partial class SimEngine
     /// </summary>
     private static IEnumerable<SimState> DrawOne(SimState state, int player, bool indirect, bool record = false, Action<SimState>? onDrawn = null)
     {
+        // CardPileCmd.DrawInternal's loop stops once the fight is won (a draw Speedster's damage, or the Strike Hellraiser plays, won it).
+        if (FightOver(state)) return new[] { state };
         if (DrawsStopped(state, player)) return DrawPrevented(state, player);
         var simPlayer = state.Player(player)!;
         // A full hand draws nothing (RoomIn: the cards being played have left it already; HandCount drops each at CardResolved).
@@ -303,6 +305,7 @@ public static partial class SimEngine
         {
             if (pile.DiscardCount == 0) return new[] { state };
             simPlayer = state.MutablePlayer(player);
+            if (pile.Reserved != null) pile = EveryReservedTaken(simPlayer, pile);
             simPlayer.Draw = pile.Shuffled();
             return Then(ProcCardEvent(state, CardEvent.Shuffled, count: 1, player), branch => DrawOne(branch, player, indirect, record, onDrawn));
         }
@@ -315,13 +318,15 @@ public static partial class SimEngine
             return Drawn(state, player, top, indirect, record);
         }
         if (pile.Gone != null) return DrawOneLeft(state, player, pile, pile.Gone, indirect, record, onDrawn);
-        var total = pile.RestCount;
+        // With cards an auto-play took among them (SimDrawPile.Reserved), the one drawn is as likely any of the rest: the taken ones are any of what's left.
+        var rest = pile.RestWithReserved;
+        var total = pile.RestCount + (pile.Reserved?.Count ?? 0);
         var result = new List<SimState>();
         var weight = state.Weight;
-        for (var i = 0; i < pile.Rest.Count; i++)
+        for (var i = 0; i < rest.Count; i++)
         {
-            var group = pile.Rest[i];
-            var branch = pile.Rest.Count == 1 ? state : state.Clone();
+            var group = rest[i];
+            var branch = rest.Count == 1 ? state : state.Clone();
             branch.Weight = weight * group.Count / total;
             branch.MutablePlayer(player).Draw = pile.WithoutOneOf(i);
             onDrawn?.Invoke(branch);
@@ -473,6 +478,7 @@ public static partial class SimEngine
         var added = Math.Min(count, RoomFor(state, simPlayer, count));
         simPlayer.HandCount += added;
         GivenToHand(state, player, joined: added, turnedAway: count - added);
+        for (var i = added; i < count; i++) MadeIntoFullHand(state, player, made);
         // A card of a class the board read the profile of (SimPlayer.MadeCards, decision #364: Withering Presence's Wither, the cards your hand's cards
         // make): what it does in your hand as the turn ends, and its own Ethereal (it exhausts then), its type where the profile carries it.
         var profile = made != null ? simPlayer.MadeCards?.GetValueOrDefault(made) : null;
@@ -891,9 +897,10 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// Cards auto-played from the top of a player's draw pile (CardPileCmd.AutoPlayFromDrawPile, CardPilePosition.Top), one after
-    /// another: the discard pile shuffled in when the draw pile is empty (ShuffleIfNecessary); the known top card, else one card of the
-    /// rest, a branch per profile by its count (the order is hidden). Each plays as built for the pile (SimDrawCard.FromPile, or
+    /// Cards auto-played from the top of a player's draw pile (CardPileCmd.AutoPlayFromDrawPile, CardPilePosition.Top; both branches): first every one of
+    /// them is taken off the pile, into the play pile, the discard pile shuffled in where the draw pile runs out on the way (TakeFromDraw), then each is
+    /// played, one after another (PlayNextTaken): a card it played isn't among the ones it shuffles in, and what one of them draws is under the ones taken.
+    /// They're the known top cards, then cards of the rest, a branch per profile by its count (the order is hidden). Each plays as built for the pile (SimDrawCard.FromPile, or
     /// FromPileUpgraded when <paramref name="upgrade"/>): free, at a random hittable enemy for a card aimed at one (CardCmd.AutoPlay),
     /// a branch each, in the middle of whatever played it (its own state put back after, as Hellraiser's). Then it goes where its play
     /// leaves it (its result location): the discard pile, or the exhaust pile when <paramref name="forceExhaust"/> (Havoc: ExhaustOnNextPlay),
@@ -901,10 +908,149 @@ public static partial class SimEngine
     /// </summary>
     internal static IEnumerable<SimState> AutoPlayFromDraw(SimState state, int player, int count, bool forceExhaust, bool upgrade = false)
     {
-        // The pile's cards whose plays commute: one branch per set of cards (decision #679), the rest of the count from there as below.
-        IEnumerable<SimState> states = AutoPlayInAnyOrder(ref state, player, count, forceExhaust, upgrade, out var taken) ?? (IEnumerable<SimState>)new[] { state };
-        for (var i = taken; i < count; i++) states = Then(states, branch => AutoPlayTop(branch, player, forceExhaust, upgrade));
-        return states;
+        if (count <= 0) return new[] { state };
+        // One card taken is played at once; a pile that isn't followed is unknown there.
+        if (count == 1 || state.HandLeftOut || !state.TakesPart(player) || !DrawsFromPile(state, player)) return AutoPlayTop(state, player, forceExhaust, upgrade);
+        // The pile's cards whose plays commute: one branch per set of cards (decision #679).
+        if (AutoPlayInAnyOrder(ref state, player, count, forceExhaust, upgrade) is { } inAnyOrder) return inAnyOrder;
+        var playing = state.MutablePlayer(player);
+        playing.TakenFromDraw = new SimTakenCards(Array.Empty<IReadOnlyList<SimDrawGroup>>(), playing.TakenFromDraw);
+        IEnumerable<SimState> states = TakeFromDraw(state, player, count);
+        for (var i = 0; i < count; i++) states = Then(states, branch => PlayNextTaken(branch, player, forceExhaust, upgrade));
+        return Then(states, branch =>
+        {
+            if (branch.Player(player) is { TakenFromDraw: { } taken }) branch.MutablePlayer(player).TakenFromDraw = taken.Around;
+            return new[] { branch };
+        });
+    }
+
+    /// <summary>
+    /// The next <paramref name="count"/> cards an auto-play takes off the top of the draw pile before it plays any (CardPileCmd.AutoPlayFromDrawPile's first
+    /// loop): the known top cards by what they are; the whole rest, where it takes that; the discard pile shuffled in, its listeners told, where the pile runs
+    /// out (none from empty piles); and the last ones, off a rest that holds more, only counted (SimDrawPile.Reserved).
+    /// </summary>
+    private static IEnumerable<SimState> TakeFromDraw(SimState state, int player, int count)
+    {
+        while (count > 0)
+        {
+            var pile = state.Player(player)?.Draw;
+            if (pile == null) break;
+            if (pile.Reserved != null)
+            {
+                pile.Reserved.Reads.Read = true; // an auto-play inside another's card, whose own taken cards are settled first: this branch is played again
+                break;
+            }
+            if (pile.Count == 0)
+            {
+                if (pile.DiscardCount == 0) break;
+                state.MutablePlayer(player).Draw = pile.Shuffled();
+                var left = count;
+                return Then(ProcCardEvent(state, CardEvent.Shuffled, count: 1, player), branch => TakeFromDraw(branch, player, left));
+            }
+            var simPlayer = state.MutablePlayer(player);
+            if (pile.Top.Count > 0)
+            {
+                simPlayer.TakenFromDraw = simPlayer.TakenFromDraw!.With(new[] { new SimDrawGroup(pile.Top[0], Count: 1) });
+                simPlayer.Draw = pile.WithoutTop();
+                count--;
+            }
+            else if (count >= pile.RestCount)
+            {
+                count -= pile.RestCount;
+                simPlayer.TakenFromDraw = simPlayer.TakenFromDraw!.With(pile.Rest);
+                simPlayer.Draw = pile.WithRest(new());
+            }
+            else
+            {
+                simPlayer.Draw = pile.WithReserved(count, new SimPileReads());
+                break;
+            }
+        }
+        return new[] { state };
+    }
+
+    /// <summary>
+    /// The draw pile has run out but for the cards an auto-play has taken (SimDrawPile.Reserved): they're all that's left of its rest, so they're known by
+    /// what they are, in any order, and the pile is empty. The pile given back.
+    /// </summary>
+    private static SimDrawPile EveryReservedTaken(SimPlayer simPlayer, SimDrawPile pile)
+    {
+        simPlayer.TakenFromDraw = simPlayer.TakenFromDraw!.With(pile.RestWithReserved);
+        return simPlayer.Draw = pile.WithReserved(count: 0, new SimPileReads()).WithRest(new());
+    }
+
+    /// <summary>
+    /// The next card an auto-play off the draw pile took is played (CardPileCmd.AutoPlayFromDrawPile's second loop; none once its player is dead): a branch
+    /// per profile of the group it's of (the whole group at once where no order of it matters: PlayGroupInAnyOrder), or, of the ones only counted in the pile's rest, of the rest. One of those plays with the others still reserved
+    /// there; where its play reads which cards the pile holds (SimPileReads: a pick from it, a card put among them, a shuffle), it's played again from a
+    /// branch for each set of cards the reserved ones can be (SettleReserved). A draw needs none of that (DrawOne).
+    /// </summary>
+    private static IEnumerable<SimState> PlayNextTaken(SimState state, int player, bool forceExhaust, bool upgrade)
+    {
+        // A card whose play isn't built left the pile unfollowed: what comes after it isn't known (UnbuiltFromPile).
+        var playing = state.Player(player);
+        var pile = playing?.Draw;
+        var taken = playing?.TakenFromDraw;
+        if (!state.TakesPart(player) || pile == null || taken == null) return new[] { state };
+        if (taken.Groups.Count > 0)
+            return PlayGroupInAnyOrder(state, player, taken, forceExhaust, upgrade) ?? PlayOneOf(state, player, taken.Groups[0], upgrade, (branch, index) =>
+            {
+                branch.MutablePlayer(player).TakenFromDraw = taken.WithoutNext(index);
+                return PlayFromPile(branch, player, taken.Groups[0][index].Card, forceExhaust, upgrade);
+            });
+        if (pile.Reserved == null) return new[] { state }; // the piles held fewer than it plays
+        var left = pile.Reserved.Count - 1;
+        var rest = pile.RestWithReserved;
+        return PlayOneOf(state, player, rest, upgrade, (branch, index) =>
+        {
+            var reads = new SimPileReads();
+            var weight = branch.Weight;
+            // The branch as it is before the card plays, should it need playing again: what it's a copy of, where it's one of several.
+            var before = left == 0 ? null : ReferenceEquals(branch, state) ? branch.Clone() : state;
+            branch.MutablePlayer(player).Draw = pile.WithoutOneOf(index).WithReserved(left, reads);
+            var played = PlayFromPile(branch, player, rest[index].Card, forceExhaust, upgrade);
+            if (before == null || !reads.Read) return played;
+            var unsettled = before.Clone();
+            unsettled.Weight = weight;
+            unsettled.MutablePlayer(player).Draw = pile.WithoutOneOf(index).WithReserved(left, reads);
+            return Then(SettleReserved(unsettled, player), settled => PlayFromPile(settled, player, rest[index].Card, forceExhaust, upgrade));
+        });
+    }
+
+    /// <summary>
+    /// Which cards of the draw pile's rest an auto-play's reserved ones are (SimDrawPile.Reserved), a branch for each set of them by its chance (each card as
+    /// likely as another: the multivariate hypergeometric chance of each profile's count): taken, in any order, and out of the pile.
+    /// </summary>
+    private static List<SimState> SettleReserved(SimState state, int player)
+    {
+        var pile = state.Player(player)!.Draw!;
+        var rest = pile.RestWithReserved;
+        var reserved = pile.Reserved!.Count;
+        var ways = Choose(rest.Sum(group => group.Count), reserved);
+        var result = new List<SimState>();
+        var weight = state.Weight;
+        var counts = new int[rest.Count];
+        void Settle(int index, int left, double chosen)
+        {
+            if (index == rest.Count)
+            {
+                if (left > 0) return;
+                var branch = state.Clone();
+                branch.Weight = weight * chosen / ways;
+                var simPlayer = branch.MutablePlayer(player);
+                simPlayer.TakenFromDraw = simPlayer.TakenFromDraw!.With(rest.Select((group, at) => group with { Count = counts[at] }).Where(group => group.Count > 0).ToList());
+                simPlayer.Draw = pile.WithReserved(count: 0, new SimPileReads()).WithRest(rest.Select((group, at) => group with { Count = group.Count - counts[at] }).Where(group => group.Count > 0).ToList());
+                result.Add(branch);
+                return;
+            }
+            for (var take = Math.Min(left, rest[index].Count); take >= 0; take--)
+            {
+                counts[index] = take;
+                Settle(index + 1, left - take, chosen * Choose(rest[index].Count, take));
+            }
+        }
+        Settle(index: 0, left: reserved, chosen: 1);
+        return result;
     }
 
     private static IEnumerable<SimState> AutoPlayTop(SimState state, int player, bool forceExhaust, bool upgrade)
@@ -933,21 +1079,35 @@ public static partial class SimEngine
         }
         if (pile.Top.Count > 0)
         {
-            if (!Built(pile.Top[0])) return new[] { UnbuiltFromPile(state, player) };
+            if (!BuiltFromPile(pile.Top[0], upgrade)) return new[] { UnbuiltFromPile(state, player) };
             state.MutablePlayer(player).Draw = pile.WithoutTop();
             return PlayFromPile(state, player, pile.Top[0], forceExhaust, upgrade);
         }
-        var total = pile.RestCount;
+        return PlayOneOf(state, player, pile.Rest, upgrade, (branch, index) =>
+        {
+            branch.MutablePlayer(player).Draw = pile.WithoutOneOf(index);
+            return PlayFromPile(branch, player, pile.Rest[index].Card, forceExhaust, upgrade);
+        });
+    }
+
+    /// <summary>
+    /// One of <paramref name="cards"/> (each as likely as another) auto-played, a branch per profile by its count: <paramref name="play"/> takes it from
+    /// where it is and plays it.
+    /// </summary>
+    private static IEnumerable<SimState> PlayOneOf(SimState state, int player, IReadOnlyList<SimDrawGroup> cards, bool upgrade,
+        Func<SimState, int, IEnumerable<SimState>> play)
+    {
+        var total = cards.Sum(group => group.Count);
         // The cards whose plays the board didn't build are one branch (decision #684): what each does isn't known, so neither is the pile after it. Held to
         // the game's auto-plays (decision #738), the cards of the one it played next, each with its share of the roll (the unbuilt branch where it's one).
         var unbuilt = 0;
         var groups = 0;
         var unbuiltHeld = false;
         // Asked before any branch plays (the one the branch plays from moves on to the next held card): only where they're held.
-        var keptGroups = HoldsAutoPlays(state, player) ? new bool[pile.Rest.Count] : null;
-        for (var i = 0; i < pile.Rest.Count; i++)
+        var keptGroups = HoldsAutoPlays(state, player) ? new bool[cards.Count] : null;
+        for (var i = 0; i < cards.Count; i++)
         {
-            var group = pile.Rest[i];
+            var group = cards[i];
             var kept = keptGroups == null || (keptGroups[i] = KeptByHeld(state, player, group.Card, upgrade, atTarget: false));
             if (Built(group.Card)) { if (kept) groups++; }
             else
@@ -961,13 +1121,12 @@ public static partial class SimEngine
         if (groups == 0) return NoneHeld(state);
         var result = new List<SimState>();
         var weight = state.Weight;
-        for (var i = 0; i < pile.Rest.Count; i++)
+        for (var i = 0; i < cards.Count; i++)
         {
-            if (!Built(pile.Rest[i].Card) || keptGroups?[i] == false) continue;
+            if (!Built(cards[i].Card) || keptGroups?[i] == false) continue;
             var branch = groups == 1 ? state : state.Clone();
-            branch.Weight = weight * pile.Rest[i].Count / total;
-            branch.MutablePlayer(player).Draw = pile.WithoutOneOf(i);
-            result.AddRange(PlayFromPile(branch, player, pile.Rest[i].Card, forceExhaust, upgrade));
+            branch.Weight = weight * cards[i].Count / total;
+            result.AddRange(play(branch, i));
         }
         if (unbuilt > 0)
         {
@@ -976,8 +1135,11 @@ public static partial class SimEngine
         }
         return result;
 
-        bool Built(SimDrawCard card) => (upgrade ? card.FromPileUpgraded : card.FromPile) != null;
+        bool Built(SimDrawCard card) => BuiltFromPile(card, upgrade);
     }
+
+    /// <summary>The board built the card's play off the draw pile (upgraded first: The Devil+).</summary>
+    private static bool BuiltFromPile(SimDrawCard card, bool upgrade) => (upgrade ? card.FromPileUpgraded : card.FromPile) != null;
 
     /// <summary>
     /// A card auto-played off the draw pile whose play the board didn't build (decision #684): what it does isn't known, and so isn't what's in the pile

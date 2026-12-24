@@ -217,10 +217,8 @@ public static partial class SimEngine
             if (enemy is not { Alive: true }) continue;
             var amount = spec.Fixed ? Math.Max(0, (int)spec.BaseFor(target))
                 : ModifiedDamage(branch, spec.BaseFor(target), new DamageCtx(Who.You, target, spec.Props, card, branch.CurrentPlay), spec.TermsFor(target));
-            if (amount > 0) Damage(branch, enemy, amount, Who.You, spec.Props, card);
-            // Its DamageResult's WasTargetKilled, as an attack's hit records it (SimTest.AttackKilled: the play's last damage killed): as the damage left
-            // it, read from the branch (the damage may have put a copy of it in place of the one read before: decision #545).
-            branch.AttackKilled = branch.Enemy(target)!.Hp <= 0;
+            // Its DamageResult's WasTargetKilled, as an attack's hit records it (SimTest.AttackKilled: the play's last damage killed).
+            branch.AttackKilled = DamageResult(branch, enemy, amount, Who.You, spec.Props, card, deferred: null).Killed;
             hit = true;
         }
         if (!hit) return new[] { branch };

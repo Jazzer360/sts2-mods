@@ -1015,6 +1015,22 @@ public class ProcModelTests
         Assert.Equal(2, One(sub, Events(Card("Defragment", SimCardType.Power), plays: 1)).You.Energy);
     }
 
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(9, 0)]
+    [InlineData(10, 1)]
+    public void AutomationCountsTenDrawsFromWhereItLands(int draws, int energy)
+    {
+        // Its data starts at cardsLeft = 10 (AutomationPower.Data), not 0: with Game Piece's draw as the Power is played, no energy yet. A second one
+        // counts its own ten.
+        var before = State();
+        before.You.HandCount = 0;
+        SimEngine.ApplyPower(before, Who.You, Who.You, PowerId.Automation, amount: 1, debuff: false);
+        Assert.Equal(energy, One(before, Events(Card("Draw", SimCardType.Skill), plays: 1, new CardEventAction(CardEvent.Drawn, Count: draws))).You.Energy);
+        SimEngine.ApplyPower(before, Who.You, Who.You, PowerId.Automation, amount: 1, debuff: false);
+        Assert.Equal(energy * 2, One(before, Events(Card("Draw", SimCardType.Skill), plays: 1, new CardEventAction(CardEvent.Drawn, Count: draws))).You.Energy);
+    }
+
     [Fact]
     public void UnsettlingLampDoublesTheFirstDebuffingCardsDebuffs()
     {

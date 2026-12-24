@@ -58,6 +58,59 @@ public class MadeIntoFullHandTests
         Assert.Null(branch.Unmodelled);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACopyARelicMakesIntoAFullHandGoesToYourDiscardPile(bool exhausts)
+    {
+        // Music Box's copy of the Attack played, Burning Sticks' of the Skill exhausted: AddGeneratedCardToCombat into your hand, as a play's own cards are,
+        // so a hand the play has filled (its one card made) turns the copy away to your discard pile.
+        var state = FullHand();
+        state.You.Relics = state.You.Relics.With(exhausts ? RelicId.BurningSticks : RelicId.MusicBox, amount: 0, data: exhausts ? 1 : 0);
+        var play = Plays(Made(count: 1, card: "Joy"));
+        play.IsAttack = !exhausts;
+        play.Card = new SimCardPlay(new SimCard("Played", exhausts ? SimCardType.Skill : SimCardType.Attack) { ExhaustsSelf = exhausts }, Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false);
+        if (exhausts) play.After.Add(new CardEventAction(CardEvent.Exhausted, Count: 1) { Card = play.Card.Card });
+        var branch = Assert.Single(ThePlay.Leaves(state, play));
+        Assert.Equal(10, branch.You.HandCount);
+        Assert.Equal(exhausts ? 1 : 2, branch.You.Draw!.DiscardCount); // the copy, and the Attack itself
+    }
+
+    [Fact]
+    public void ACardFeralSendsBackToAFullHandGoesToYourDiscardPile()
+    {
+        // FeralPower sends the first 0-energy Attack back to your hand (its result location); CardPileCmd.Add puts it in your discard pile where the play filled
+        // the hand it left.
+        var state = FullHand();
+        state.You.Powers = state.You.Powers.With(PowerId.Feral, amount: 1);
+        var play = Plays(Made(count: 1, card: "Joy"));
+        play.IsAttack = true;
+        play.Card = new SimCardPlay(new SimCard("Shiv", SimCardType.Attack), Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false);
+        var branch = Assert.Single(ThePlay.Leaves(state, play));
+        Assert.Equal(10, branch.You.HandCount);
+        Assert.Equal(1, branch.You.Draw!.DiscardCount);
+    }
+
+    [Theory]
+    [InlineData(false, 1, 1)]
+    [InlineData(true, 0, 0)]
+    public void ACardThatExhaustsItselfFeralSendsBackIsntExhausted(bool feral, int exhausted, int block)
+    {
+        // A Shiv: its result location is the exhaust pile until FeralPower.ModifyCardPlayResultLocation makes it your hand, so CardCmd.Exhaust never runs and
+        // Feel No Pain gives nothing.
+        var state = FullHand();
+        state.You.HandCount = 3;
+        state.You.Powers = state.You.Powers.With(PowerId.FeelNoPain, amount: 1);
+        if (feral) state.You.Powers = state.You.Powers.With(PowerId.Feral, amount: 1);
+        var shiv = new SimCard("Shiv", SimCardType.Attack) { ExhaustsSelf = true };
+        var play = Plays(new GainBlockAction(Times: 1, Base: 0, SimProps.Move));
+        play.IsAttack = true;
+        play.Card = new SimCardPlay(shiv, Who.You, Who.None, PlayIndex: 0, PlayCount: 1, AutoPlay: false);
+        play.After.Add(new CardEventAction(CardEvent.Exhausted, Count: 1) { Card = shiv });
+        var branch = Assert.Single(ThePlay.Leaves(state, play));
+        Assert.Equal((exhausted, block), (branch.You.ExhaustPile, branch.You.Block));
+    }
+
     [Fact]
     public void DrawingACardOfAKindNotKnownAfterAShuffleIsUnknown()
     {

@@ -126,6 +126,8 @@ public static partial class SimEngine
                 branches.States.AddRange(others);
             }
         }
+        // One that exhausts itself, where something sends it elsewhere (Feral back to your hand): it isn't exhausted.
+        var sentElsewhere = cardPlayAction.OwnExhaust is { Count: > 0 } ? branches.States.Where(branch => branch.PlayResultLocation != SimResultLocation.Exhaust).ToList() : null;
         // The card goes where the shape said (CardPlay.ResultPile): back on top of its owner's hand (Feral), keeping its slot; one from your hand on top of
         // its owner's draw pile (Rebound, Nostalgia), into their discard pile, or into their exhaust pile. One auto-played from a pile keeps its location for
         // the pile move after it (SimEngine.PlayFromPile; the frame it puts back clears it).
@@ -133,6 +135,12 @@ public static partial class SimEngine
         // play pile (a dev review: Mourning Blow's kill left it out of your hand).
         branches.Do(branch =>
         {
+            // Sent back to a hand the play filled: CardPileCmd.Add puts it in the discard pile instead, as any card a full hand has no room for.
+            if (branch.PlayResultLocation == SimResultLocation.HandTop && !FightOver(branch) && branch.Player(cardPlayAction.Play.Owner) is { } sentBackTo && RoomFor(branch, sentBackTo, wanted: 1) == 0)
+            {
+                branch.PlayResultLocation = SimResultLocation.Default;
+                GivenToHand(branch, cardPlayAction.Play.Owner, joined: 0, turnedAway: 1);
+            }
             var exhaustedCopy = cardPlayAction is { FromHand: true, FromPile: false } ? PlayedCopyResolves(branch, cardPlayAction) : null;
             if (FightOver(branch)) { }
             // Back in its owner's hand (Feral): the card it was there, unless the play changed it (an upgrade, a keyword, its own numbers in a way not read:
@@ -151,6 +159,15 @@ public static partial class SimEngine
             // card play around it keeps: those are a card play's own, and one played inside it (an auto-play) leaves them to it (decision #440).
             branch.EndCardPlay(cardPlayAction.FromPile);
         });
+        if (cardPlayAction.OwnExhaust is not { Count: > 0 }) return;
+        if (sentElsewhere!.Count > 0) branches.States = branches.States.Where(branch => !sentElsewhere.Contains(branch)).ToList();
+        branches.Aside += sentElsewhere.Count;
+        try { foreach (var action in cardPlayAction.OwnExhaust) Run(branches, action); }
+        finally
+        {
+            branches.Aside -= sentElsewhere.Count;
+            branches.States.AddRange(sentElsewhere);
+        }
     }
 
     /// <summary>
@@ -1748,10 +1765,11 @@ public static partial class SimEngine
         // Its hits, each branch its own when it reads them as it runs (decision #189: Fiend Fire's cards taken); none at all: no attack.
         // A count of the fight's log adds hits as the simulation goes (Finisher: decision #191).
         // A calculated hit count kept where its code works it out (Barrage's orbs: decision #669), through the game's hit-count hooks.
-        int HitsOf(SimState state) => (at.HitsKept is { } kept ? KeptHits(state, at, kept) : CountOf(state, at.HitsFrom, at.Hits))
+        int HitsOf(SimState state) => (at.HitsKept is { } kept ? KeptHits(state, at, kept) : at.HitsFrom == SimCount.Given ? at.Hits : Hooked(at, CountOf(state, at.HitsFrom, at.Hits)))
                                       + (at.HitsLogged is { } logged ? (int)logged.More(state, state.CurrentPlay?.Owner ?? Who.You) : 0);
-        var mostHits = branches.States.Count == 0 ? 0 : branches.States.Max(HitsOf);
-        if (mostHits <= 0) return;
+        if (branches.States.Count == 0) return;
+        // An attack of no hits (Finisher with no Attack before it, an X card at 0) runs its hooks all the same: Vigor is spent on it.
+        var mostHits = branches.States.Max(HitsOf);
         // AttackCommand's loop stops once its attacker is dead (an enemy's Thorns killing them with a hit: if (Attacker.IsDead) break): a player, or
         // the Osty attacking (FromOsty) once the HP he started it with is gone.
         bool AttackerDead(SimState state) => DealerOf(state) is var attacker
@@ -1846,8 +1864,9 @@ public static partial class SimEngine
             // The damage runs from its first target to its kills: an enemy it killed waits for its end (SimState.DamagesRunning), whatever a target's
             // hit back sets off on the way (Thorns hitting you, your Inferno hitting every enemy for it).
             state.DamagesRunning++;
+            var kills = 0; // the results' WasTargetKilled: not what a hook of a hit kills after (The Gambit)
             foreach (var id in ids)
-                if (state.Enemy(id) is { Alive: true }) HitDamage(state, dealer, id, at, deferred);
+                if (state.Enemy(id) is { Alive: true } && HitDamage(state, dealer, id, at, deferred).Killed) kills++;
             // The results' hooks and what they set off run before the kills. The fight is ending meanwhile if no primary enemy's HP is left and
             // nothing holds it open (CombatManager.IsEnding asks their HP: SimEngine.FightEnding), the dead ones' powers still on them till their kills.
             TellDeferred(state, deferred);
@@ -1857,7 +1876,7 @@ public static partial class SimEngine
                 AllyDeaths(branch);
                 return DrainPending(branch);
             });
-            return Then(told, branch => HitAllRound(branch, rounds - 1 + (at.RepeatPerKill ? ids.Count(id => branch.Enemy(id) is { Alive: false }) : 0)));
+            return Then(told, branch => HitAllRound(branch, rounds - 1 + (at.RepeatPerKill ? kills : 0)));
         }
     }
 
@@ -1911,9 +1930,38 @@ public static partial class SimEngine
     /// </summary>
     private static IEnumerable<SimState> HitOnce(SimState state, int dealer, int target, AttackAction at)
     {
-        HitDamage(state, dealer, target, at, deferred: null);
+        var dealt = HitDamage(state, dealer, target, at, deferred: null);
         AllyDeaths(state); // a death runs its hooks as it happens (AfterDeath: Impaled lets its arrows go, Crab Rage, Explosive)
-        return DrainPending(state); // what the hit set off where hooks can't branch (an arrow knocked loose: Yah, Twine)
+        var hit = DrainPending(state); // what the hit set off where hooks can't branch (an arrow knocked loose: Yah, Twine)
+        return at.Splash && dealt.Landed ? Then(hit, branch => SplashOnTheOthers(branch, dealer, target, dealt.Whole, at)) : hit;
+    }
+
+    /// <summary>
+    /// Rain Shot, Omnislice: what the target took (<paramref name="dealt"/>: its result's TotalDamage and OverkillDamage, so what Buffer or Hard to Kill left of it) to every other hittable enemy, a damage of its own on them all once the first one
+    /// is over (the code's second CreatureCmd.Damage): what the first set off, its kill's AfterDeath with it, came before, and none of it where it killed the
+    /// attacker. Beta: a powered hit, only caps apply. Main (MainRule.SplashIsUnpowered): unpowered (Unpowered | Move), through every damage modifier.
+    /// </summary>
+    private static IEnumerable<SimState> SplashOnTheOthers(SimState state, int dealer, int target, int dealt, AttackAction at)
+    {
+        if (Who.IsPlayer(dealer) ? state.Player(dealer) is { Died: true } : PetHp(state, dealer) <= 0) return new[] { state };
+        var unpowered = state.MainRules.HasFlag(MainRule.SplashIsUnpowered);
+        var props = unpowered ? SimProps.Unpowered | SimProps.Move : at.Damage.Props;
+        var card = state.CurrentPlay?.Card;
+        var deferred = new List<DeferredHit>();
+        state.DamagesRunning++;
+        state.CurrentHit++; // the attack's next hit (AttackContext.AddHit)
+        foreach (var other in state.Targetable.Where(enemy => enemy.Id != target).Select(enemy => enemy.Id).ToList())
+        {
+            var splash = unpowered ? ModifiedDamage(state, dealt, new DamageCtx(dealer, other, props, card, state.CurrentPlay), captured: null) : dealt;
+            if (state.Enemy(other) is { Alive: true } enemy) Damage(state, enemy, splash, dealer, props, card, deferred);
+        }
+        TellDeferred(state, deferred);
+        return Then(DrainPending(state), branch =>
+        {
+            branch.DamagesRunning--;
+            AllyDeaths(branch);
+            return DrainPending(branch);
+        });
     }
 
     /// <summary>
@@ -1924,7 +1972,12 @@ public static partial class SimEngine
     private static int KeptHits(SimState state, AttackAction at, string kept)
     {
         if (!state.PlayTests.Has(KeptAmountKey + kept)) return at.Hits;
-        var raw = Math.Max(0, at.HitsBase + state.PlayTests[KeptAmountKey + kept]);
+        return Hooked(at, Math.Max(0, at.HitsBase + state.PlayTests[KeptAmountKey + kept]));
+    }
+
+    /// <summary>A hit count read as the play runs, through the game's hit-count hooks taken on the board for each count (HitsWithHooks); as it is where none were.</summary>
+    private static int Hooked(AttackAction at, int raw)
+    {
         var hooked = at.HitsWithHooks;
         if (hooked is not { Count: > 0 }) return raw;
         return raw < hooked.Count ? hooked[raw] : raw + hooked[^1] - (hooked.Count - 1);
@@ -1955,12 +2008,12 @@ public static partial class SimEngine
     }
 
     /// <summary>
-    /// One hit's damage on its target, worked out now and dealt (and its splash); its results' hooks wait in <paramref name="deferred"/> when it's one
+    /// One hit's damage on its target, worked out now and dealt (its result given back; not Landed where it had no target); its results' hooks wait in <paramref name="deferred"/> when it's one
     /// target among several of one damage (decision #402), and its deaths are the caller's.
     /// </summary>
-    private static void HitDamage(SimState state, int dealer, int target, AttackAction at, List<DeferredHit>? deferred)
+    private static DealtDamage HitDamage(SimState state, int dealer, int target, AttackAction at, List<DeferredHit>? deferred)
     {
-        if (at.NeedsArrow && state.ArrowAwayAt < 0) return;
+        if (at.NeedsArrow && state.ArrowAwayAt < 0) return default;
         var spec = at.Damage;
         var card = state.CurrentPlay?.Card;
         var ctx = new DamageCtx(dealer, target, spec.Props, card, state.CurrentPlay);
@@ -1973,25 +2026,15 @@ public static partial class SimEngine
         // The first hit on each enemy, for the damage-formula audit (not after Mighty Wings gave Strength mid-attack: the preview
         // can't know that).
         if (card != null && !at.ByOsty && !state.FirstHits.ContainsKey(target) && !state.Fired.Has(RelicId.MightyWings.Name)) state.FirstHits = state.FirstHits.Add(target, amount);
-        if (amount <= 0) return;
-        if (state.Enemy(target) is { Alive: true } enemy)
-        {
-            Damage(state, enemy, amount, dealer, spec.Props, card, deferred);
-            // The hit killed its target (its DamageResult's WasTargetKilled, a revive after it included): SimTest.AttackKilled.
-            if (state.Enemy(target)!.Hp <= 0) state.AttackKilled = true; // as the damage left it (decision #545: not the one read before)
-        }
-        // Rain Shot, Omnislice: the target's damage to every other hittable enemy. Beta: a powered hit, only caps apply. Main (MainRule
-        // .SplashIsUnpowered): unpowered (Unpowered | Move), through every damage modifier.
-        if (at.Splash)
-        {
-            var unpowered = state.MainRules.HasFlag(MainRule.SplashIsUnpowered);
-            var props = unpowered ? SimProps.Unpowered | SimProps.Move : spec.Props;
-            foreach (var other in state.Targetable.Where(simEnemy => simEnemy.Id != target).ToList())
-            {
-                var splash = unpowered ? ModifiedDamage(state, amount, new DamageCtx(dealer, other.Id, props, card, state.CurrentPlay), captured: null) : amount;
-                if (splash > 0) Damage(state, other, splash, dealer, props, card);
-            }
-        }
+        var enemy = state.Enemy(target);
+        if (enemy is not { Alive: true }) return default;
+        // What the attack dealt is its own hits' results (AttackCommand.Results): not another damage their hooks dealt on the way.
+        var before = state.AttackDealt;
+        var dealt = DamageResult(state, enemy, amount, dealer, spec.Props, card, deferred);
+        state.AttackDealt = before + dealt.Whole;
+        // The hit killed its target (its DamageResult's WasTargetKilled, a revive after it included): SimTest.AttackKilled.
+        if (dealt.Killed) state.AttackKilled = true;
+        return dealt;
     }
 
     /// <summary>The terms without the card's enchantment: it turned itself off after the play before (Vigorous).</summary>
@@ -2141,6 +2184,18 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// What a temporary power itself lands with (PowerCmd.Apply of it, whose BeforeApplied then applies its stat): the received passes asked of it by its own
+    /// class, so one that's about the stat alone (Ruined Helmet's doubled Strength) isn't in what it holds, and what it gives back as the turn ends is less than
+    /// what landed. Nothing is told: the stat's own passes (<see cref="AmountReceived"/>) are the ones that run, for both.
+    /// </summary>
+    private static int AmountReceivedAs(SimState state, int applier, int target, PowerId temporary, int amount, bool debuff)
+    {
+        foreach (var (model, owner) in Listeners(state))
+            if (model.TryModifyPowerAmountReceived(state, owner, temporary, amount, applier, target, debuff, powerTarget: Who.None, out var modified)) amount = modified;
+        return amount;
+    }
+
+    /// <summary>
     /// PowerCmd.Apply, as <see cref="ApplyPower(SimState, int, int, PowerId, int, bool)"/>, giving the amount that landed (<paramref name="landed"/>:
     /// after ModifyPowerAmountGiven and the players' scaling, what Hook.AfterPowerAmountChanged is told). A new one on an enemy in a fight of more
     /// than one player is scaled for the players (PowerModel.GetScaledAmountForMultiplayer, read from its code: SimModels.ScaledForPlayers); more
@@ -2173,6 +2228,7 @@ public static partial class SimEngine
             if (model.Overrides(nameof(SimModel.BeforePowerAmountChanged))) model.BeforePowerAmountChanged(state, owner, power, amount, target, applier);
         amount = AmountGiven(state, applier, target, power, amount, debuff);
         state.PowerCardSource = outerCardSource;
+        var kept = temporary is { } ownPower ? AmountReceivedAs(state, applier, target, ownPower, amount, debuff) : 0;
         amount = AmountReceived(state, applier, target, power, amount, debuff);
         if (amount == 0) return false;
         var powers = PowersOf(state, target);
@@ -2195,7 +2251,7 @@ public static partial class SimEngine
         var goneData = after.DataOf(power);
         if (gone) after = after.Without(power);
         SetPowers(state, target, after);
-        if (temporary is { } kept) KeepTemporary(state, target, kept, landed);
+        if (temporary is { } landedAsStat) KeepTemporary(state, target, landedAsStat, kept);
         // A power in the orbs' value pipeline (Focus: its ModifyOrbValue, read from its code) changed on a player: the game's orb values read it live
         // (OrbModel.PassiveVal through Hook.ModifyOrbValue), so that player's orbs are worked out again (decision #620: a temporary Focus landed, or
         // given back as its turn ends; decision #631: plain Focus too).
@@ -2229,15 +2285,14 @@ public static partial class SimEngine
     /// <summary>
     /// A temporary stat power (TemporaryStrengthPower, TemporaryDexterityPower, TemporaryFocusPower...: read from its BeforeApplied, decision #620) landed as the stat its BeforeApplied
     /// gives (PowerCmd.Apply of the stat, Sign × its amount; more of it, the stat by the more: its AfterPowerAmountChanged): the power itself goes on
-    /// its creature too, by the stat that landed (<paramref name="landed"/>, its sign taken off: neither class scales for the players, and a doubling of
-    /// the power isn't of the stat inside it, Unsettling Lamp's rule, so the stat that landed is what the power holds), so its own AfterSideTurnEnd
-    /// gives the stat back as its owner's side's turn ends (decision #496), and a removal by class (Plow's) finds it. Its landing isn't told again:
+    /// its creature too, by the amount it landed with itself (<paramref name="kept"/>, the stat's sign taken off: AmountReceivedAs; neither class scales for
+    /// the players), so its own AfterSideTurnEnd gives that much of the stat back as its owner's side's turn ends (decision #496), and a removal by class (Plow's) finds it. Its landing isn't told again:
     /// the stat's was (no listener tells the two apart but by class: Sleight of Flesh's skips a temporary power). A class whose code a game update
     /// made unreadable leaves what follows unknown, as any power's.
     /// </summary>
-    private static void KeepTemporary(SimState state, int target, PowerId temporary, int landed)
+    private static void KeepTemporary(SimState state, int target, PowerId temporary, int kept)
     {
-        SetPowers(state, target, PowersOf(state, target).Add(temporary, Math.Abs(landed)));
+        SetPowers(state, target, PowersOf(state, target).Add(temporary, Math.Abs(kept)));
         if (SimModels.Get(temporary.Name) == null && SimModels.UnreadReason(temporary.Name) is { } unread) state.Unmodelled ??= unread;
     }
 
@@ -2570,12 +2625,7 @@ public static partial class SimEngine
                 if (!made || !cardEventAction.YouMaySkip) return FireCardEvent(state, cardEvent, player, cardEventAction.Indirect, cardEventAction.Card, pool: cardEventAction.Pool);
                 return MadeYouMaySkip(state, handOf, cardEventAction, player);
             }
-            // Made into a full hand: it goes to the discard pile instead (CardPileCmd.Add), for a shuffle later in the turn: as its profile where its class
-            // is known and read, else as a card of unknown kind there (decision #727: a roll from a pool, a profile not built), drawn later unknown.
-            if (made && simPlayer.Draw != null)
-                state.MutablePlayer(handOf).Draw = simPlayer.Draw.WithDiscarded(
-                    cardEventAction.MadeCard is { } madeName && simPlayer.MadeCards?.TryGetValue(madeName, out var madeProfile) == true ? madeProfile : UnreadMadeIntoDiscard);
-            else if (made) IntoCountedDiscardPile(state, handOf, count: 1, made: true); // a teammate's piles by count (decision #730)
+            if (made) MadeIntoFullHand(state, handOf, cardEventAction.MadeCard);
             if (made) GivenToHand(state, handOf, joined: 0, turnedAway: 1, ifTaken: cardEventAction.YouMaySkip);
         }
         // A made card outside the hand (or into a full one: the discard pile) still counts for a take of every pile.
@@ -2631,6 +2681,18 @@ public static partial class SimEngine
     private static readonly SimDrawCard UnreadMadeIntoPile = new(UnreadMadeIntoPileWhy) { Unread = UnreadMadeIntoPileWhy };
 
     private const string UnreadMadeIntoPileWhy = "a card a play made into your discard or draw pile, and what it is there isn't read";
+
+    /// <summary>
+    /// A card made into a full hand goes to its owner's discard pile instead (CardPileCmd.Add), for a shuffle later in the turn: as its profile where its class
+    /// (<paramref name="made"/>) is known and read, else as a card of unknown kind there (decision #727: a roll from a pool, a copy, a profile not built),
+    /// drawn later unknown. A teammate's piles by count gain one (decision #730).
+    /// </summary>
+    private static void MadeIntoFullHand(SimState state, int player, string? made)
+    {
+        var simPlayer = state.Player(player)!;
+        if (simPlayer.Draw == null) IntoCountedDiscardPile(state, player, count: 1, made: true);
+        else state.MutablePlayer(player).Draw = simPlayer.Draw.WithDiscarded(made != null && simPlayer.MadeCards?.GetValueOrDefault(made) is { } profile ? profile : UnreadMadeIntoDiscard);
+    }
 
     /// <summary>A card made into a full hand whose kind isn't known (decision #727), in the discard pile it went to: one drawn from there is unknown.</summary>
     private static readonly SimDrawCard UnreadMadeIntoDiscard = new(UnreadMadeIntoDiscardWhy) { Unread = UnreadMadeIntoDiscardWhy };

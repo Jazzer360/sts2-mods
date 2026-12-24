@@ -384,6 +384,18 @@ public static partial class SimAdapter
     }
 
     /// <summary>
+    /// The filter a card's pick from one of its owner's piles asks of the cards there (HandTakeOf: Secret Weapon's Attacks), kept in each card's profile
+    /// (SimDrawCard.TakenBy) beside the takes of the hand; null where it can take any card there now.
+    /// </summary>
+    private static (string Key, Func<CardModel, bool, bool?> Takes)? PileTakeFilterOf(CardModel card)
+    {
+        if (Procs.Programs.CardEffects.TakesIntoHandOf(card.GetType()) is not [{ Way: Procs.Programs.CardEffects.TakeWay.Picked } first, ..]
+            || first.PickFilter == null && first.ItemTest.IsAlways || HandTakeOf(card) is not { } take || card.Owner is not { } owner
+            || take.Piles.All(pile => pile.GetPile(owner).Cards.All(take.Eligible))) return null;
+        return (card.GetType().Name + " from " + take.Piles[0], (other, _) => take.Eligible(other));
+    }
+
+    /// <summary>
     /// What one play takes into your hand from your piles (HandTakeOf), each play on its own (decision #189): each pile's cards it can
     /// take, by profile (the board read's own: BoardIds), as a TakeToHandAction whose cards join your hand as they come (into a full hand, the
     /// discard pile). How many a play takes: a pick's most, a roll's count (read as it runs when it counts your hand's room: The World, Anointed),

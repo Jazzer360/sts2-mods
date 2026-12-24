@@ -31,6 +31,7 @@ public class SimTeammateHandFieldsTests
         nameof(SimPlayer.AutoHand), nameof(SimPlayer.UnplayableHand),
         nameof(SimPlayer.HandListsStale), // whether those lists may hold a card gone from their hand (decision #615), cleared with them
         nameof(SimPlayer.PileAutoPlays), // the auto-plays of cards in their piles their hand's cards make (decision #360; never filled for a teammate today)
+        nameof(SimPlayer.TakenFromDraw), // the cards an auto-play under way took off their draw pile: only with their draw pile (never filled for a teammate), cleared all the same
         nameof(SimPlayer.ExhaustCards), // their exhaust pile card by card: only with their draw pile (never filled for a teammate: the copies there are in Copies), cleared all the same
     };
 
@@ -149,6 +150,7 @@ public class SimTeammateHandFieldsTests
         else if (type == typeof(SimCard)) field.SetValue(player, new SimCard("IAmInvincible", SimCardType.Skill));
         else if (type == typeof(SimDrawCard)) field.SetValue(player, ScriptBuilder.Invincible(block: 10));
         else if (type == typeof(SimPileAutoPlays)) field.SetValue(player, new SimPileAutoPlays(new[] { "TheFool#0" }) { FromHand = true });
+        else if (type == typeof(SimTakenCards)) field.SetValue(player, new SimTakenCards(new[] { new[] { new SimDrawGroup(new SimDrawCard("burn"), Count: 1) } }, Around: null));
         else if (type == typeof(SimExhaustList)) field.SetValue(player, ScriptBuilder.ExhaustList(new SimDrawCard("shiv")));
         else if (type == typeof(IReadOnlyDictionary<string, SimDrawCard>)) field.SetValue(player, new Dictionary<string, SimDrawCard> { ["Dazed"] = new("dazed") });
         else if (type == typeof(SimUnseenCards)) field.SetValue(player, new SimUnseenCards(new[] { new SimUnseenCard(Kind: 0, new SimHandCard { Name = "Strike" }, Count: 2, SimUnseenPlace.MaybeInHand) }));

@@ -80,6 +80,17 @@ public class StripAndEchoTests
     }
 
     [Fact]
+    public void AKillTheGambitMakesIsNoKillOfTheRounds()
+    {
+        // The hit takes HP, TheGambitPower.AfterDamageReceived kills its owner after: its DamageResult's WasTargetKilled is false, so no more rounds.
+        var state = new SimState { Enemies = { Enemy(id: 0, hp: 30), Enemy(id: 1, hp: 30) } };
+        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.TheGambit, amount: 1);
+        var after = After(state, Play(Card("EchoingSlash"), target: Who.None, plays: 1, Attack(baseDamage: 9, mode: SimPlay.Target.All) with { RepeatPerKill = true })).Single();
+        Assert.False(after.Enemy(id: 0)!.Alive);
+        Assert.Equal(21, after.Enemy(id: 1)!.Hp);
+    }
+
+    [Fact]
     public void TwoKillsInOneRoundGiveTwoMoreRounds()
     {
         var state = new SimState { Enemies = { Enemy(id: 0, hp: 5), Enemy(id: 1, hp: 5), Enemy(id: 2, hp: 30) } };

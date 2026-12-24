@@ -868,6 +868,9 @@ public static partial class SimAdapter
             // The filtered takes of the cards in your hand (decision #189): a card drawn or taken into your hand during a play counts for
             // the ones it would be taken by (Second Wind's non-Attacks, The Hermit's Curse).
             var takeFilters = handCards.SelectMany(TakeFiltersOf).ToList();
+            // And of the ones that pick from a pile (Secret Weapon's Attacks): a card it can't take is never the same as one it can, so a replay's play finds none
+            // left where the plays before it took them all.
+            takeFilters.AddRange(handCards.DistinctBy(card => card.GetType()).Select(PileTakeFilterOf).OfType<(string, Func<CardModel, bool, bool?>)>());
             // And of the cards in your piles an auto-play may play from there, where they take every pile's cards (decision #889: Flak Cannon off the top of
             // your draw pile): the piles' cards are what it takes.
             if (topPlays || exhaustPlays)

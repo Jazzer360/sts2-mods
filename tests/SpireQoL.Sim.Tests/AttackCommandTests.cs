@@ -36,6 +36,53 @@ public class AttackCommandTests
         Assert.Equal(1, after.You.Turn[YourAttacks.Key]);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void AnAttackOfNoHitsSpendsVigorToo(int hits)
+    {
+        // Finisher with no Attack before it, Flak Cannon with no Status card: AttackCommand.ExecuteInternal tells BeforeAttack, runs its loop no time,
+        // logs the attack and tells AfterAttack, where Vigor takes back what it kept.
+        var after = After(Board(), target: 0, Attack(baseDamage: 10, hits: hits));
+        Assert.Equal(hits == 0 ? 100 : 85, after.Enemies[0].Hp);
+        Assert.False(after.You.Powers.Has(PowerId.Vigor));
+        Assert.Equal(1, after.You.Turn[YourAttacks.Key]);
+    }
+
+    [Fact]
+    public void HitsCountedFromTheCardsTakenGoThroughTheHitCountHooks()
+    {
+        // Fiend Fire with Thumbscrew: a hit per card it exhausted, then Hook.ModifyAttackHitCount's one more past one: 3 cards, 4 hits of 7.
+        var state = Board(vigor: 0);
+        state.You.HandCount = 4;
+        var after = After(state, target: 0, Attack(baseDamage: 7) with { HitsFrom = SimCount.HandRoom, Hits = 3, HitsWithHooks = new[] { 0, 1, 3, 4 } });
+        Assert.Equal(100 - 4 * 7, after.Enemies[0].Hp);
+    }
+
+    [Theory]
+    [InlineData(0, 47)]
+    [InlineData(5, 47)]
+    public void AHitOfNoDamageMeetsThorns(int damage, int yourHp)
+    {
+        // Body Slam with no block: CreatureCmd.Damage of 0 runs Hook.BeforeDamageReceived as any other does, and Thorns answers it.
+        var state = Board(vigor: 0);
+        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Thorns, amount: 3);
+        var after = After(state, target: 0, Attack(baseDamage: damage));
+        Assert.Equal((100 - damage, yourHp), (after.Enemies[0].Hp, after.You.Hp));
+    }
+
+    [Fact]
+    public void WhatTheHitSetsOffIsNoneOfWhatTheAttackDealt()
+    {
+        // Fisticuffs gains the block its attack's own results dealt (AttackCommand.Results): not a damage a hook of its hit dealt meanwhile.
+        var state = Board(vigor: 0);
+        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.TheGambit, amount: 1);
+        var after = After(state, target: 0, Attack(baseDamage: 7));
+        Assert.False(after.Enemies[0].Alive);
+        Assert.Equal(7, after.AttackDealt);
+        Assert.False(after.AttackKilled); // WasTargetKilled is the damage's own kill: The Gambit's comes after it
+    }
+
     [Fact]
     public void AnAttackThatWinsTheFightLeavesVigorUnspent()
     {

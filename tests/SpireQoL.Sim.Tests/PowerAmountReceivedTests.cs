@@ -45,6 +45,18 @@ public class PowerAmountReceivedTests
     }
 
     [Fact]
+    public void RuinedHelmetDoublesTheStrengthOfATemporaryPowerNotThePower()
+    {
+        // Setup Strike's power lands with its own 2 (canonicalPower isn't Strength), and its BeforeApplied applies 2 Strength, which the helmet doubles: your
+        // turn's end takes 2 back, and 2 stay.
+        var play = Play(Card("Setup Strike"), target: 0, plays: 1, new ApplyPowerAction(PowerId.Strength, Amount: 2) { To = ApplyPowerAction.Where.You, Temporary = PowerId.SetupStrike });
+        var after = Assert.Single(After(Board(helmet: true), play));
+        Assert.Equal(4, after.You.Powers[PowerId.Strength]);
+        Assert.Equal(2, after.You.Powers[PowerId.SetupStrike]);
+        Assert.Equal(2, Assert.Single(SimEngine.Run(Board(helmet: true), play).Branches).You.Powers[PowerId.Strength]);
+    }
+
+    [Fact]
     public void RuinedHelmetLeavesALossAloneAndStaysArmed()
     {
         // amount <= 0: not doubled, and not spent (no AfterModifyingPowerAmountReceived): the gain after it is doubled.

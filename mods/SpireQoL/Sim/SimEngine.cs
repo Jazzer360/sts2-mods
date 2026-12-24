@@ -1106,14 +1106,29 @@ public static partial class SimEngine
     /// <param name="deferred">One target among several of one damage (decision #402: CreatureCmd.Damage with every target): its results' hooks
     /// (AfterBlockBroken, AfterDamageGiven, AfterDamageReceived) wait here until every target's damage is dealt (TellDeferred).</param>
     internal static int Damage(SimState state, SimEnemy enemy, int amount, int? dealer = Who.You, SimProps props = SimProps.Unpowered, SimCard? card = null,
-        List<DeferredHit>? deferred = null)
+        List<DeferredHit>? deferred = null) => DamageResult(state, enemy, amount, dealer, props, card, deferred).HpLost;
+
+    /// <summary>
+    /// What one damage did to its target (the game's DamageResult): what its block took, the HP it lost with the overkill in it, and whether the damage
+    /// itself killed it (WasTargetKilled: not what a hook of it kills after, as The Gambit does). Not <paramref name="Landed"/>: its target was dead
+    /// already, so there's no result.
+    /// </summary>
+    internal readonly record struct DealtDamage(int Blocked, int HpLost, bool Killed, bool Landed = true)
+    {
+        /// <summary>TotalDamage + OverkillDamage.</summary>
+        public int Whole => Blocked + HpLost;
+    }
+
+    /// <summary><see cref="Damage"/>, with all of its result.</summary>
+    internal static DealtDamage DamageResult(SimState state, SimEnemy enemy, int amount, int? dealer, SimProps props, SimCard? card, List<DeferredHit>? deferred)
     {
         // The enemy as this state has it now (decision #545): a caller's reference may be one a change since replaced (a list of targets taken
         // before an earlier one's damage), and each hook below may replace it again, so it's taken from the state after each, and changed through
         // MutableEnemy.
         var id = enemy.Id;
         enemy = state.Enemy(id)!;
-        if (amount <= 0 || !enemy.Alive) return 0;
+        if (!enemy.Alive) return default;
+        amount = Math.Max(0, amount); // a damage of 0 lands too: its hooks run (a Body Slam with no block meets Thorns)
         var listeners = Listeners(state);
         if (!AnyListensToDamage(listeners)) return PlainDamage(state, enemy, amount, props);
         var ctx = new DamageCtx(dealer, enemy.Id, props, card, state.CurrentPlay);
@@ -1136,7 +1151,7 @@ public static partial class SimEngine
         // it applies them, each HP-loss change told as it's made (MainRule.HpLossToldAsMade).
         foreach (var (simModel, listenerOwner) in listeners) simModel.BeforeDamageReceived(state, listenerOwner, ctx, amount);
         enemy = state.Enemy(id)!;
-        if (!enemy.Alive) return 0;
+        if (!enemy.Alive) return default;
         var hadBlock = enemy.Block > 0;
         var absorbed = props.Has(SimProps.Unblockable) ? 0 : Math.Min(enemy.Block, amount);
         var notes = default(HpLossNotes);
@@ -1171,13 +1186,13 @@ public static partial class SimEngine
         {
             if (hit.Killed) enemy.KilledInDamage = state.DamagesRunning;
             deferred.Add(result);
-            return toHp;
+            return new DealtDamage(absorbed, toHp, hit.Killed);
         }
         state.DamagesRunning++;
         if (hit.Killed) enemy.KilledInDamage = state.DamagesRunning;
         AfterTheHit(state, result);
         state.DamagesRunning--;
-        return toHp;
+        return new DealtDamage(absorbed, toHp, hit.Killed);
     }
 
     /// <summary>
@@ -1212,7 +1227,7 @@ public static partial class SimEngine
     }
 
     /// <summary>Damage with no models listening (most fights): block, then HP; nothing else can react.</summary>
-    private static int PlainDamage(SimState state, SimEnemy enemy, int amount, SimProps props)
+    private static DealtDamage PlainDamage(SimState state, SimEnemy enemy, int amount, SimProps props)
     {
         enemy = state.MutableEnemy(enemy.Id)!;
         var hadBlock = enemy.Block > 0;
@@ -1220,6 +1235,7 @@ public static partial class SimEngine
         enemy.Block -= absorbed;
         if (hadBlock && enemy.Block == 0) enemy.BlockBroken = true;
         var toHp = amount - absorbed;
+        var hpBefore = enemy.Hp;
         if (toHp > 0)
         {
             if (!state.Forecasting || state.FollowsEnemyHp) HpRollRead(state, enemy, "damage reaches it"); // decision #593
@@ -1227,10 +1243,9 @@ public static partial class SimEngine
             else enemy.LosesUnfollowed(toHp);
             enemy.UnblockedInstances++;
         }
-        else toHp = 0;
         state.AttackDealt += absorbed + toHp;
         RecordAttackResult(state, enemy.Id, toHp);
-        return toHp;
+        return new DealtDamage(absorbed, toHp, Killed: hpBefore > 0 && enemy.Hp <= 0);
     }
 
     /// <summary>
@@ -1687,12 +1702,12 @@ public static partial class SimEngine
         }
         if (unblockable)
         {
-            if (yours && label != null && state.Log) state.Unblockable.Add((label, past));
+            if (yours && label != null && state.Log && past > 0) state.Unblockable.Add((label, past));
         }
         else
         {
             simPlayer.Incoming += past;
-            if (yours && label != null && state.Log) state.Blockable.Add((label, past));
+            if (yours && label != null && state.Log && past > 0) state.Blockable.Add((label, past));
         }
         simPlayer.Block -= Math.Min(simPlayer.Block, blocked);
         // The results applied (beta's ApplyDamageResults): the BeforeOsty phase's changes told, Osty's HP, the first AfterOsty phase's, the player's HP,
@@ -1945,11 +1960,23 @@ public static partial class SimEngine
             if (doomed.Value) killed.Add(enemy.Id);
         }
         if (killed.Count == 0) return new[] { state };
-        KillEach(state, killed);
-        if (state.Forecasting) killed.RemoveAll(id => state.Enemy(id) is { Alive: true }); // a death not followed (decision #308), its loss kept (#848)
-        if (killed.Count == 0) return new[] { state };
-        if (kill.TellsDiedToDoom) TellDiedToDoom(state, killed);
-        return DrainPending(state);
+        // Each kill is a command of its own: what its death set off (Compost's energy) is over before the next one dies, which may end the fight. A forecast
+        // follows only the deaths it knows are certain (decision #909): another's loss is kept (#848), and it isn't told.
+        static bool Stands(SimState branch, int creature) => branch.Forecasting && branch.Enemy(creature) is { Alive: true };
+        IEnumerable<SimState> states = new[] { state };
+        foreach (var creature in killed)
+            states = Then(states, branch =>
+            {
+                KillEach(branch, new[] { creature });
+                return Stands(branch, creature) ? new[] { branch } : DrainPending(branch);
+            });
+        return !kill.TellsDiedToDoom ? states : Then(states, branch =>
+        {
+            var died = killed.Where(creature => !Stands(branch, creature)).ToList();
+            if (died.Count == 0) return new[] { branch };
+            TellDiedToDoom(branch, died);
+            return DrainPending(branch);
+        });
     }
 
     /// <summary>PowerModel.ShouldOwnerDeathTriggerFatal, as a power class's own question (ModelSpec.Tests) where it declares an answer (decision #622).</summary>
@@ -2047,7 +2074,6 @@ public static partial class SimEngine
         var amount = CalcDamage(state, baseDamage, damage, captured: null, modifiers);
         if (fired is { } source) state.LogFired(source.Name, amount, source.Owner);
         if (modifiers != null) foreach (var (model, owner) in modifiers) model.AfterModifyingDamageAmount(state, owner, card);
-        if (amount <= 0) return amount;
         Lands(state, label, player, amount, props, dealer, card);
         return amount;
     }

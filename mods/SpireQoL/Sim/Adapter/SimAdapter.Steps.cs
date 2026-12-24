@@ -305,6 +305,8 @@ public static partial class SimAdapter
     /// </summary>
     private static void Guard(CommandStep command, ProgramCondition condition, List<SimAction> actions, StepPlay play, List<SimAction> into)
     {
+        // A take from the hand asks as it runs whether there's a card to take.
+        if (!actions.Exists(action => action is TakeFromHandAction) && PicksNoCard(condition, play)) return;
         var decision = Decide(play.Model, command, condition, play.Aiming, play.Found.GetValueOrDefault(command));
         switch (decision.Way)
         {
@@ -329,6 +331,22 @@ public static partial class SimAdapter
             into.Add(new FirstPlayOnly(onTheBoard) { LaterPlays = unknown });
         else
             into.AddRange(unknown);
+    }
+
+    /// <summary>
+    /// The step runs only with a card you picked from your hand (selection != null: Dual Wield's copies, Heirloom Hammer's, Nightmare's power), and no other
+    /// card in it is one the pick offers (its filter, asked of each): the pick gives none, so the step doesn't run. A play whose own code draws or moves
+    /// cards before the pick may bring one: a card, as any pick is (decision #188). Asked of your own card played from your hand only: another's
+    /// hand as it plays isn't known here (an auto-play's), and a teammate's never is in what's shown (decision #25).
+    /// </summary>
+    private static bool PicksNoCard(ProgramCondition condition, StepPlay play)
+    {
+        if (play.Card is not { Pile.Type: PileType.Hand } card || play.Owner != Who.You) return false;
+        var pick = condition.Literals.Where(literal => literal.Holds != literal.Test is CompareValue { Operator: Comparison.Equal }).SelectMany(literal => literal.Test.Parts()).OfType<ResultValue>()
+            .FirstOrDefault(result => result.Command == "CardSelectCmd.FromHand");
+        if (pick == null || play.Program.Commands.Any(command => command.Offset < pick.Offset && command.Command.DeclaringType == "CardPileCmd")) return false;
+        var filter = pick.Arguments.Select(Unstored).OfType<LambdaValue>().SingleOrDefault();
+        return !card.Pile!.Cards.Any(other => !ReferenceEquals(other, card) && (filter == null || ProgramEvaluator.Passes(filter, other, play.Aiming, play.Program) != false));
     }
 
     /// <summary>How a step's condition is taken for the play (Decide, decision #311).</summary>
@@ -1301,14 +1319,18 @@ public static partial class SimAdapter
             : ((string Key, SimMultiplier Count, int Base)?)null;
         var hitsLogged = keptHits == null && command.HitCountValue?.Parts().Any(part => part is CardValue { Key: ValueKeys.CalculatedHits }) == true
             ? HistoryLedger.LoggedOf(card, ValueKeys.CalculatedHits, play.Combat) : null;
-        if (hits <= 0 && !hitsTaken && hitsLogged == null && keptHits == null) return new List<SimAction>();
+        // A loop that never goes round makes no attack; an attack of no hits (an X card at 0 energy) is one all the same, and spends Vigor.
+        if (rounds <= 0 && !hitsTaken && hitsLogged == null && keptHits == null) return new List<SimAction>();
         if (keptHits is { } keeping && !play.Keeps.Exists(keep => keep.Value == keeping.Key))
             play.Keeps.Add(new KeepAmountAction(keeping.Key, keeping.Count, boardHits - keeping.Base));
+        // The game's hit-count hooks on each count it may come to as it runs; none needed for a take's count where they change nothing (no Thumbscrew).
+        var hooked = keptHits != null || hitsTaken ? Enumerable.Range(0, MaxHitsWithHooks).Select(count => WithHitCountHooks(card, play.Combat, count)).ToList() : null;
+        if (keptHits == null && hooked != null && hooked.Select((after, count) => after == count).All(same => same)) hooked = null;
         var attack = AttackAction(card, ValueKey(ValueAt(command, 0)), mode, hits, byOsty, play) with
         {
             HitsKept = keptHits?.Key,
             HitsBase = keptHits?.Base ?? 0,
-            HitsWithHooks = keptHits != null ? Enumerable.Range(0, MaxHitsWithHooks).Select(count => WithHitCountHooks(card, play.Combat, count)).ToList() : null,
+            HitsWithHooks = hooked,
             HitsLogged = hitsLogged,
             HitsFrom = hitsTaken ? SimCount.CardsTaken : SimCount.Given,
             NeedsArrow = inShot,
@@ -1885,7 +1907,7 @@ public static partial class SimAdapter
         else if (whom is QueryValue { Name: "NextItem", Arguments: [var rolled] } && rolled.Parts().Any(part => part is QueryValue { Name: "HittableEnemies" }))
         {
             targets.Add((ApplyPowerAction.Where.RandomEnemy, 0));
-            times = Math.Max(1, RoundsOf(found, play));
+            times = RoundsOf(found, play);
         }
         // Every living player on your side (GetTeammatesOf: you and your teammates, given whole or as each of a loop over them: Yoga).
         else if (whom != null && (whom.Parts().Any(part => part is QueryValue { Name: "GetTeammatesOf" }) || IsEach(whom) && found.Loops.Any(OverPlayers)))
@@ -1897,13 +1919,18 @@ public static partial class SimAdapter
             return new List<SimAction> { new NotModelledAction($"{play.Name} applies {powerName} to a creature its translation doesn't name ({whom})") };
         var actions = new List<SimAction>();
         var aimedAt = AimSetOn(command, play, type);
-        foreach (var (to, creature) in targets)
-        {
-            if (PowerTo(found, play, type, powerName, amount, to, creature, times) is not { } action) continue;
-            if (action is ApplyPowerAction applied)
-                action = applied with { AimedAt = aimedAt ?? applied.AimedAt, Applier = appliedBy ?? applied.Applier };
-            actions.Add(action);
-        }
+        // Each round of a counter loop around it applies it again (Brace: for (i = 0; i < X; i++)), each its own application to the hooks; a random
+        // enemy's are rolled again each time by the action itself (Times), and a loop over creatures is whom it lands on.
+        var applications = targets is [(ApplyPowerAction.Where.RandomEnemy, _)] ? Math.Min(1, times)
+            : RoundsOf(found, play, loop => ProgramEvaluator.CounterBound(loop) == null);
+        for (var application = 0; application < applications; application++)
+            foreach (var (to, creature) in targets)
+            {
+                if (PowerTo(found, play, type, powerName, amount, to, creature, times) is not { } action) continue;
+                if (action is ApplyPowerAction applied)
+                    action = applied with { AimedAt = aimedAt ?? applied.AimedAt, Applier = appliedBy ?? applied.Applier };
+                actions.Add(action);
+            }
         return actions;
     }
 

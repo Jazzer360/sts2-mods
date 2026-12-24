@@ -19,6 +19,7 @@ public class ConditionRuleTests
         ["WhenAction.Then"] = "what it guards",
         ["AskAction.Condition"] = "a test the code stores before its first command, asked there",
         ["CardPlayAction.Body"] = "the card's play itself",
+        ["CardPlayAction.OwnExhaust"] = "the card's own exhaust once its plays are over, where its result location is the exhaust pile (decision #915): no condition",
         ["PotionUseAction.Body"] = "the potion's use itself (decision #313)",
         ["TakeFromHandAction.EachCard"] = "a loop's other commands, once per card taken (Second Wind's block): no condition",
         ["TakeFromHandAction.UnfollowedExhaust"] = "the play's own exhaust of what acts when exhausted (Thrash's Attacks: decision #450), run in the take's place where the simulation doesn't hold your hand's cards: no condition of the game's",

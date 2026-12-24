@@ -89,7 +89,7 @@ public static partial class SimEngine
         enemy = state.Enemy(enemy.Id)!; // as the hits before it left it (a list of targets taken first: decision #545)
         if (!enemy.Alive) return 0;
         var amount = ModifiedDamage(state, baseDamage, new DamageCtx(dealer, enemy.Id, props, Card: null, Play: null), captured: null);
-        if (amount > 0) Damage(state, enemy, amount, dealer, props);
+        Damage(state, enemy, amount, dealer, props);
         return amount;
     }
 
@@ -238,7 +238,6 @@ public static partial class SimEngine
         var amount = (int)ModifyDamage(state, baseDamage, damage, captured: null, ref modifiers);
         state.LogFired(name, amount, owner);
         if (modifiers.List is { } changed) foreach (var (model, listener) in changed) model.AfterModifyingDamageAmount(state, listener, card: null);
-        if (amount <= 0) return new[] { state };
         // BeforeDamageReceived first, then what it does worked out on what it left and applied (beta, v0.115.0: CreatureCmd.GetDamageResults again after
         // the hook, the HP-loss changes told as the results are applied; main tells each as it's made: MainRule.HpLossToldAsMade).
         var toldAsMade = (state.MainRules & MainRule.HpLossToldAsMade) != 0;

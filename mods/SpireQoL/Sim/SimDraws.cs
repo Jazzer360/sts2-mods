@@ -363,6 +363,48 @@ public sealed record SimGoneFromRest(string Filter, int First, int Anywhere)
     [System.Text.Json.Serialization.JsonIgnore] public int Count => First + Anywhere;
 }
 
+/// <summary>Cards of a draw pile's unordered rest an auto-play has taken and not played yet (SimDrawPile.Reserved).</summary>
+/// <param name="Count">How many.</param>
+/// <param name="Reads">Whether the pile's cards were read since, which of them are reserved not being settled.</param>
+internal sealed record SimReserved(int Count, SimPileReads Reads);
+
+/// <summary>Whether a pile's cards were read (SimDrawPile.Rest) during one card's play, on every branch of that play.</summary>
+internal sealed class SimPileReads
+{
+    internal bool Read;
+}
+
+/// <summary>
+/// The cards an auto-play under way took off the top of a player's draw pile (CardPileCmd.AutoPlayFromDrawPile), in the play pile until each is played, in
+/// their order: groups one after another, a group's cards in any order (a known top card is a group of one; the whole of an unordered rest is one group).
+/// After them come the ones still counted in the pile's rest (SimDrawPile.Reserved).
+/// </summary>
+/// <param name="Groups">The cards it knows by what they are, the next one of the first group.</param>
+/// <param name="Around">The auto-play one of whose cards this one is; null for none.</param>
+internal sealed record SimTakenCards(IReadOnlyList<IReadOnlyList<SimDrawGroup>> Groups, SimTakenCards? Around)
+{
+    /// <summary>With <paramref name="cards"/>, in any order among themselves, after the ones it has.</summary>
+    internal SimTakenCards With(IReadOnlyList<SimDrawGroup> cards) => this with { Groups = new List<IReadOnlyList<SimDrawGroup>>(Groups) { cards } };
+
+    /// <summary>Without one card of the first group's profile at <paramref name="index"/>.</summary>
+    internal SimTakenCards WithoutNext(int index)
+    {
+        var next = Groups[0].Select((group, at) => at == index ? group with { Count = group.Count - 1 } : group).Where(group => group.Count > 0).ToList();
+        return this with { Groups = (next.Count > 0 ? new[] { (IReadOnlyList<SimDrawGroup>)next } : Array.Empty<IReadOnlyList<SimDrawGroup>>()).Concat(Groups.Skip(1)).ToList() };
+    }
+
+    internal void Hash(ref BranchKey key)
+    {
+        key.Add(-904 - Groups.Count);
+        foreach (var cards in Groups)
+        {
+            key.Add(cards.Count);
+            foreach (var group in cards) { key.Add(group.Card.Key.GetHashCode()); key.Add(group.Count); }
+        }
+        Around?.Hash(ref key);
+    }
+}
+
 /// <summary>
 /// Your draw pile as a perfect memory knows it (decision #90): cards known to be on top, in order (placed there), then the rest,
 /// whose contents are known (the game lets you view the pile) but not their order; and your discard pile, shuffled in when the
@@ -371,7 +413,22 @@ public sealed record SimGoneFromRest(string Filter, int First, int Anywhere)
 public sealed class SimDrawPile
 {
     public List<SimDrawCard> Top { get; init; } = new();
-    public List<SimDrawGroup> Rest { get; init; } = new();
+    /// <summary>
+    /// The cards in no known order, by profile. Reading them while an auto-play has cards of them reserved (<see cref="Reserved"/>) says so on it: which of
+    /// them are still in the pile isn't settled then, and the auto-play settles it and plays its card again (SimEngine.PlayNextTaken).
+    /// </summary>
+    public List<SimDrawGroup> Rest
+    {
+        get
+        {
+            if (Reserved != null) Reserved.Reads.Read = true;
+            return _rest;
+        }
+        init => _rest = value;
+    }
+    private readonly List<SimDrawGroup> _rest = new();
+    /// <summary>The unordered cards with the reserved ones among them, for what any of them is as likely to be: the next card drawn, the next one of the auto-play's.</summary>
+    internal List<SimDrawGroup> RestWithReserved => _rest;
     public List<SimDrawGroup> Discard { get; init; } = new();
 
     /// <summary>
@@ -396,7 +453,15 @@ public sealed class SimDrawPile
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public SimGoneFromRest? Gone { get; init; }
 
-    public int RestCount => Rest.Sum(group => group.Count) - (Gone?.Count ?? 0);
+    /// <summary>
+    /// Cards an auto-play under way took off the top of the rest and hasn't played yet (CardPileCmd.AutoPlayFromDrawPile takes them all before it plays
+    /// one): how many of the rest's cards they are, which of them not settled. Each is as likely to be any card there as the next one drawn is, so nothing
+    /// needs to know until the pile's cards are read (<see cref="Rest"/>) or run out (SimEngine.SettleReserved). Null outside such an auto-play.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal SimReserved? Reserved { get; init; }
+
+    public int RestCount => _rest.Sum(group => group.Count) - (Gone?.Count ?? 0) - (Reserved?.Count ?? 0);
     public int Count => Top.Count + RestCount;
     public int DiscardCount => Discard.Sum(group => group.Count);
 
@@ -462,7 +527,13 @@ public sealed class SimDrawPile
     internal SimDrawPile WithoutTop() => WithoutTopAt(0);
 
     /// <summary>The known top card at <paramref name="index"/> taken out (the cards above it stay on top, in order).</summary>
-    internal SimDrawPile WithoutTopAt(int index) => new() { Top = Top.Where((_, at) => at != index).ToList(), Rest = Rest, Discard = Discard, DiscardOrder = DiscardOrder, MixedTop = index < MixedTop ? MixedTop - 1 : MixedTop, Gone = Gone };
+    internal SimDrawPile WithoutTopAt(int index) => new() { Top = Top.Where((_, at) => at != index).ToList(), Rest = _rest, Discard = Discard, DiscardOrder = DiscardOrder, MixedTop = index < MixedTop ? MixedTop - 1 : MixedTop, Gone = Gone, Reserved = Reserved };
+
+    /// <summary>The same pile with <paramref name="count"/> of its rest's cards reserved for an auto-play (none: 0), whose reads are said on <paramref name="reads"/>.</summary>
+    internal SimDrawPile WithReserved(int count, SimPileReads reads) => new()
+    {
+        Top = Top, Rest = _rest, Discard = Discard, DiscardOrder = DiscardOrder, MixedTop = MixedTop, Gone = Gone, Reserved = count > 0 ? new SimReserved(count, reads) : null,
+    };
 
     /// <summary>The same pile with <paramref name="gone"/> as the cards of its rest a take of every pile's cards has exhausted (none: null).</summary>
     internal SimDrawPile WithGone(SimGoneFromRest gone) => new()
@@ -477,8 +548,8 @@ public sealed class SimDrawPile
     internal SimDrawPile WithoutOneOf(int groupIndex) => new()
     {
         Top = Top,
-        Rest = Rest.Select((group, index) => index == groupIndex ? group with { Count = group.Count - 1 } : group).Where(group => group.Count > 0).ToList(),
-        Discard = Discard, DiscardOrder = DiscardOrder, MixedTop = MixedTop, Gone = Gone,
+        Rest = _rest.Select((group, index) => index == groupIndex ? group with { Count = group.Count - 1 } : group).Where(group => group.Count > 0).ToList(),
+        Discard = Discard, DiscardOrder = DiscardOrder, MixedTop = MixedTop, Gone = Gone, Reserved = Reserved,
     };
 
     /// <summary>
@@ -487,7 +558,7 @@ public sealed class SimDrawPile
     /// </summary>
     internal SimDrawPile WithoutOneDiscarded(int groupIndex) => new()
     {
-        Top = Top, Rest = Rest, MixedTop = MixedTop, Gone = Gone,
+        Top = Top, Rest = _rest, MixedTop = MixedTop, Gone = Gone, Reserved = Reserved,
         Discard = Discard.Select((group, index) => index == groupIndex ? group with { Count = group.Count - 1 } : group).Where(group => group.Count > 0).ToList(),
         DiscardOrder = OrderWithoutOne(Discard[groupIndex].Card),
     };
@@ -503,21 +574,21 @@ public sealed class SimDrawPile
         left.RemoveAt(orderIndex);
         return new()
         {
-            Top = Top, Rest = Rest, MixedTop = MixedTop, Gone = Gone,
+            Top = Top, Rest = _rest, MixedTop = MixedTop, Gone = Gone, Reserved = Reserved,
             Discard = Discard.Select(group => group.Card.Key == key ? group with { Count = group.Count - 1 } : group).Where(group => group.Count > 0).ToList(),
             DiscardOrder = left,
         };
     }
 
     /// <summary>The same pile with its discard pile's order of followed copies not known (null) from here.</summary>
-    internal SimDrawPile WithDiscardOrderUnknown() => new() { Top = Top, Rest = Rest, Discard = Discard, MixedTop = MixedTop, Gone = Gone };
+    internal SimDrawPile WithDiscardOrderUnknown() => new() { Top = Top, Rest = _rest, Discard = Discard, MixedTop = MixedTop, Gone = Gone, Reserved = Reserved };
 
     /// <summary>A card put among the known top cards, at <paramref name="index"/> (the ones above it stay above).</summary>
     internal SimDrawPile WithTopAt(int index, SimDrawCard card)
     {
         var top = new List<SimDrawCard>(Top);
         top.Insert(index, card);
-        return new() { Top = top, Rest = Rest, Discard = Discard, DiscardOrder = DiscardOrder, MixedTop = index < MixedTop ? MixedTop + 1 : MixedTop, Gone = Gone };
+        return new() { Top = top, Rest = _rest, Discard = Discard, DiscardOrder = DiscardOrder, MixedTop = index < MixedTop ? MixedTop + 1 : MixedTop, Gone = Gone, Reserved = Reserved };
     }
 
     /// <summary>A card put somewhere in the unordered rest.</summary>
@@ -570,7 +641,7 @@ public sealed class SimDrawPile
     /// </summary>
     internal SimDrawPile WithDiscarded(SimDrawCard card, bool orderKnown = true) => new()
     {
-        Top = Top, Rest = Rest, MixedTop = MixedTop, Gone = Gone,
+        Top = Top, Rest = _rest, MixedTop = MixedTop, Gone = Gone, Reserved = Reserved,
         Discard = Discard.Any(group => group.Card.Key == card.Key)
             ? Discard.Select(group => group.Card.Key == card.Key ? group with { Count = group.Count + 1 } : group).ToList()
             : new List<SimDrawGroup>(Discard) { new(card, Count: 1) },
@@ -597,7 +668,7 @@ public sealed class SimDrawPile
             else discard.Add(group);
         }
         if (!joined) discard.Add(new SimDrawGroup(card, Count: count));
-        return new() { Top = Top, Rest = Rest, Discard = discard, DiscardOrder = DiscardOrder, MixedTop = MixedTop, Gone = Gone };
+        return new() { Top = Top, Rest = _rest, Discard = discard, DiscardOrder = DiscardOrder, MixedTop = MixedTop, Gone = Gone, Reserved = Reserved };
     }
 
     /// <summary>
@@ -606,6 +677,7 @@ public sealed class SimDrawPile
     /// </summary>
     internal SimDrawPile Shuffled()
     {
+        if (Reserved != null) Reserved.Reads.Read = true; // the cards reserved are none of the shuffled pile's: settled first
         var fits = Discard.Where(group => group.Card.OnTopWhenShuffled).ToList();
         if (fits.Count != 1 || fits[0].Count != 1) return new() { Top = new(), Rest = Discard.ToList(), Discard = new() };
         return new() { Top = new() { fits[0].Card }, Rest = Discard.Where(group => !group.Card.OnTopWhenShuffled).ToList(), Discard = new() };
@@ -657,7 +729,7 @@ public sealed class SimDrawPile
     internal void Hash(ref BranchKey key)
     {
         var kept = Volatile.Read(ref _kept);
-        if (kept != null && kept.Top == Top.Count && kept.Rest == Rest.Count && kept.Discard == Discard.Count)
+        if (kept != null && kept.Top == Top.Count && kept.Rest == _rest.Count && kept.Discard == Discard.Count)
         {
 #if DEBUG
             if (SimState.GuardBranches && kept.Digest != Digest()) throw new InvalidOperationException("a draw pile was changed in place after its key was kept (SimDrawPile.Hash)");
@@ -667,7 +739,7 @@ public sealed class SimDrawPile
         }
         var digest = Digest();
         // One reference written whole: two searches sharing a board's pile may each work it out, the same number.
-        Volatile.Write(ref _kept, new KeptKey(digest, Top.Count, Rest.Count, Discard.Count));
+        Volatile.Write(ref _kept, new KeptKey(digest, Top.Count, _rest.Count, Discard.Count));
         key.Add(digest);
     }
 
@@ -686,7 +758,8 @@ public sealed class SimDrawPile
         key.Add(Top.Count);
         foreach (var drawn in Top) key.Add(drawn.Key.GetHashCode());
         key.Add(RestCount);
-        key.Add(InAnyOrder(Rest));
+        key.Add(InAnyOrder(_rest));
+        if (Reserved != null) key.Add(-903 - Reserved.Count);
         if (Gone != null) { key.Add(Gone.First); key.Add(Gone.Anywhere); }
         var discarded = 0;
         foreach (var group in Discard) discarded += group.Count;

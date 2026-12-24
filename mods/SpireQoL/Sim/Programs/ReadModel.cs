@@ -2356,9 +2356,9 @@ public sealed class ReadModel : SimModel
             // A new instance: what an earlier one kept is gone with it (its fields, its copies).
             foreach (var entry in fields.Items)
                 if (entry.Name.StartsWith(_copyPrefix, StringComparison.Ordinal) || entry.Name.StartsWith(Name + ".", StringComparison.Ordinal)) fields = fields.Without(entry.Name);
-            SimEngine.SetFields(state, owner, fields);
+            SimEngine.SetFields(state, owner, Started(fields, copy: 0));
             if (!HasCopies) return 0;
-            SimEngine.SetFields(state, owner, fields.With(CopyKey(1), amount, DataCreature.Of(applier)));
+            SimEngine.SetFields(state, owner, Started(fields.With(CopyKey(1), amount, DataCreature.Of(applier)), copy: 1));
             return 1;
         }
         if (!HasCopies) return 0;
@@ -2376,8 +2376,16 @@ public sealed class ReadModel : SimModel
                     return 0;
                 }
         var next = ListedCopies(fields).DefaultIfEmpty(0).Max() + 1;
-        SimEngine.SetFields(state, owner, fields.With(CopyKey(next), amount, DataCreature.Of(applier)));
+        SimEngine.SetFields(state, owner, Started(fields.With(CopyKey(next), amount, DataCreature.Of(applier)), next));
         return next;
+    }
+
+    /// <summary>A new instance's (or copy's) own data as the game makes it (ModelSpec.Starts: Automation counts down from 10): every other field starts at 0.</summary>
+    private NamedCounts Started(NamedCounts fields, int copy)
+    {
+        if (Spec.Starts is { } starts)
+            foreach (var (field, start) in starts) fields = fields.With(copy > 0 ? CopyFieldKey(copy, field) : FieldKey(field), (int)start);
+        return fields;
     }
 
     /// <summary>Compiled steps in order on one branch (see Run).</summary>

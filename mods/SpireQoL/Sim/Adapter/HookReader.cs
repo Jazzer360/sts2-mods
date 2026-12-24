@@ -380,6 +380,7 @@ public static partial class HookReader
             Tests = kind == ModelKind.Power ? reader.OwnQuestions() : null,
             Numbers = kind == ModelKind.Power ? reader.OwnNumbers() : null,
             GivesRetain = reader.GivesRetainUnstepped,
+            Starts = kind == ModelKind.Power ? reader.DataStarts() : null,
         };
         // Nothing else gives it a tab, and its damage term changing a damage is it acting (decision #247: Conqueror on a Sovereign Blade's hit).
         if (spec.Tab == null && outcome == null && payouts.Count == 0 && TermActsOf(inTheTurn)) spec = spec with { Tab = TabKind.Trigger, TermActs = true };
@@ -1537,6 +1538,19 @@ public static partial class HookReader
             {
                 return (null, null, null, new GapOf(gap.Capability, gap.Message));
             }
+        }
+
+        /// <summary>
+        /// The numbers its own data starts with other than 0 (decision #917: AutomationPower's Data.cardsLeft = 10), read from its data class's constructor,
+        /// as the fields its hooks read ("Data.cardsLeft"): a power landing in a simulation starts there, as the game's InitInternalData makes it.
+        /// </summary>
+        public IReadOnlyDictionary<string, decimal>? DataStarts()
+        {
+            if (_type.GetNestedType(ProgramReader.OwnDataPrefix.TrimEnd('.'), BindingFlags.Public | BindingFlags.NonPublic) is not { } data) return null;
+            var starts = new Dictionary<string, decimal>(StringComparer.Ordinal);
+            foreach (var store in ProgramReader.ReadConstructor(data, _read).All().OfType<StoreStep>())
+                if (store.Value is ConstantValue { Value: not 0 } start) starts[ProgramReader.OwnDataPrefix + store.Field] = start.Value;
+            return starts.Count > 0 ? starts : null;
         }
 
         private MethodInfo? FindGetter(string property)

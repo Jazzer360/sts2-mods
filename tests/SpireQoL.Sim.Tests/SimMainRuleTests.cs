@@ -39,6 +39,36 @@ public class SimMainRuleTests
     }
 
     [Fact]
+    public void TheSplashIsWhatTheTargetTook()
+    {
+        // The splash is the result's TotalDamage + OverkillDamage: Buffer leaves nothing of the 8, and what the target's block took counts.
+        SimState With(int block, bool buffer)
+        {
+            var state = Board(MainRule.None, new SimEnemy { Id = 1, Name = "E1", Hp = 50, Block = block }, new SimEnemy { Id = 2, Name = "E2", Hp = 50 });
+            if (buffer) state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Buffer, amount: 1);
+            return Assert.Single(After(state, Play(Card("Omnislice"), target: 1, plays: 1, Attack(baseDamage: 8) with { Splash = true })));
+        }
+        Assert.Equal(50, With(block: 0, buffer: true).Enemy(id: 2)!.Hp);
+        Assert.Equal(47, With(block: 3, buffer: true).Enemy(id: 2)!.Hp);
+        Assert.Equal(42, With(block: 3, buffer: false).Enemy(id: 2)!.Hp);
+    }
+
+    [Fact]
+    public void WhatTheFirstEnemysDeathSetsOffComesBeforeTheSplash()
+    {
+        // Omnislice's code deals its splash as a second CreatureCmd.Damage: the first one's kill has run its AfterDeath by then, the other enemy still alive,
+        // so Gremlin Horn's energy and card come even where the splash ends the fight.
+        var state = Board(MainRule.None, new SimEnemy { Id = 1, Name = "E1", Hp = 5 }, new SimEnemy { Id = 2, Name = "E2", Hp = 5 });
+        state.You.Relics = state.You.Relics.With(RelicId.GremlinHorn, amount: 0);
+        state.Vars[$"{Who.You}:{RelicId.GremlinHorn}:Energy"] = 1;
+        state.Vars[$"{Who.You}:{RelicId.GremlinHorn}:Cards"] = 1;
+        state.You.Energy = 2;
+        var after = Assert.Single(After(state, Play(Card("Omnislice"), target: 1, plays: 1, Attack(baseDamage: 8) with { Splash = true })));
+        Assert.All(after.Enemies, enemy => Assert.False(enemy.Alive));
+        Assert.Equal(3, after.You.Energy);
+    }
+
+    [Fact]
     public void JugglingCopiesOnceTheThirdAttackIsPlayedOnBeta()
     {
         // The third Attack with a hand of 10 (the Attack among them) draws 1. Beta: the draw takes the one free slot, then the copy goes to

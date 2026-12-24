@@ -10,6 +10,7 @@ namespace SpireQoL.Sim.Tests;
 /// last: a Wah Attack, a Cho or Ki Skill, a card with two melodies, one played twice, a plain Attack, a teammate's Wah. Its tabs by the rules the game
 /// shows them by (CardTabs), and each branch's enemies, your block, piles and auto-plays, are written out. Recorded with the hand-written model
 /// (Cases/lost-lute-parity.txt, SPIREQOL_RECORD_LOST_LUTE=path writes it): read from its code it gives the same in every scenario.
+/// Recorded again (12 scenarios) when several cards auto-played off the draw pile were taken before the first of them is played, as the game takes them.
 /// </summary>
 public class LostLuteParityTests
 {

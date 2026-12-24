@@ -2122,7 +2122,10 @@ public sealed record ModelSpec(string Name, ModelKind Kind, IReadOnlyList<HookPr
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, string>? OrbAliases { get; init; }
 
-    /// <summary>An orb's own fields as a new one starts (its field initializers: Glass's _passiveVal 4, Dark's _evokeVal 6).</summary>
+    /// <summary>
+    /// An orb's own fields as a new one starts (its field initializers: Glass's _passiveVal 4, Dark's _evokeVal 6), or a power's own data's that don't start
+    /// at 0 (decision #917: Automation's Data.cardsLeft 10).
+    /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, decimal>? Starts { get; init; }
 

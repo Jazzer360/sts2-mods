@@ -2153,7 +2153,10 @@
     ],
     "Tab": "Energy",
     "HelpsOwner": false,
-    "Copies": "EachApplication"
+    "Copies": "EachApplication",
+    "Starts": {
+      "Data.cardsLeft": 10
+    }
   },
   {
     "Name": "BadLuck",
