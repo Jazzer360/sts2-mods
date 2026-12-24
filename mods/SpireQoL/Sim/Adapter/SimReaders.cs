@@ -241,7 +241,9 @@ public static class SimReaders
     };
 
     /// <summary>The card as models see it, with what its play does that models ask about (stars, exhaust, a shot with an arrow, the rest of your hand).</summary>
-    public static SimCard Card(CardModel card, Player me)
+    public static SimCard Card(CardModel card, Player me) => BoardReads.Once("Card", card, me, number: 0, static (asked, player, _) => CardAsPlayed(asked, player));
+
+    private static SimCard CardAsPlayed(CardModel card, Player me)
     {
         var simCard = Card(card, SpireQoL.Procs.CardPlays.EnergyOf(card));
         bool Safe(Func<bool> read) { try { return read(); } catch { return false; } }
@@ -251,9 +253,9 @@ public static class SimReaders
             StarCostX = Safe(() => card.HasStarCostX),
             // Its own exhaust (the Exhaust keyword, added ones included; not a Power or a copy): a model that sends it there (Corruption) is
             // the simulator's (decision #192).
-            ExhaustsSelf = Safe(() => card.Type != CardType.Power && !card.IsDupe && (card.Keywords.Contains(CardKeyword.Exhaust) || card.ExhaustOnNextPlay)),
+            ExhaustsSelf = Safe(() => card.Type != CardType.Power && !card.IsDupe && (BoardReads.Keywords(card).Contains(CardKeyword.Exhaust) || card.ExhaustOnNextPlay)),
             // A Power's: an auto-play that doesn't play it exhausts it (CardModel.MoveToResultPileWithoutPlaying asks the keyword and the flag alone: decision #822).
-            ExhaustsUnplayedOnly = Safe(() => card.Type == CardType.Power && !card.IsDupe && (card.Keywords.Contains(CardKeyword.Exhaust) || card.ExhaustOnNextPlay)),
+            ExhaustsUnplayedOnly = Safe(() => card.Type == CardType.Power && !card.IsDupe && (BoardReads.Keywords(card).Contains(CardKeyword.Exhaust) || card.ExhaustOnNextPlay)),
             ExhaustEnergy = CardEnergy.WhenExhausted(card),
             ExhaustTimes = CardEnergy.WhenExhausted(card) > 0 ? CardEnergy.ExhaustTimesOf(card.GetType()).Times : SimExhaustTimes.Unread,
             ExhaustReplays = CardEnergy.WhenExhausted(card) > 0 ? EnchantedReplays(card) : 0,
@@ -266,7 +268,7 @@ public static class SimReaders
             },
             Dupe = Safe(() => card.IsDupe),
             Upgradable = Safe(() => card.IsUpgradable),
-            OthersInHandCost = Safe(() => Sts2State.Hand(me).Any(nextCard => nextCard != card && nextCard.CostsEnergyOrStars(includeGlobalModifiers: true))),
+            OthersInHandCost = Safe(() => Sts2State.Hand(me).Any(nextCard => nextCard != card && BoardReads.CostsEnergyOrStars(nextCard))),
         };
     }
 
@@ -291,12 +293,14 @@ public static class SimReaders
     /// Shivs), Ethereal and affliction; and whether it's upgraded and can be (decision #615: what an upgrade in hand picks among, and the hand check's
     /// upgrade); nothing else, so copies that cost alike stay one hand card.
     /// </summary>
-    public static SimCard CostedFacts(CardModel card) => new(card.GetType().Name, TypeOf(card))
+    public static SimCard CostedFacts(CardModel card) => BoardReads.Once("CostedFacts", card, static asked => CostedFactsOf(asked));
+
+    private static SimCard CostedFactsOf(CardModel card) => new(card.GetType().Name, TypeOf(card))
     {
         Upgraded = ReadOrFalse(() => card.IsUpgraded),
         Upgradable = ReadOrFalse(() => card.IsUpgradable),
         Tags = TagsOf(card).ToHashSet(),
-        Ethereal = card.Keywords.Contains(CardKeyword.Ethereal),
+        Ethereal = BoardReads.Keywords(card).Contains(CardKeyword.Ethereal),
         Affliction = card.Affliction == null ? SimAffliction.None
             : EnumNames.TryParse<SimAffliction>(card.Affliction.GetType().Name, out var simAffliction) ? simAffliction : SimAffliction.Other,
     };
@@ -326,7 +330,7 @@ public static class SimReaders
             GrowthUnread = grows.Unreadable,
             Upgraded = card.IsUpgraded,
             Enchanted = card.Enchantment != null,
-            Ethereal = card.Keywords.Contains(CardKeyword.Ethereal),
+            Ethereal = BoardReads.Keywords(card).Contains(CardKeyword.Ethereal),
             Energy = energy,
             CostsX = card.EnergyCost.CostsX,
             HandId = card.Pile?.Type == PileType.Hand ? SimAdapter.HandId(card) : 0,
@@ -388,7 +392,7 @@ public static class SimReaders
                 enchantAdd = ench.EnchantDamageAdditive(baseDamage, props);
                 enchantMul = ench.EnchantDamageMultiplicative(baseDamage + enchantAdd, props);
             }
-            var listeners = runState.IterateHookListeners(combat).Where(model => !SimModels.Has(ModelName(model))).ToList();
+            var listeners = BoardReads.UnmodelledDamage(runState, combat);
             foreach (var model in listeners) add += model.ModifyDamageAdditive(target, baseDamage, props, dealer, card, null);
             foreach (var model in listeners) mul *= model.ModifyDamageMultiplicative(target, baseDamage, props, dealer, card, null);
             if (LateMultiplier is { } lateMultiplier) foreach (var model in listeners) late *= lateMultiplier(model, target, baseDamage, props, dealer, card);
@@ -412,7 +416,7 @@ public static class SimReaders
                 enchantAdd = ench.EnchantBlockAdditive(baseBlock);
                 enchantMul = ench.EnchantBlockMultiplicative(baseBlock + enchantAdd);
             }
-            var listeners = combat.IterateHookListeners().Where(model => !SimModels.Has(ModelName(model))).ToList();
+            var listeners = BoardReads.UnmodelledBlock(combat);
             foreach (var model in listeners) add += model.ModifyBlockAdditive(gainer, baseBlock, props, card, null);
             foreach (var model in listeners) mul *= model.ModifyBlockMultiplicative(gainer, baseBlock, props, card, null);
         }

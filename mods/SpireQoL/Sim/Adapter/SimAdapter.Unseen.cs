@@ -51,7 +51,7 @@ public static partial class SimAdapter
             void Add(CardModel card, bool isOut, bool discarded)
             {
                 if (isOut && !discarded) return; // exhausted, or being played: no shuffle brings it back
-                if (card.Keywords.Contains(CardKeyword.Unplayable) || !skills && card.Type != CardType.Attack)
+                if (BoardReads.Keywords(card).Contains(CardKeyword.Unplayable) || !skills && card.Type != CardType.Attack)
                 {
                     if (isOut) othersDiscarded++;
                     else others++;

@@ -2053,24 +2053,11 @@ public sealed class SimState
     public static SimState FromJson(string json) => JsonSerializer.Deserialize<SimState>(json, SimJson.Options)!;
 
     /// <summary>
-    /// Fingerprint of everything in the state (every field, via its JSON), for caching simulations
+    /// Fingerprint of everything in the state (every field, as its JSON holds it: SimFingerprint), for caching simulations
     /// between frames. Unlike Key (branch merging), it changes when anything the simulation reads
     /// changes: intents, powers, relic values, hand cards.
     /// </summary>
-    public long FullKey()
-    {
-        var json = ToJson();
-        var hash = unchecked((long)14695981039346656037UL);
-        foreach (var character in json)
-        {
-            unchecked
-            {
-                hash ^= character;
-                hash *= 1099511628211L;
-            }
-        }
-        return hash;
-    }
+    public long FullKey() => SimFingerprint.Of(this, SimFingerprint.Options);
 
     /// <summary>
     /// This branch's share of the rolls (1 at the start): each random target is equally likely, so a

@@ -43,6 +43,7 @@ public static partial class SimAdapter
     public static SimState Build(Player me, ICombatState combat, out Dictionary<Creature, int> ids, bool pileAutoPlays = false)
     {
         using var reads = Sts2State.TrackReads();
+        using var answers = BoardReads.Open();
         var state = BuildFromGame(me, combat, out ids, pileAutoPlays);
         if (reads.Unread.Count > 0) state.Unmodelled ??= SimState.Unread(reads.Unread[0]);
         return state;
@@ -164,7 +165,7 @@ public static partial class SimAdapter
                 Monster = creature.Monster?.GetType().Name ?? "",
                 Hp = creature.CurrentHp,
                 Block = creature.Block,
-                Hittable = creature.IsAlive && creature.IsHittable,
+                Hittable = creature.IsAlive && BoardReads.Hittable(creature),
                 HpShownInfinite = creature.HpDisplay.IsInfinite(),
                 Stunned = creature.IsStunned,
                 Poison = SafeInt(() => creature.GetPower<PoisonPower>()?.CalculateTotalDamageNextTurn() ?? 0),
@@ -377,7 +378,7 @@ public static partial class SimAdapter
     {
         try
         {
-            foreach (var model in combat.IterateHookListeners())
+            foreach (var model in BoardReads.Listeners(combat))
             {
                 var type = model.GetType();
                 foreach (var pass in CostPassesOf(type))
@@ -433,7 +434,7 @@ public static partial class SimAdapter
                 player.AutoHand = new List<SimHandCard>();
                 foreach (var card in Sts2State.Hand(me))
                 {
-                    if (card.Keywords.Contains(CardKeyword.Unplayable))
+                    if (BoardReads.Keywords(card).Contains(CardKeyword.Unplayable))
                     {
                         // With Simpleton, Mummified Hand's free card can be one of these (it picks among your whole hand: decision #393): its costs, no plays.
                         if (simpleton)
@@ -591,7 +592,7 @@ public static partial class SimAdapter
                 var board = Procs.Programs.ProgramBoard.For(card);
                 var program = Procs.Programs.CardPrograms.Of(card.GetType());
                 var readable = read.Pile != SimPile.Hand || read.Filter == null
-                    || Sts2State.Hand(me).Where(other => other.Keywords.Contains(CardKeyword.Unplayable)).All(other => Procs.Programs.ProgramEvaluator.Passes(read.Filter, other, board, program) == false);
+                    || Sts2State.Hand(me).Where(other => BoardReads.Keywords(other).Contains(CardKeyword.Unplayable)).All(other => Procs.Programs.ProgramEvaluator.Passes(read.Filter, other, board, program) == false);
                 sources.Add(new PileAutoPlaySource(key, read, card, board, program, readable));
             }
         return sources;
@@ -881,7 +882,7 @@ public static partial class SimAdapter
             SimDrawCard ProfileAsIs(CardModel card, bool exhausted, CardModel? original)
             {
                 // Its keywords read once (CardModel.Keywords builds a new set each time: a profile asked it up to four times).
-                var keywords = card.Keywords;
+                var keywords = BoardReads.Keywords(card);
                 var fading = IsFading(card, combat, keywords);
                 var keywordFading = fading && EtherealOnlyFromKeywordPasses(card, combat) ? SimReaders.CostedFacts(card) with { Name = "" } : null;
                 // Ethereal as it acts in hand (decision #508): it exhausts once it has acted, not with the hand's other Ethereal cards.
@@ -1289,7 +1290,7 @@ public static partial class SimAdapter
         {
             var copy = SpireQoL.Cards.UpgradedCopy.Of(card);
             if (TurnEndOf(card) != null && TurnEndOf(copy)?.Card != card.GetType().Name) return false;
-            return !IsFading(card, combat) || copy.Keywords.Contains(CardKeyword.Ethereal);
+            return !IsFading(card, combat) || BoardReads.Keywords(copy).Contains(CardKeyword.Ethereal);
         }
         catch { return false; }
     }
@@ -1334,7 +1335,7 @@ public static partial class SimAdapter
     {
         CardModel? copy = null;
         string? unread = null;
-        foreach (var listener in combat.IterateHookListeners())
+        foreach (var listener in BoardReads.Listeners(combat))
         {
             if (HookReader.EnteringAfflictionOf(listener.GetType()) is not { } entering) continue;
             if (copy == null)
@@ -1386,7 +1387,7 @@ public static partial class SimAdapter
     {
         try
         {
-            foreach (var listener in combat.IterateHookListeners())
+            foreach (var listener in BoardReads.Listeners(combat))
             {
                 if (HookReader.EnteringAfflictionOf(listener.GetType()) is not { } entering) continue;
                 if (entering.UnreadTests.Count > 0 || entering.Affliction.Length == 0) return SimAffliction.None;
@@ -1496,7 +1497,7 @@ public static partial class SimAdapter
     {
         try
         {
-            var plays = played.Keywords.Contains(CardKeyword.Unplayable) ? new List<SimPlay>() : AutoPlays(played, me, combat, ids, owner);
+            var plays = BoardReads.Keywords(played).Contains(CardKeyword.Unplayable) ? new List<SimPlay>() : AutoPlays(played, me, combat, ids, owner);
             foreach (var play in plays) FromNoHand(play);
             var cost = played.EnergyCost.CostsX ? 999999999 : played.EnergyCost.GetResolved();
             return new SimHandCard { Id = 0, Name = pileCard.GetType().Name, IsAttack = played.Type == CardType.Attack, Cost = cost, Plays = plays };
@@ -1559,7 +1560,7 @@ public static partial class SimAdapter
     {
         if (card.TargetType == TargetType.AnyAlly) return new List<SimPlay>();
         if (card.TargetType != TargetType.AnyEnemy) return new List<SimPlay> { AutoPlay(card, me, combat, ids, target: Who.None, owner) };
-        var targets = ids.Where(entry => entry.Key.IsAlive && entry.Key.IsHittable).ToList();
+        var targets = ids.Where(entry => entry.Key.IsAlive && BoardReads.Hittable(entry.Key)).ToList();
         if (targets.Count == 0) targets = ids.ToList();
         return targets.Select(entry => AutoPlay(card, me, combat, ids, entry.Value, owner)).ToList();
     }
@@ -1752,7 +1753,7 @@ public static partial class SimAdapter
         {
             var local = card.GetKeywordsWithSources(KeywordSources.Local);
             if (local.Contains(CardKeyword.Ethereal)) return false;
-            foreach (var model in combat.IterateHookListeners())
+            foreach (var model in BoardReads.Listeners(combat))
             {
                 var type = model.GetType();
                 if (!KeywordPassOf(type) || SimModels.Get(type.Name) is { } simModel && simModel.Overrides(nameof(SimModel.TryModifyKeywordsInCombat))) continue;
@@ -1797,7 +1798,7 @@ public static partial class SimAdapter
     {
         try
         {
-            return IsFading(card, combat, card.Keywords);
+            return IsFading(card, combat, BoardReads.Keywords(card));
         }
         catch
         {

@@ -34,7 +34,12 @@ public static partial class SimEngine
         if (!Who.IsPlayer(player) || state.Player(player) == null || state.DrawnCard is { Afflicted: true }) return;
         Record(state, new HistoryEvent(HistoryKind.CardAfflicted, player) { Affliction = affliction });
         var card = state.DrawnCard;
-        if (card == null) return; // a draw whose card isn't read (a teammate's): their hand isn't followed by card
+        if (card == null)
+        {
+            // A draw whose card isn't read (a teammate's): their hand isn't followed by card. Which of the cards it could hold is afflicted now isn't either.
+            UnseenChanged(state, player);
+            return;
+        }
         // Cards a loop afflicted by their type (which of them the drawn card is isn't its profile's), one an earlier turn's end took off, a copy followed
         // through the piles by its profile, or a card an early draw hook already played: what the card is from here isn't followed.
         var fields = FieldsOf(state, player);

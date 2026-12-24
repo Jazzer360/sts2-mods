@@ -38,7 +38,7 @@ public static class CardPlays
     /// <summary>Energy spent to play it (X-cost: all your energy): the game's CardEnergyCost.GetAmountToSpend; 0 when it can't be read.</summary>
     public static int EnergyOf(CardModel card)
     {
-        try { return card.EnergyCost.GetAmountToSpend(); } catch { return 0; }
+        try { return SpireQoL.Sim.BoardReads.EnergyToSpend(card); } catch { return 0; }
     }
 
     /// <summary>Energy the play spends: its cost, or none when an open hand choice auto-plays it (CardCmd.AutoPlay: EnergySpent 0).</summary>
@@ -61,9 +61,17 @@ public static class CardPlays
         var combat = Sts2State.Combat;
         if (combat == null) return 1;
         var auto = card.Owner is { } me && card.Pile?.Type == PileType.Hand ? ChoiceAutoPlays(me) : 0;
+        return SpireQoL.Sim.BoardReads.Once("PlayCount", card, combat, number: 0, static (asked, fight, _) => MostPlays(asked, fight)) * Math.Max(1, auto);
+    }
+
+    private static int MostPlays(CardModel card, ICombatState combat)
+    {
+        var enchanted = card.GetEnchantedReplayCount() + 1;
+        // Nothing in the fight answers the hook: every target's count is the card's own.
+        if (!SpireQoL.Sim.BoardReads.Listening(combat, nameof(AbstractModel.ModifyCardPlayCount))) return Math.Max(1, enchanted);
         var count = 1;
         foreach (var target in Targets(card, combat)) count = Math.Max(count, PlayCount(combat, card, target, out _));
-        return count * Math.Max(1, auto);
+        return count;
     }
 
     /// <summary>
@@ -125,8 +133,9 @@ public static class CardPlays
         try
         {
             int all = card.GetEnchantedReplayCount() + 1, without = all;
-            foreach (var model in combat.IterateHookListeners())
+            foreach (var model in SpireQoL.Sim.BoardReads.Listeners(combat))
             {
+                if (!SpireQoL.Sim.BoardReads.Answers(model.GetType(), nameof(AbstractModel.ModifyCardPlayCount))) continue;
                 all = model.ModifyCardPlayCount(card, target, all);
                 if (!SpireQoL.Sim.SimModels.DecidesPlayCount(model.GetType().Name)) without = model.ModifyCardPlayCount(card, target, without);
             }

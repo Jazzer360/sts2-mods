@@ -1164,8 +1164,7 @@ public static partial class SimAdapter
     {
         try
         {
-            return play.Me.RunState.IterateHookListeners(play.Combat).Any(model =>
-                model.GetType().GetMethod(hook, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public) is { } method && method.DeclaringType != typeof(AbstractModel));
+            return BoardReads.Listeners(play.Me.RunState, play.Combat).Any(model => BoardReads.Answers(model.GetType(), hook));
         }
         catch
         {
@@ -1360,7 +1359,8 @@ public static partial class SimAdapter
         if (hits <= 0 || card.Type != CardType.Attack) return hits;
         try
         {
-            return Math.Max(0, (int)MegaCrit.Sts2.Core.Hooks.Hook.ModifyAttackHitCount(combat, MegaCrit.Sts2.Core.Commands.DamageCmd.Attack(0m).FromCard(card, null), hits));
+            return BoardReads.Once("AttackHits", card, combat, hits, static (asked, fight, count) =>
+                Math.Max(0, (int)MegaCrit.Sts2.Core.Hooks.Hook.ModifyAttackHitCount(fight, MegaCrit.Sts2.Core.Commands.DamageCmd.Attack(0m).FromCard(asked, null), count)));
         }
         catch
         {
@@ -1405,7 +1405,7 @@ public static partial class SimAdapter
         var dealer = byOsty && me.Osty is { } osty ? osty : me.Creature;
         foreach (var (creature, id) in play.Ids)
         {
-            if (!creature.IsAlive || !creature.IsHittable) continue;
+            if (!creature.IsAlive || !BoardReads.Hittable(creature)) continue;
             var baseValue = calc != null ? SafeDecimal(() => calc.Calculate(creature)) : baseDamage;
             if (fixedNumbers)
             {
@@ -1562,7 +1562,7 @@ public static partial class SimAdapter
         if (StepValues.IsEveryCreatureButPets(whom))
         {
             // An enemy there that can't be hit is still in its list (CombatState.Creatures), which the simulator's hits don't reach.
-            if (play.Combat.Enemies.Any(enemy => enemy.IsAlive && !enemy.IsHittable)) return Unknown(play, "damage to every creature with an enemy that can't be hit");
+            if (play.Combat.Enemies.Any(enemy => enemy.IsAlive && !BoardReads.Hittable(enemy))) return Unknown(play, "damage to every creature with an enemy that can't be hit");
             var everyone = new Dictionary<int, CapturedTerms>();
             foreach (var (enemy, id) in play.Ids)
                 if (enemy.IsAlive) everyone[id] = SimReaders.Damage(play.Me.RunState, play.Combat, card: null, play.Me.Creature, enemy, amount.Value, valueProp);

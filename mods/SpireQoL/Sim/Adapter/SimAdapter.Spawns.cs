@@ -289,7 +289,7 @@ public static partial class SimAdapter
         try
         {
             List<SimJoinPower>? powers = null;
-            foreach (var model in combat.IterateHookListeners())
+            foreach (var model in BoardReads.Listeners(combat))
             {
                 if (model.GetType().GetMethod(nameof(AbstractModel.AfterCreatureAddedToCombat), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public) is not { } method
                     || method.DeclaringType == typeof(AbstractModel) || SimModels.Has(SimReaders.ModelName(model))) continue;

@@ -41,7 +41,7 @@ public static class SimJson
 
     /// <summary>
     /// Works out how every type a state and a hand card's key are written with is written (each type the options meet: its members, its
-    /// elements, its kinds), once a launch, on a worker as the mod loads: the first board a fight reads is keyed by its JSON (SimState.FullKey)
+    /// elements, its kinds), once a launch, on a worker as the mod loads: the first board a fight reads is keyed by its fingerprint (SimState.FullKey)
     /// and its hand cards by theirs (SimHandCard.Key), and working that out for the whole state on the game's thread took a tenth of a second.
     /// Then an empty state and hand card are written, so the writers' own code is ready too. Nothing is shared but the options' caches.
     /// </summary>
@@ -49,7 +49,7 @@ public static class SimJson
     public static IReadOnlySet<Type> Warm()
     {
         var types = new HashSet<Type>();
-        foreach (var (options, root) in new[] { (Options, typeof(SimState)), (KeyOptions, typeof(SimHandCard)), (Options, typeof(SimHandCard)) })
+        foreach (var (options, root) in new[] { (SimFingerprint.Options, typeof(SimState)), (Options, typeof(SimState)), (KeyOptions, typeof(SimHandCard)), (KeyOptions, typeof(SimUnseenCards)), (Options, typeof(SimHandCard)) })
         {
             var seen = new HashSet<Type>();
             var pending = new Stack<Type>();
@@ -69,6 +69,7 @@ public static class SimJson
             }
         }
         _ = new SimState().FullKey();
+        _ = new SimState().ToJson();
         _ = new SimHandCard { Name = "", Plays = new List<SimPlay> { new() } }.Key;
         return types;
     }

@@ -21,6 +21,9 @@ In multiplayer, a teammate's Stampede or Simpleton no longer turns your predicti
 - The forecast check holds what was on screen on such turns to what happened, and every card their hand really held to the ones followed.
 - A card Stampede or Simpleton picks while no enemy can be hit (the Test Subject between two of its lives) is no longer `?` ("its play isn't simulated"): it leaves the hand unplayed, as in the game.
 
+#### Changed
+- Faster on every change of the board: what a card costs, how often it plays and which enemies can be hit are asked of the game once each time the board changes, not for every card at every enemy. It matters most in multiplayer with a teammate's Stampede, and with your own Simpleton.
+
 ### Spire QoL 2.2.2
 Cards a play makes go where the game puts them (your discard or draw pile), and Ethereal copies exhaust as your turn ends. Intent Forecast follows more of the turns ahead (Tormentous Collar, Infinite Blades' and Ninja Scroll's Shivs, Toasty Mittens, stuns, the Minion on Fabricator's bots and Ovicopter's eggs). On the game's main branch, predictions are no longer worked out again on every frame while you hold cards. The mod's checks report far fewer false mismatches, and a long play (The Devil playing seven cards) no longer holds up the game.
 

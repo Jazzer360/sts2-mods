@@ -156,6 +156,22 @@ public class SimReactionTests
     }
 
     [Fact]
+    public void FullKeyIsOneToEachStatesJson()
+    {
+        // It hashes what a state's JSON holds as it's written (decision #894, SimFingerprint): generated fights have as many as they have JSONs, and one read
+        // back from its JSON has the key of the one it was written from.
+        var keys = new Dictionary<string, long>();
+        for (var index = 0; index < 600; index++)
+        {
+            var state = SinglePlayerGoldenTests.Scenario(index).State;
+            var json = state.ToJson();
+            keys[json] = state.FullKey();
+            Assert.Equal(keys[json], SimState.FromJson(json).FullKey());
+        }
+        Assert.Equal(keys.Count, keys.Values.Distinct().Count());
+    }
+
+    [Fact]
     public async Task ParallelRunsFromOneStartStateMatchSequentialRuns()
     {
         // Card simulations share the start state across worker threads; runs never change it.

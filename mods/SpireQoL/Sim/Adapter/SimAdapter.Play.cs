@@ -23,6 +23,7 @@ public static partial class SimAdapter
         int targetId, int owner = Who.You, int? plays = null)
     {
         using var reads = Sts2State.TrackReads();
+        using var answers = BoardReads.Open();
         var play = PlayFromGame(card, me, combat, ids, targetId, owner, plays ?? CardPlays.Count(card));
         if (reads.Unread.Count > 0) play.Before.Insert(0, new UnreadAction(reads.Unread[0]));
         return play;

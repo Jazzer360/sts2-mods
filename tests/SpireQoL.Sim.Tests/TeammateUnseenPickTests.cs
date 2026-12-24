@@ -215,6 +215,32 @@ public class TeammateUnseenPickTests
     }
 
     [Fact]
+    public void ACardOfTheirHandAfflictedAsItsDrawnLeavesThePickUnknown()
+    {
+        // Chains of Binding on them (decision #891): a card they draw is Bound, and which of the cards their hand could hold it is nobody else knows, so
+        // neither is whether an auto-play of it is refused.
+        var state = Board(hand: 2, stampede: 1, Unseen(others: 0, (Attack("Strike", damage: 6, cost: 1, targets: [1]), 4)), Enemy(id: 1, hp: 5, hits: 4));
+        SimEngine.AfflictDrawnCard(state, Mate, SimAffliction.Bound);
+        Assert.Equal(new[] { SimEngine.UnseenChangedWhy }, SimEngine.Run(state).UnmodelledReasons);
+    }
+
+    [Fact]
+    public void TheStatesFingerprintHasEveryCardTheirHandCouldHold()
+    {
+        // SimState.FullKey keeps the cards' own fingerprint once worked out (decision #894, SimFingerprint): the same for two lists that hold the same, another
+        // for one that differs anywhere, a list made from another by a change (its Cards, a flag) its own.
+        SimUnseenCards Cards(int damage) => Unseen(others: 1, (Attack("Strike", damage, cost: 1, targets: [1, 2]), 4), (Defend(cost: 1), 1));
+        SimState Of(SimUnseenCards unseen) => Board(hand: 3, stampede: 1, unseen, Enemy(id: 1, hp: 5, hits: 4));
+        var unseen = Cards(damage: 6);
+        var key = Of(unseen).FullKey();
+        Assert.Equal(key, Of(unseen).FullKey());
+        Assert.Equal(key, Of(Cards(damage: 6)).FullKey());
+        Assert.NotEqual(key, Of(Cards(damage: 7)).FullKey());
+        foreach (var changed in new[] { unseen with { Others = 2 }, unseen with { Played = true }, unseen with { Unknown = SimUnseenCards.MadeUnknown }, unseen.Picked(unseen.Cards[0]) })
+            Assert.NotEqual(key, Of(changed).FullKey());
+    }
+
+    [Fact]
     public void MoreWaysThanTheSimulatorFollowsAreUnknown()
     {
         var kinds = Enumerable.Range(start: 1, count: 40).Select(damage => (Attack($"Attack{damage}", damage, cost: 1, targets: [1, 2, 3]), 1)).ToArray();
