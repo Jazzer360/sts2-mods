@@ -100,6 +100,7 @@ public static partial class HookReader
         ["CardCmd.Upgrade"] = "UpgradeCardStep: the card played upgraded, its later plays its upgraded copy's",
         ["CardCmd.AutoPlay"] = "AutoPlayItselfStep: a card's own copy playing itself, free, with no target given (decision #553: Howl from Beyond's from its owner's exhaust pile); AutoPlayDrawnStep: a draw hook's card drawn playing from its owner's hand (decision #718: Hellraiser's); AutoPlayFromHandStep: a random card of its owner's hand a filter lets through (their Attacks, their cheapest) playing as their turn's auto-play phase starts (decision #756: Stampede's, Simpleton's)",
         ["CardCmd.ApplyKeyword"] = "ApplyKeywordStep: a keyword added to the card played, for its later plays",
+        ["CardCmd.AfflictAndPreview"] = "AfflictDrawnCardStep: the card a draw hook is told of afflicted, unless it has an affliction already (decision #891: Chains of Binding's Bound)",
     };
 
     /// <summary>
@@ -2817,6 +2818,13 @@ public static partial class HookReader
         /// <summary>While a drawn card's cost roll is read (RollDrawnCostStep): its condition's test of the card's canonical cost is the step's own (Test).</summary>
         private bool _drawnCostTestHolds;
 
+        /// <summary>While an affliction of the drawn card is read (AfflictDrawnCardStep), its class: its code's CanAfflict of that card is the step's own (Test).</summary>
+        private string? _afflictsDrawn;
+
+        /// <summary>The one item of a list of one (new ReadOnlySingleElementList(x), kept in a local or not); any other value itself.</summary>
+        private static ProgramValue OnlyOf(ProgramValue value) => Unstored(value) is QueryValue { Name: ".ctor", Arguments: [var single] } listOfOne
+            && listOfOne.Type.Contains("z__ReadOnlySingleElementList", StringComparison.Ordinal) ? single : value;
+
         /// <summary>
         /// How many costs a method of its own rolls (decision #719: Confused's NextEnergyCost), read from its code as SimAdapter.CostsRolledBy reads Snecko
         /// Oil's: its one roll of the fight's cost stream with a constant bound (Rng.CombatEnergyCosts.NextInt(n): n, each from 0 to n - 1 as likely); its
@@ -3116,6 +3124,18 @@ public static partial class HookReader
                 // applier's Intercept, found there or applied): each of the method's steps a change to that power's state there.
                 case CommandStep { Called.Count: > 0 } call:
                     return OtherPowerSteps(call, Condition(step.Condition));
+                // The card a draw hook is told of afflicted (decision #891: Chains of Binding's CardCmd.AfflictAndPreview<Bound>(a list of that card, ...)). Its
+                // code's test that the affliction can be put on it (ModelDb.Affliction<Bound>().CanAfflict(card)) is the step's own, as the command's is.
+                case CommandStep { Command: { FullName: "CardCmd.AfflictAndPreview" or "CardCmd.Afflict", GenericArguments: [var drawnAffliction] } } afflicts
+                    when IsDrawHook(_hook) && afflicts.Values.Count > 0 && IsEventCard(Unstored(OnlyOf(afflicts.Values[0]))):
+                {
+                    if (!EnumNames.TryParse<SimAffliction>(drawnAffliction, out var simAffliction) || simAffliction is SimAffliction.None or SimAffliction.Other)
+                        throw new Gap(ReaderCapability.CardFacts, $"gap: afflicts the drawn card with {drawnAffliction}");
+                    AfflictedAsTheyAre(drawnAffliction, noneTested: false);
+                    _afflictsDrawn = drawnAffliction;
+                    try { return new[] { new AfflictDrawnCardStep(simAffliction) { When = Condition(step.Condition) } }; }
+                    finally { _afflictsDrawn = null; }
+                }
                 case CommandStep command:
                     var translated = Command(command);
                     // A make of a roll's first card that may be none tests it itself (decision #688): its null test isn't the step's condition.
@@ -5264,6 +5284,10 @@ public static partial class HookReader
                 // The card play the hook is given, tested as there (AfterModifyingBlockAmount's cardPlay: a block from a card play).
                 case ParameterValue { Name: "cardPlay" } or NamedValue { Name: "cardPlay" } when _hook == nameof(HookName.AfterModifyingBlockAmount):
                     return new HookMath(HookOperation.NotEqual, new HookFactValue(HookFact.PlaySerial), new HookConstant(0m));
+                // Whether the affliction the hook puts on the drawn card can go on it (ModelDb.Affliction<Bound>().CanAfflict(card)): the step's own test.
+                case QueryValue { Name: "CanAfflict", Arguments: [var askedCard], Of: { } canonical } when _afflictsDrawn is { } putOn && IsEventCard(Unstored(askedCard))
+                    && Unstored(canonical) is QueryValue { Name: "Affliction", GenericArguments: [var askedOf] } && askedOf == putOn:
+                    return new HookConstant(1m);
                 // A card's own block (card.GainsBlock), its enchantment there or its enchantment's block (card.Enchantment?.GainsBlock: Stretch's GainsBlock), for
                 // the card played or the damage's or block's card.
                 case QueryValue { Name: "GainsBlock", Of: { } gainsOf } when CardNamed(gainsOf) is { } gainer:

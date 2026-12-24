@@ -89,6 +89,13 @@ public sealed class SimPlay
         if (play.Card is { } card) play.Card = card with { PlayCount = plays };
         return play;
     }
+    /// <summary>This play of its card with <paramref name="affliction"/> on it (SimHandCard.WithAffliction, decision #891); the rest is shared, as it isn't changed.</summary>
+    public SimPlay WithAffliction(SimAffliction affliction)
+    {
+        var play = (SimPlay)MemberwiseClone();
+        if (Card is { } played) play.Card = played with { Card = played.Card with { Affliction = affliction } };
+        return play;
+    }
     /// <summary>Cards it draws (the draw pile it leaves: I Am Invincible on top).</summary>
     public int Draws;
     /// <summary>An auto-play (CardPlay.IsAutoPlay): Pael's Eye doesn't count it as a card you played.</summary>

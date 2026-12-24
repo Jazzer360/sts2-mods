@@ -74,9 +74,8 @@ public class TurnEndGapTests
         var clear = Assert.Single(program.Steps.OfType<ClearAfflictionsStep>());
         Assert.Equal(SimAffliction.Bound, clear.Affliction);
         Assert.Contains("TakesPart", clear.When!.ToString(), StringComparison.Ordinal);
-        var gaps = ReadModels.TurnEndGaps(CoverageLedger.ModelTypes(), RuntimeCode.Read).ToDictionary(gap => gap.Name, StringComparer.Ordinal);
-        Assert.False(gaps[PowerId.ChainsOfBinding.Name].ActsForAPlayer);
-        Assert.True(gaps[PowerId.ChainsOfBinding.Name].ActsForAnEnemy); // its other hooks aren't read: an enemy's, taking part, would act unfollowed
+        // Its other hooks read too since decision #891: it runs there as its own model, no gap.
+        Assert.DoesNotContain(ReadModels.TurnEndGaps(CoverageLedger.ModelTypes(), RuntimeCode.Read), gap => gap.Name == PowerId.ChainsOfBinding.Name);
     }
 
     [Fact]

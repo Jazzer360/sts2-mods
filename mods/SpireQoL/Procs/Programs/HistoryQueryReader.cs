@@ -44,7 +44,6 @@ public static class HistoryQueryReader
         ["this card's plays"] = "a test of the card itself (e.CardPlay.Card == this): Fetch's is SimCounted.CardPlaysFinished (this card's plays before the card play, then each play of a replay); Helix Drill's own play in progress (LastOrDefault of its plays started this turn) is read with the energy sum it lowers, as the play in progress's own energy (LoggedAmount.LessOwnPlay, decision #674); Bolas's, Bounce's and Thrumming Hatchet's plays last turn are asked as their owner's next turn starts, each hook reviewed in the CoverageLedger",
         ["one card play"] = "a test of one card play (e.CardPlay == cardPlay or !=) other than a block gain's leaving the hook's play out (Unmovable's, read: HistoryQuery.ExceptThisPlay): Helix Drill's test that its own play hasn't finished is read with the energy sum it lowers (LoggedAmount.LessOwnPlay, decision #674)",
         ["the target's"] = "the damage the card's target took (e.Receiver == target: Gang Up, Beat Into Shape): a calculated value on the target, worked out by the adapter for each target before the play",
-        ["an affliction"] = "cards afflicted (CardAfflictedEntry: Chains of Binding): the simulator doesn't afflict cards; the power's hook is reviewed in the CoverageLedger",
         ["not a count"] = "a value that isn't a count of entries (a Sum of an amount the simulation doesn't log, a Count of energy spends, LastOrDefault: Helix Drill's own play, History Course's card; a sum of the stars changed is read, decision #673, and of the energy spent, decision #674): read before the play",
     };
 
@@ -96,7 +95,6 @@ public static class HistoryQueryReader
         var lambda = code.Arguments.Count > 1 ? code.Arguments[1] as LambdaValue : null;
         if (code.Arguments.Count > 1 && lambda == null) return Gap("unknown", "a predicate that isn't a lambda");
         var query = new HistoryQuery(kind, HistoryScope.ThisFight, HistoryWhose.Anyone);
-        if (kind == HistoryKind.CardAfflicted) return Gap("an affliction", code.ToString());
         List<SimCardType>? types = null;
         if (lambda != null)
         {
@@ -234,7 +232,8 @@ public static class HistoryQueryReader
                 case ["Power"]: return With(query with { Power = PowerId.Of(classTest.Type) });
                 case ["Card"]: return With(query with { Card = CardId.Of(classTest.Type) });
                 case ["Orb"]: return EnumNames.TryParse<OrbKind>(classTest.Type.Replace("Orb", "", StringComparison.Ordinal), out var orb) ? With(query with { Orb = orb }) : Unknown();
-                case ["Affliction"]: return (query, "an affliction", literal.ToString());
+                case ["Affliction"]: return EnumNames.TryParse<SimAffliction>(classTest.Type, out var affliction) && affliction is not (SimAffliction.None or SimAffliction.Other)
+                    ? With(query with { Affliction = affliction }) : Unknown();
             }
             return Unknown();
         }

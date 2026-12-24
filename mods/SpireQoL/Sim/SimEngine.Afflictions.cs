@@ -23,6 +23,43 @@ public static partial class SimEngine
     }
 
     /// <summary>
+    /// CardCmd.Afflict of the card <paramref name="player"/> is drawing (decision #891: Chains of Binding's Bound), told to a draw hook: one with an
+    /// affliction already refuses it (AfflictionModel.CanAfflict: SimDrawCard.Afflicted, as its profile has it). The fight's log has it
+    /// (CombatHistory.CardAfflicted, counted by the hook's own limit), and the card carries it wherever this simulation takes it from: the hand a later pick
+    /// or discard takes it from (SimState.PlayHandChanges), the hand's auto-plays (SimPlayer.AutoHand) and the draw a card acts on (SimState.DrawRecord), so
+    /// an auto-play of it asks the listeners' ShouldPlay as the afflicted card it is.
+    /// </summary>
+    internal static void AfflictDrawnCard(SimState state, int player, SimAffliction affliction)
+    {
+        if (!Who.IsPlayer(player) || state.Player(player) == null || state.DrawnCard is { Afflicted: true }) return;
+        Record(state, new HistoryEvent(HistoryKind.CardAfflicted, player) { Affliction = affliction });
+        var card = state.DrawnCard;
+        if (card == null) return; // a draw whose card isn't read (a teammate's): their hand isn't followed by card
+        // Cards a loop afflicted by their type (which of them the drawn card is isn't its profile's), one an earlier turn's end took off, a copy followed
+        // through the piles by its profile, or a card an early draw hook already played: what the card is from here isn't followed.
+        var fields = FieldsOf(state, player);
+        if (state.DrawnCardLeftHand || FollowsCopies(card.Listens) || fields[SimKeys.AfflictionCleared(affliction)] != 0 || SimKeys.AfflictableTypes.Any(type => fields[SimKeys.CardsAfflicted(type)] != 0))
+        {
+            state.AutoPlaysUnknown = true;
+            return;
+        }
+        var afflicted = card.WithAffliction(affliction);
+        var id = state.DrawnCardId;
+        state.DrawnCard = afflicted;
+        if (state.PlayHandChanges is { } changes && player == (state.CurrentPlay?.Owner ?? Who.You))
+        {
+            var joined = new List<SimDrawGroup>(changes);
+            var last = joined.FindLastIndex(group => group.Count == 1 && ReferenceEquals(group.Card, card));
+            if (last >= 0) joined[last] = new SimDrawGroup(afflicted, Count: 1);
+            state.PlayHandChanges = joined;
+        }
+        if (state.Player(player)!.AutoHand is { } hand && hand.FindIndex(handCard => handCard.Id == id) is >= 0 and var at)
+            state.MutablePlayer(player).AutoHand = new List<SimHandCard>(hand) { [at] = hand[at].WithAffliction(affliction) };
+        if (state.DrawRecord is { } record && record.FindLastIndex(draw => draw.Id == id) is >= 0 and var recorded)
+            state.DrawRecord = new List<(SimDrawCard, int)>(record) { [recorded] = (afflicted, id) };
+    }
+
+    /// <summary>
     /// CardCmd.ClearAffliction of each of a player's cards with an affliction (a loop over PlayerCombatState.AllCards: Smoggy's as their turn ends): the
     /// marks of that affliction go, and the cards read with it have it no more (SimKeys.AfflictionCleared).
     /// </summary>

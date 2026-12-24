@@ -294,6 +294,7 @@ internal static class HistoryLedger
         if (query.Card is { } cardClass && (card == null || !IsA(card.GetType(), cardClass.Name))) return false;
         if (query.Power is { } power && !(entry is PowerReceivedEntry received && IsA(received.Power.GetType(), power.Name))) return false;
         if (query.Orb is { } orb && !(entry is OrbChanneledEntry channeled && SimAdapter.KindOf(channeled.Orb) == orb)) return false;
+        if (query.Affliction != SimAffliction.None && !(entry is CardAfflictedEntry afflicted && afflicted.Affliction.GetType().Name == query.Affliction.ToString())) return false;
         return true;
     }
 

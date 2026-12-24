@@ -791,6 +791,7 @@ public sealed class ReadModel : SimModel
         [nameof(ReturnToHandStep)] = "CardPileCmd.Add",
         [nameof(AutoPlayItselfStep)] = "CardCmd.AutoPlay",
         [nameof(AutoPlayDrawnStep)] = "CardCmd.AutoPlay",
+        [nameof(AfflictDrawnCardStep)] = "CardCmd.Afflict",
         [nameof(AutoPlayFromHandStep)] = "CardCmd.AutoPlay",
     };
 
@@ -3322,6 +3323,16 @@ public sealed class ReadModel : SimModel
                 {
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
                     SimEngine.AfflictCards(args.State, args.Owner, affliction, type);
+                    return One(args.State);
+                };
+            }
+            // The card a draw hook is told of afflicted (decision #891: Chains of Binding's Bound). No tab: the card shows its affliction itself.
+            case AfflictDrawnCardStep afflictDrawn:
+            {
+                var affliction = afflictDrawn.Affliction;
+                return args =>
+                {
+                    SimEngine.AfflictDrawnCard(args.State, args.Player, affliction);
                     return One(args.State);
                 };
             }

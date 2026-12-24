@@ -708,6 +708,13 @@ public static partial class SimAdapter
             .Select(hooks => hooks.Values().OfType<HookFactValue>().Where(fact => fact.Fact == HookFact.CardTag).Select(fact => EnumNames.Parse<SimCardTag>(fact.Of!)).Distinct().ToList())
             .ToList();
 
+    /// <summary>
+    /// A draw hook of a model of yours read from its code afflicts the cards drawn (decision #891: AfflictDrawnCardStep, Chains of Binding's), so each draw
+    /// profile keeps whether its card has an affliction already (SimDrawCard.Afflicted: it refuses another).
+    /// </summary>
+    internal static bool AfflictsDrawnCards(IEnumerable<AbstractModel> models) =>
+        models.Select(model => SimModels.Get(SimReaders.ModelName(model))).OfType<ReadModel>().Any(read => DrawHooksOf(read).Steps().Any(step => step is AfflictDrawnCardStep));
+
     /// <summary>The tags among <paramref name="asked"/> the card has (the game's CardTag by the simulator's name), null for none.</summary>
     private static List<SimCardTag>? TagsAmong(CardModel card, List<SimCardTag> asked)
     {
@@ -809,6 +816,7 @@ public static partial class SimAdapter
             var drawListeners = me.Creature.Powers.Cast<AbstractModel>().Concat(me.Relics).ToList();
             var tagsAsked = DrawnTagsAsked(drawListeners);
             var drawnAutoPlays = DrawnAutoPlays(drawListeners);
+            var afflictsDrawn = AfflictsDrawnCards(drawListeners);
             var picks = player.AutoHand != null;
             // Simpleton on you, or given by a card in your hand (the Simpleton card, as the hand's read counts it: FillAutoPlays): its picks as this turn
             // ends take any playable card in your hand, one drawn after that card's play too (Simpleton+'s first pick playing a card that draws).
@@ -938,6 +946,8 @@ public static partial class SimAdapter
                 // exhausted again (its play's card ExhaustsSelf, SimReaders.Card), so it isn't one profile with a copy that doesn't.
                 if (exhausted && playsFromPile && Safe(() => card.ExhaustOnNextPlay)) who += "/exhausts on its next play";
                 var key =$"{who}|{turnEnd}|{fading}{(keywordFading == null ? "False" : "True~" + keywordFading.Type + "/" + keywordFading.Affliction)}{status}{ethereal}{(tags == null ? "" : string.Join(",", tags))}{autoPlayedWhenDrawn}|{(actsFromTop ? "acts from top" : "0")}|{perfectFit}|{type}|{free}{sly}{localCost}{(costed == null ? "" : "/" + costed.Type + "/" + costed.Ethereal + "/" + costed.Affliction)}|{exhaustEnergy}{(exhaustEnergy > 0 ? $"{SimReaders.TypeOf(card)}{CardEnergy.ExhaustTimesOf(card.GetType()).Times}{SimReaders.EnchantedReplays(card)}" : nameof(SimCardType.None))}|{listens ?? "0"}|{(takenBy == null ? "" : string.Join(",", takenBy))}{(autoPlayedBy == null ? "" : "|" + string.Join(",", autoPlayedBy))}{(enchantmentListens != null ? "|enchantment " + enchantmentListens : "")}{(retains ? "|retains" : "")}{(retainsUpgraded ? "|retains upgraded" : "")}";
+                var afflicted = afflictsDrawn && card.Affliction != null;
+                if (afflicted) key += "|afflicted";
                 SimHandCard? auto = null;
                 if ((pickable && !unplayable || autoPlayedWhenDrawn) && !autoByKey.TryGetValue(key, out auto))
                 {
@@ -972,7 +982,7 @@ public static partial class SimAdapter
                     FromPile = fromPile.Plain, FromPileUpgraded = fromPile.Upgraded, PlaysItself = itself,
                     Listens = listens,
                     Exhausting = exhaustEnergy > 0 ? new ExhaustingCard(HandCard: 0, exhaustEnergy, SimReaders.TypeOf(card), CardEnergy.ExhaustTimesOf(card.GetType()).Times, SimReaders.EnchantedReplays(card)) : null,
-                    TurnEnd = turnEnd, Fading = fading, KeywordFading = keywordFading, Status = status, Ethereal = ethereal, Tags = tags,
+                    TurnEnd = turnEnd, Fading = fading, KeywordFading = keywordFading, Status = status, Ethereal = ethereal, Tags = tags, Afflicted = afflicted,
                     Pickable = pickable, Auto = auto, ActsFromTop = actsFromTop, OnTopWhenShuffled = perfectFit, Type = type, Free = free, LocalCost = localCost, Costed = costed, Enchantment = enchantmentListens, Sly = sly, TakenBy = takenBy, AutoPlayedBy = autoPlayedBy,
                     Retains = retains, RetainsUpgraded = retainsUpgraded,
                 };
@@ -1218,7 +1228,6 @@ public static partial class SimAdapter
     /// </summary>
     internal static readonly IReadOnlyDictionary<string, string> DrawReactions = new Dictionary<string, string>
     {
-        [nameof(ChainsOfBindingPower)] = "afflicts drawn cards Bound (playability, read live); its BeforeSideTurnEnd clears Bound as its owner's turn ends, read from its code (nothing as the enemies' turn ends)",
         ["MockRemoveDrawnCardsFromCombatPower"] = "the game's test mock: never in a real fight",
         ["MockAfterCardDrawnPower"] = "the game's test mock (v0.115.0): never in a real fight",
     };

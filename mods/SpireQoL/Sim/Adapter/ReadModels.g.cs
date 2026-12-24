@@ -72,6 +72,7 @@ public static partial class ReadModels
         RelicId.Candelabra.Name,
         RelicId.CaptainsWheel.Name,
         RelicId.CentennialPuzzle.Name,
+        PowerId.ChainsOfBinding.Name,
         RelicId.Chandelier.Name,
         RelicId.CharonsAshes.Name,
         RelicId.ChemicalX.Name,

@@ -57,7 +57,7 @@ public static class HandModelled
             new[] { "SimEngine.HandStarCost" },
             new[] { "CardModel.GetStarCostWithModifiers", "CardModel.CurrentStarCost", "Hook.ModifyStarCost" }),
         new("Cards afflicted by a loop over a player's cards (decision #475): one mark per card type a loop gave its cards with none, an affliction a loop took off them all, what a card's affliction reads; an auto-played card a listener's ShouldPlay says no to goes to its result pile unplayed",
-            new[] { "SimEngine.AfflictCards", "SimEngine.ClearAfflictions", "SimEngine.AfflictionOf", "SimEngine.ShouldPlay", "SimEngine.RefusesToPlay", "SimEngine.AsksShouldPlay" },
+            new[] { "SimEngine.AfflictCards", "SimEngine.AfflictDrawnCard", "SimEngine.ClearAfflictions", "SimEngine.AfflictionOf", "SimEngine.ShouldPlay", "SimEngine.RefusesToPlay", "SimEngine.AsksShouldPlay" },
             new[] { "CardCmd.Afflict", "CardCmd.ClearAffliction", "CardModel.Affliction", "CardCmd.AutoPlay", "Hook.ShouldPlay" }),
         new("A player's whole hand exhausted by a loop over its cards (decision #486: Pael's Eye's): each card an exhaust its listeners hear, its card known where the hand an end-of-turn pick takes from holds every card (decision #614); nothing it held left in the hand after",
             new[] { "SimEngine.ExhaustWholeHand", "SimEngine.KnownHand" },

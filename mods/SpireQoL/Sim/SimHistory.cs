@@ -75,6 +75,9 @@ public sealed record HistoryQuery(HistoryKind Kind, HistoryScope Scope, HistoryW
     public CardId? Card { get; init; }
     /// <summary>OrbChanneledEntry.Orb is of this kind (None: any).</summary>
     public OrbKind? Orb { get; init; }
+    /// <summary>CardAfflictedEntry.Affliction is of this class (Chains of Binding's Bound, decision #891; None: any).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public SimAffliction Affliction { get; init; }
     /// <summary>
     /// The entries counted once per card play (DistinctBy(..., e => e.CardPlay): Unmovable's card plays that gained block, beta): the ledger counts a
     /// play's first entry only. Read only where every entry counted has its owner's card play (the play's player's ledger alone counts it).
@@ -119,7 +122,7 @@ public sealed record HistoryQuery(HistoryKind Kind, HistoryScope Scope, HistoryW
     [JsonIgnore]
     public bool IsTurnPlayCount =>
         Kind is HistoryKind.CardPlayStarted or HistoryKind.CardPlayFinished && Scope == HistoryScope.ThisTurn && Whose == HistoryWhose.Owner
-        && Details == HistoryDetail.None && Power == null && Card == null && Orb == null && !SumsAmount && (CardType == SimCardType.None || CardTag == null);
+        && Details == HistoryDetail.None && Power == null && Card == null && Orb == null && Affliction == SimAffliction.None && !SumsAmount && (CardType == SimCardType.None || CardTag == null);
 
     private string Name()
     {
@@ -135,6 +138,7 @@ public sealed record HistoryQuery(HistoryKind Kind, HistoryScope Scope, HistoryW
         if (Power is { } power) parts.Add("power " + power.Name);
         if (Card is { } card) parts.Add("card " + card.Name);
         if (Orb is { } orb) parts.Add("orb " + orb);
+        if (Affliction != SimAffliction.None) parts.Add("affliction " + Affliction);
         if (PerCardPlay) parts.Add("once per play");
         if (ExceptThisPlay) parts.Add("not this play");
         if (SumsAmount) parts.Add("amount summed");
@@ -156,6 +160,8 @@ public readonly record struct HistoryEvent(HistoryKind Kind, int Whose)
     public PowerId? Power { get; init; }
     public CardId? Card { get; init; }
     public OrbKind? Orb { get; init; }
+    /// <summary>The affliction a card was given (CardAfflictedEntry.Affliction, decision #891).</summary>
+    public SimAffliction Affliction { get; init; }
     /// <summary>Whether the event's detail is known: an event whose card isn't read can't say whether a query by type or class counts it.</summary>
     public bool CardKnown { get; init; }
     /// <summary>The player whose card play logged it, the play in progress (BlockGainedEntry.CardPlay); null for an entry of no card play.</summary>
@@ -191,6 +197,7 @@ public readonly record struct HistoryEvent(HistoryKind Kind, int Whose)
         if (query.Power is { } power && Power != power) return false;
         if (query.Card is { } card && Card != card) return false;
         if (query.Orb is { } orb && Orb != orb) return false;
+        if (query.Affliction != SimAffliction.None && Affliction != query.Affliction) return false;
         return true;
     }
 

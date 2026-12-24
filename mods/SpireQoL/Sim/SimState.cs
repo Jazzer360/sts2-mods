@@ -1692,6 +1692,14 @@ public sealed class SimHandCard
         CostsBeforeModifiers = CostsBeforeModifiers, Card = Card, AutoPlayedBy = AutoPlayedBy, Upgraded = Upgraded?.WithReplays(added), Plays = Plays.Select(play => play.WithPlays(play.Plays + added)).ToList(),
     };
 
+    /// <summary>This card with <paramref name="affliction"/> put on it (SimEngine.AfflictDrawnCard, decision #891): its cost's facts and each of its plays the afflicted card's.</summary>
+    public SimHandCard WithAffliction(SimAffliction affliction) => new()
+    {
+        Id = Id, Name = Name, IsAttack = IsAttack, Cost = Cost, LocalCost = LocalCost, LocalStarCost = LocalStarCost, CostUnknown = CostUnknown, RolledCosts = RolledCosts,
+        CostsBeforeModifiers = CostsBeforeModifiers, Card = Card is { } card ? card with { Affliction = affliction } : null, AutoPlayedBy = AutoPlayedBy,
+        Upgraded = Upgraded?.WithAffliction(affliction), Plays = Plays.Select(play => play.WithAffliction(affliction)).ToList(),
+    };
+
     /// <summary>
     /// This card made free this turn (CardModel.SetToFreeThisTurn: EnergyCost.SetThisTurnOrUntilPlayed(0), a local modifier of 0 after its others, and
     /// SetStarCostThisTurn(0)): its cost before global modifiers 0 and its star cost 0 (one with no star cost keeps none: CurrentStarCost), the listeners'

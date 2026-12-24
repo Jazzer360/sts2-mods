@@ -6,7 +6,7 @@ namespace SpireQoL.Catalog.Tests;
 /// <summary>
 /// The card played is read through a local the code keeps it in (decision #754): ChainsOfBindingPower.BeforeCardPlayed's
 /// <c>CardModel card = cardPlay.Card</c>, then its tests of that card (IsDupe, its owner's creature, its affliction), read as the card played's, as
-/// <c>cardPlay.Card</c> itself is. Its other hook (AfterCardDrawn's Bound on the drawn card) is still a gap, so nothing runs from it yet.
+/// <c>cardPlay.Card</c> itself is. The class reads whole since its AfterCardDrawn does (decision #891).
 /// </summary>
 public class PlayedCardLocalReadTests
 {
@@ -25,7 +25,6 @@ public class PlayedCardLocalReadTests
         Assert.Contains(facts, fact => fact.Fact == HookFact.CardDupe);
         Assert.Contains(facts, fact => fact.Fact == HookFact.PlayIsOwners);
         Assert.Contains(facts, fact => fact.Fact == HookFact.CardAffliction && fact.Of == nameof(SimAffliction.Bound));
-        // The rest of the class: still stopped at its drawn card's Bound.
-        Assert.Contains(reading.Gaps, gap => gap.StartsWith("AfterCardDrawn", StringComparison.Ordinal));
+        Assert.Empty(reading.Gaps);
     }
 }

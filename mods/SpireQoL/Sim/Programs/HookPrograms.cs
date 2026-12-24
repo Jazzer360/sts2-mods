@@ -1592,6 +1592,13 @@ public sealed record UpgradeCardStep : HookStep;
 public sealed record AfflictCardsStep(SimAffliction Affliction, SimCardType? Type) : HookStep;
 
 /// <summary>
+/// CardCmd.AfflictAndPreview (or Afflict) of the card a draw hook is told of (decision #891: Chains of Binding's Bound on each card its owner draws, up to
+/// its amount a turn by the fight's log): the drawn card then has it, unless it has an affliction already (AfflictionModel.CanAfflict), and the log has it
+/// (SimEngine.AfflictDrawnCard).
+/// </summary>
+public sealed record AfflictDrawnCardStep(SimAffliction Affliction) : HookStep;
+
+/// <summary>
 /// CardCmd.ClearAffliction of each of its owner's cards with an affliction (a loop over PlayerCombatState.AllCards: Smoggy's Smog as its owner's turn
 /// ends, decision #475): none of their cards has it after (SimEngine.ClearAfflictions).
 /// </summary>

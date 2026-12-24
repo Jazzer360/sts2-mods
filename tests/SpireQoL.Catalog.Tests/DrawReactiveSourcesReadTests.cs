@@ -29,7 +29,7 @@ public class DrawReactiveSourcesReadTests
     [InlineData(typeof(PagestormPower), false)]
     [InlineData(typeof(IterationPower), false)]
     [InlineData(typeof(HellraiserPower), false)]
-    [InlineData(typeof(ChainsOfBindingPower), true)]
+    [InlineData(typeof(ChainsOfBindingPower), false)] // read since decision #891
     public void OnlyADrawReactionTheSimulatorDoesntFollowSkipsTheShuffleCheck(Type type, bool skips)
     {
         GameModels.EnsureLoaded();

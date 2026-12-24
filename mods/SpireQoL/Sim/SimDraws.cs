@@ -48,6 +48,21 @@ public sealed record SimDrawCard(string Key)
     /// </summary>
     public IReadOnlyList<SimCardTag>? Tags { get; init; }
 
+    /// <summary>It has an affliction, kept where a draw hook on the board afflicts the cards drawn (decision #891: a card with one refuses another); false where none does.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Afflicted { get; init; }
+
+    /// <summary>
+    /// This card once <paramref name="affliction"/> is put on it (SimEngine.AfflictDrawnCard): a profile of its own, each of its built plays the afflicted
+    /// card's, which a listener's ShouldPlay and play hooks ask, and its cost's facts with it.
+    /// </summary>
+    public SimDrawCard WithAffliction(SimAffliction affliction) => this with
+    {
+        Key = Key + "|now " + affliction, Afflicted = true, Auto = Auto?.WithAffliction(affliction), FromPile = FromPile?.WithAffliction(affliction),
+        FromPileUpgraded = FromPileUpgraded?.WithAffliction(affliction), PlaysItself = PlaysItself?.WithAffliction(affliction),
+        Costed = Costed is { } costed ? costed with { Affliction = affliction } : null, UpgradedTo = UpgradedTo?.WithAffliction(affliction),
+    };
+
     /// <summary>It has <paramref name="tag"/> among <see cref="Tags"/>.</summary>
     public bool HasTag(SimCardTag tag)
     {

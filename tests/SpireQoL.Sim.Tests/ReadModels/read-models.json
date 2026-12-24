@@ -6120,6 +6120,224 @@
     "HelpsOwner": false
   },
   {
+    "Name": "ChainsOfBindingPower",
+    "Kind": "Power",
+    "Hooks": [
+      {
+        "Hook": "AfterCardDrawn",
+        "Steps": [
+          {
+            "$kind": "AfflictDrawnCardStep",
+            "Affliction": "Bound",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardDrawn\u003Ed__8.MoveNext:002A",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "EventIsOwners"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardDrawn\u003Ed__8.MoveNext:0047",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "OwnersTurn"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterCardDrawn\u003Ed__8.MoveNext:0092",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "GreaterOrEqual",
+                    "Left": {
+                      "$kind": "HookHistory",
+                      "Query": {
+                        "Kind": "CardAfflicted",
+                        "Scope": "ThisTurn",
+                        "Whose": "Owner",
+                        "Details": "None",
+                        "CardType": "None",
+                        "Affliction": "Bound",
+                        "PerCardPlay": false,
+                        "ExceptThisPlay": false
+                      },
+                      "Any": false
+                    },
+                    "Right": {
+                      "$kind": "HookFactValue",
+                      "Fact": "Amount"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "BeforeCardPlayed",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Data.boundCardPlayed",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 1
+            },
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "ChainsOfBindingPower.BeforeCardPlayed:000D",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "CardDupe"
+                    }
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "ChainsOfBindingPower.BeforeCardPlayed:0026",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PlayIsOwners"
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "ChainsOfBindingPower.BeforeCardPlayed:0039",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "CardAffliction",
+                  "Of": "Bound"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "BeforeSideTurnEnd",
+        "Steps": [
+          {
+            "$kind": "StoreFieldStep",
+            "Field": "Data.boundCardPlayed",
+            "Value": {
+              "$kind": "HookConstant",
+              "Value": 0
+            },
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Test"
+            }
+          },
+          {
+            "$kind": "ClearAfflictionsStep",
+            "Affliction": "Bound",
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Test"
+            }
+          }
+        ],
+        "Bound": [
+          {
+            "Name": "Test",
+            "Value": {
+              "$kind": "HookTest",
+              "At": "ChainsOfBindingPower.BeforeSideTurnEnd:000C",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "Hook": "ShouldPlay",
+        "Steps": [],
+        "Returns": {
+          "$kind": "HookWays",
+          "Ways": [
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "ChainsOfBindingPower.ShouldPlay:0011",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "PlayIsOwners"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookNot",
+                "Inner": {
+                  "$kind": "HookTest",
+                  "At": "ChainsOfBindingPower.ShouldPlay:0020",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "CardAffliction",
+                    "Of": "Bound"
+                  }
+                }
+              },
+              "Value": {
+                "$kind": "HookConstant",
+                "Value": 1
+              }
+            },
+            {
+              "When": {
+                "$kind": "HookConstant",
+                "Value": 1
+              },
+              "Value": {
+                "$kind": "HookMath",
+                "Operation": "Equal",
+                "Left": {
+                  "$kind": "HookField",
+                  "Field": "Data.boundCardPlayed"
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": 0
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "HelpsOwner": false
+  },
+  {
     "Name": "Chandelier",
     "Kind": "Relic",
     "Hooks": [
