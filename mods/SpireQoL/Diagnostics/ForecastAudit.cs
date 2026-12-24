@@ -446,7 +446,8 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
         if (_intentsDue is not { } due || Sts2State.Combat is not { } combat) return;
         _intentsDue = null;
         var since = history.Entries.Skip(_intentsDueAt).ToList();
-        var cardPlayed = since.OfType<CardPlayStartedEntry>().Any();
+        // A copy replayed as the turn starts (decision #910: only History Course's plays are a copy's) is one the projection played too: one it doesn't follow leaves its later turns unknown.
+        var cardPlayed = since.OfType<CardPlayStartedEntry>().Any(started => !started.CardPlay.Card.IsDupe);
         var died = _aliveAtLanding.Any(creature => !creature.IsAlive) || since.OfType<DamageReceivedEntry>().Any(hit => hit.Result.WasTargetKilled && _aliveAtLanding.Contains(hit.Receiver));
         var targets = combat.PlayerCreatures.ToList();
         foreach (var held in due)

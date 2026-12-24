@@ -1664,6 +1664,13 @@ public sealed record AutoPlayDrawnStep : HookStep;
 public sealed record AutoPlayFromHandStep(bool AttacksOnly, bool Cheapest) : HookStep;
 
 /// <summary>
+/// CardCmd.AutoPlay(choiceContext, card.CreateDupe(owner), null) of the card of the last play a question to the fight's log finds (decision #910: History
+/// Course's AfterAutoPrePlayPhaseEntered, CardPlaysFinished.LastOrDefault of its owner's last turn's Attacks): a copy of it plays free, at a random hittable
+/// enemy where it's aimed at one, and leaves the fight (SimEngine.AutoPlayLastPlayed); none found plays none.
+/// </summary>
+public sealed record AutoPlayLastPlayedStep(HistoryQuery Query) : HookStep;
+
+/// <summary>
 /// card.EnergyCost.SetThisCombat(roll) of the card a draw hook is told of, the roll its own method's (decision #719: ConfusedPower.AfterCardDrawn's
 /// NextEnergyCost, Rng.CombatEnergyCosts.NextInt(4)): each cost from 0 to <see cref="Choices"/> - 1 as likely, a branch each where the card's cost is
 /// read this turn (SimEngine.RollDrawnCost); an X cost or one below 0 keeps its own. A card that left the hand in the draw's early pass isn't read.

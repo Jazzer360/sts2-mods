@@ -53,6 +53,8 @@ public enum HistoryDetail
     NotFullyBlocked = 256,
     /// <summary>The entry's amount is above 0 (StarsModifiedEntry: e.Amount &gt; 0, a gain and not a spend: Radiate's, decision #673).</summary>
     AmountAboveZero = 512,
+    /// <summary>A play whose card isn't a copy that played itself (!CardPlay.Card.IsDupe: History Course's, decision #910).</summary>
+    NotACopy = 1024,
 }
 
 /// <summary>

@@ -271,13 +271,7 @@ public static partial class SimEngine
     public static IEnumerable<SimState> ProcCardEvent(SimState state, CardEvent cardEvent, int count, int player, bool indirect = true, Action<SimState>? onEach = null, SimCard? card = null, bool causedByEthereal = false, int? amount = null,
         SimCardPool? pool = null)
     {
-        // A projection's later turn leaves your hand out (decision #304): a draw there gives nothing it follows, as the turn's own hand draw.
-        // What the draw sets off, a listener may hear (decision #867).
-        if (cardEvent == CardEvent.Drawn && state.HandLeftOut)
-        {
-            SkipHeard(state, SimModels.DrawTells, player, "a draw a projection leaves out", powerTold: null, draws: state.Player(player) is { } drawer ? Math.Min(count, RoomIn(drawer)) : 0, aDraw: true);
-            return new[] { state };
-        }
+        if (cardEvent == CardEvent.Drawn && state.HandLeftOut) return DrawLeftOut(state, player, count);
         // Your draws come from your draw pile (decision #90): which card matters.
         if (cardEvent == CardEvent.Drawn && DrawsStopped(state, player)) return DrawPrevented(state, player);
         if (cardEvent == CardEvent.Drawn && DrawsFromPile(state, player)) return DrawCards(state, player, count, indirect, onEach);
@@ -286,6 +280,16 @@ public static partial class SimEngine
         IEnumerable<SimState> states = new[] { state };
         for (var i = 0; i < count; i++) states = Then(states, branch => { onEach?.Invoke(branch); return FireCardEvent(branch, cardEvent, player, indirect, card, causedByEthereal: causedByEthereal, amount: amount, pool: pool); });
         return states;
+    }
+
+    /// <summary>
+    /// A draw on a projection's later turn, which leaves your hand out (decision #304): it gives nothing the projection follows, as the turn's own hand draw.
+    /// What it sets off, a listener may hear (decision #867).
+    /// </summary>
+    private static SimState[] DrawLeftOut(SimState state, int player, int count)
+    {
+        SkipHeard(state, SimModels.DrawTells, player, "a draw a projection leaves out", powerTold: null, draws: state.Player(player) is { } drawer ? Math.Min(count, RoomIn(drawer)) : 0, aDraw: true);
+        return new[] { state };
     }
 
     /// <summary>

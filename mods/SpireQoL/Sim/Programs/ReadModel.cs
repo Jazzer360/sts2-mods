@@ -799,6 +799,7 @@ public sealed class ReadModel : SimModel
         [nameof(AutoPlayDrawnStep)] = "CardCmd.AutoPlay",
         [nameof(AfflictDrawnCardStep)] = "CardCmd.Afflict",
         [nameof(AutoPlayFromHandStep)] = "CardCmd.AutoPlay",
+        [nameof(AutoPlayLastPlayedStep)] = "CardCmd.AutoPlay",
     };
 
     /// <summary>
@@ -1574,6 +1575,13 @@ public sealed class ReadModel : SimModel
     public bool AutoPlaysFromDrawPile => (_autoPlaysFromDrawPile ??= new((Spec with { Hooks = Spec.Hooks.Where(program => program.Hook != HookName.AfterAutoPrePlayPhaseEntered).ToList() })
         .Steps().Any(step => step is AutoPlayFromDrawStep))).Value;
     private Kept<bool>? _autoPlaysFromDrawPile;
+
+    /// <summary>
+    /// The questions to the fight's log whose last play its code replays a copy of (decision #910: AutoPlayLastPlayedStep, History Course's): the adapter reads
+    /// which card each finds and how it plays (SimPlayer.LastPlays). Worked out once.
+    /// </summary>
+    public IReadOnlyList<HistoryQuery> ReplaysLastPlayed => _replaysLastPlayed ??= Spec.Steps().OfType<AutoPlayLastPlayedStep>().Select(step => step.Query).Distinct().ToArray();
+    private HistoryQuery[]? _replaysLastPlayed;
 
     /// <summary>
     /// Its code gives its owner's cards Retain (decision #709): its keyword pass adds Retain on some way (beta's Phantom Blades on its owner's Shivs), or a
@@ -3390,6 +3398,12 @@ public sealed class ReadModel : SimModel
                 var attacksOnly = fromHand.AttacksOnly;
                 var cheapest = fromHand.Cheapest;
                 return args => Who.IsPlayer(args.Owner) && args.State.TakesPart(args.Owner) ? SimEngine.AutoPlayFromHand(args.State, args.Owner, attacksOnly, cheapest) : One(args.State);
+            }
+            // A copy of the last card a question to the fight's log finds, played as their next turn starts (decision #910: History Course's).
+            case AutoPlayLastPlayedStep lastPlayed:
+            {
+                var query = lastPlayed.Query;
+                return args => Who.IsPlayer(args.Owner) ? SimEngine.AutoPlayLastPlayed(args.State, args.Owner, query) : One(args.State);
             }
             // The drawn card's cost set to a roll (decision #719: Confused's), a branch per cost where it's read.
             case RollDrawnCostStep roll:

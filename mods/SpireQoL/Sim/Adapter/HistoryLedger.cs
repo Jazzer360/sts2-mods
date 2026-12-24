@@ -247,6 +247,18 @@ internal static class HistoryLedger
         return fight;
     }
 
+    /// <summary>
+    /// The card of the last play <paramref name="query"/> finds on the player's turn going on (decision #910: what History Course's LastOrDefault of their last
+    /// player turn's plays finds as their next turn starts); null for none.
+    /// </summary>
+    internal static CardModel? LastPlayOfTurn(HistoryQuery query, Player player, ICombatState combat)
+    {
+        var played = query with { Scope = HistoryScope.ThisFight };
+        var turn = player.PlayerCombatState?.TurnNumber;
+        var last = CombatManager.Instance.History.Entries.LastOrDefault(entry => Counts(played, entry, player, combat) && OfPlayerTurn(entry, player, turn));
+        return last == null ? null : PlayOf(last)?.Card;
+    }
+
     /// <summary>The player's turn number when the entry was logged (CombatHistoryEntry._playerTurnNumbers, which HappenedLastPlayerTurn reads) is this one.</summary>
     private static bool OfPlayerTurn(CombatHistoryEntry entry, Player player, int? turnNumber) =>
         turnNumber is { } number && PlayerTurnNumbers?.GetValue(entry) is Dictionary<ulong, int> numbers && numbers.TryGetValue(player.NetId, out var logged) && logged == number;
@@ -274,6 +286,7 @@ internal static class HistoryLedger
         if (details.HasFlag(HistoryDetail.CardOrMove) && !(entry is BlockGainedEntry block && block.Props.IsCardOrMonsterMove())) return false;
         if (details.HasFlag(HistoryDetail.FirstInSeries) && play?.IsFirstInSeries != true) return false;
         if (details.HasFlag(HistoryDetail.NotAutoPlay) && play?.IsAutoPlay != false) return false;
+        if (details.HasFlag(HistoryDetail.NotACopy) && play?.Card.IsDupe != false) return false;
         if (details.HasFlag(HistoryDetail.ZeroEnergy) && play?.Resources.EnergyValue != 0) return false;
         if (details.HasFlag(HistoryDetail.Ethereal) && entry is not CardPlayFinishedEntry { WasEthereal: true }) return false;
         if (details.HasFlag(HistoryDetail.NotHandDraw) && entry is not CardDrawnEntry { FromHandDraw: false }) return false;

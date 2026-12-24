@@ -60,7 +60,7 @@ public static class ProjectedIntentCheck
     {
         /// <summary>Compared: nothing the projection doesn't follow came between the roll and the play.</summary>
         Compare,
-        /// <summary>A card was played since the roll (a turn start's auto-play, a draw's play): one of your plays, which a projection doesn't follow.</summary>
+        /// <summary>A card was played since the roll (a turn start's auto-play, a draw's play) that the projection didn't play too (it plays History Course's copy: decision #910).</summary>
         CardPlayed,
         /// <summary>A creature of the projection's died since the roll: a projection works out no one's death (decision #308).</summary>
         EnemyDied,

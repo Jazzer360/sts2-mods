@@ -20530,8 +20530,110 @@
         "Hook": "AfterAutoPrePlayPhaseEntered",
         "Steps": [
           {
-            "$kind": "UnknownStep",
-            "Why": "HistoryCourse\u0027s AfterAutoPrePlayPhaseEntered isn\u0027t read (gap: CardCmd.AutoPlay isn\u0027t translated)"
+            "$kind": "FlashStep",
+            "When": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookBound",
+                "Name": "Math"
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterAutoPrePlayPhaseEntered\u003Ed__2.MoveNext:0072",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookMath",
+                    "Operation": "And",
+                    "Left": {
+                      "$kind": "HookBound",
+                      "Name": "Math"
+                    },
+                    "Right": {
+                      "$kind": "HookTest",
+                      "At": "\u003CAfterAutoPrePlayPhaseEntered\u003Ed__2.MoveNext:0060",
+                      "Test": {
+                        "$kind": "HookHistory",
+                        "Query": {
+                          "Kind": "CardPlayFinished",
+                          "Scope": "LastPlayerTurn",
+                          "Whose": "Owner",
+                          "Details": "NotACopy",
+                          "CardType": "Attack",
+                          "PerCardPlay": false,
+                          "ExceptThisPlay": false
+                        },
+                        "Any": true
+                      }
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookHistory",
+                    "Query": {
+                      "Kind": "CardPlayFinished",
+                      "Scope": "LastPlayerTurn",
+                      "Whose": "Owner",
+                      "Details": "NotACopy",
+                      "CardType": "Attack",
+                      "PerCardPlay": false,
+                      "ExceptThisPlay": false
+                    },
+                    "Any": true
+                  }
+                }
+              }
+            }
+          },
+          {
+            "$kind": "AutoPlayLastPlayedStep",
+            "Query": {
+              "Kind": "CardPlayFinished",
+              "Scope": "LastPlayerTurn",
+              "Whose": "Owner",
+              "Details": "NotACopy",
+              "CardType": "Attack",
+              "PerCardPlay": false,
+              "ExceptThisPlay": false
+            },
+            "When": {
+              "$kind": "HookBound",
+              "Name": "Math"
+            }
+          }
+        ],
+        "Bound": [
+          {
+            "Name": "Math",
+            "Value": {
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterAutoPrePlayPhaseEntered\u003Ed__2.MoveNext:0020",
+                "Test": {
+                  "$kind": "HookFactValue",
+                  "Fact": "EventIsOwners"
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterAutoPrePlayPhaseEntered\u003Ed__2.MoveNext:0038",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TurnNumber"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 1
+                  }
+                }
+              }
+            }
           }
         ]
       }

@@ -72,6 +72,7 @@ public class SimTeammateHandFieldsTests
         nameof(SimPlayer.ExhaustPile), // their exhaust pile's count: you can look at it
         nameof(SimPlayer.DrawPileCount), nameof(SimPlayer.DiscardPileCount), // their draw and discard piles' counts: you can look at both (decision #730)
         nameof(SimPlayer.Unseen), // the cards their hand could hold as another player knows them (decision #892): the same whatever it holds (UnseenCardsTests)
+        nameof(SimPlayer.LastPlays), // the last card they played this turn, which a relic of theirs replays (decision #910): you watch them play it
         nameof(SimPlayer.PilesUpgraded), // their draw or discard pile upgraded by a card played in the simulation: a play everyone sees
         "_orbsShared",
         "_frozenKey", // its key kept while shared in a run (decision #498): no card of theirs
@@ -151,6 +152,8 @@ public class SimTeammateHandFieldsTests
         else if (type == typeof(SimExhaustList)) field.SetValue(player, ScriptBuilder.ExhaustList(new SimDrawCard("shiv")));
         else if (type == typeof(IReadOnlyDictionary<string, SimDrawCard>)) field.SetValue(player, new Dictionary<string, SimDrawCard> { ["Dazed"] = new("dazed") });
         else if (type == typeof(SimUnseenCards)) field.SetValue(player, new SimUnseenCards(new[] { new SimUnseenCard(Kind: 0, new SimHandCard { Name = "Strike" }, Count: 2, SimUnseenPlace.MaybeInHand) }));
+        else if (type == typeof(IReadOnlyList<SimLastPlay>))
+            field.SetValue(player, new[] { new SimLastPlay(new HistoryQuery(HistoryKind.CardPlayFinished, HistoryScope.LastPlayerTurn, HistoryWhose.Owner), new SimReplay(new SimHandCard { Name = "Strike" }, Unknown: null), SimReplay.None) });
         else if (type == typeof(IReadOnlyList<SimFollowedCopy>)) field.SetValue(player, new[] { new SimFollowedCopy(new SimDrawCard("MakeItSo") { Listens = "MakeItSo" }, SimCopyPile.Hand) });
         else Assert.Fail($"SimPlayer.{field.Name}: type {type.Name} isn't handled by this test's Fill: add it");
     }

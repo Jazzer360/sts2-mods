@@ -15,14 +15,20 @@ public sealed record HistoryReading(QueryValue Code)
     /// </summary>
     public IReadOnlyList<HistoryQuery>? Sum { get; init; }
 
-    /// <summary>Every query the ledger counts for it: its one, or each part of its sum.</summary>
-    public IEnumerable<HistoryQuery> Counted => Query != null ? new[] { Query } : Sum ?? (IEnumerable<HistoryQuery>)Array.Empty<HistoryQuery>();
+    /// <summary>Every query the ledger counts for it: its one, each part of its sum, or the plays it asks the last of (whether there's one: LastOf).</summary>
+    public IEnumerable<HistoryQuery> Counted => (Query ?? LastOf) is { } query ? new[] { query } : Sum ?? (IEnumerable<HistoryQuery>)Array.Empty<HistoryQuery>();
 
     /// <summary>It asks whether there's any (Any): its count is above 0. Otherwise it's the count (Count).</summary>
     public bool AsksAny { get; init; }
 
     /// <summary>The kind of gap (HistoryQueryReader.GapKinds), when it isn't a query the ledger counts; null otherwise.</summary>
     public string? Gap { get; init; }
+
+    /// <summary>
+    /// The plays whose last one it asks for (LastOrDefault: History Course's of its owner's last turn's Attacks, decision #910), where every test of it is read;
+    /// null for any other. Which play it is isn't a count (Gap): what replays its card asks it (AutoPlayLastPlayedStep); that there's one is.
+    /// </summary>
+    public HistoryQuery? LastOf { get; init; }
 
     /// <summary>What it tests that the ledger doesn't (a gap's detail).</summary>
     public string Why { get; init; } = "";
@@ -74,6 +80,10 @@ public static class HistoryQueryReader
             return countedQuery.Kind is not (HistoryKind.StarsModified or HistoryKind.EnergySpent) ? Gap("not a count", $"a sum of an amount the simulation doesn't log ({countedQuery.Kind}): {code}")
                 : new HistoryReading(code) { Query = countedQuery with { SumsAmount = true } };
         }
+        // The last entry (decision #910): the entries it's the last of, as their count is read.
+        if (code.Name == "LastOrDefault")
+            return Read(code with { Name = "Count" }, enumName, summed) is { Query: { Kind: HistoryKind.CardPlayFinished } plays }
+                ? new HistoryReading(code) { Gap = "not a count", Why = code.Name, LastOf = plays } : Gap("not a count", code.Name);
         if (code.Name is not ("Count" or "Any")) return Gap("not a count", code.Name);
         // The energy spends counted (not summed): the simulation spends energy one event at a time (decision #674), so it has no count of the game's entries,
         // one per card's spend. Whether there's any is the same either way.
@@ -211,6 +221,7 @@ public static class HistoryQueryReader
         if (path is ["CardPlay", "IsFirstInSeries"] && literal.Holds) return With(query with { Details = query.Details | HistoryDetail.FirstInSeries });
         if (path is ["WasEthereal"] && literal.Holds) return With(query with { Details = query.Details | HistoryDetail.Ethereal });
         if (path is ["CardPlay", "IsAutoPlay"] && !literal.Holds) return With(query with { Details = query.Details | HistoryDetail.NotAutoPlay });
+        if (path is ["CardPlay", "Card", "IsDupe"] && !literal.Holds) return With(query with { Details = query.Details | HistoryDetail.NotACopy });
         if (path is ["FromHandDraw"] && !literal.Holds) return With(query with { Details = query.Details | HistoryDetail.NotHandDraw });
         if (path is ["Result", "WasFullyBlocked"] && !literal.Holds) return With(query with { Details = query.Details | HistoryDetail.NotFullyBlocked });
         if (path is ["CardPlay", "Resources", "EnergyValue"] && !literal.Holds) return With(query with { Details = query.Details | HistoryDetail.ZeroEnergy });

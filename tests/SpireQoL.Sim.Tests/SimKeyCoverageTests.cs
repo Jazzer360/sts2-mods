@@ -160,6 +160,8 @@ public class SimKeyCoverageTests
         if (type == typeof(SimExhaustList)) return new SimExhaustList(new List<SimExhaustedCard>(((SimExhaustList?)original)?.Cards ?? Array.Empty<SimExhaustedCard>()) { new(new SimDrawCard("probe")) });
         if (type == typeof(SimDrawPile)) return new SimDrawPile { Rest = { new SimDrawGroup(new SimDrawCard("probe"), Count: 2) } };
         if (type == typeof(SimDrawCard)) return new SimDrawCard("probe");
+        if (type == typeof(IReadOnlyList<SimLastPlay>))
+            return new[] { new SimLastPlay(new HistoryQuery(HistoryKind.CardPlayFinished, HistoryScope.LastPlayerTurn, HistoryWhose.Owner), new SimReplay(Card: null, "probe"), SimReplay.None) };
         if (type == typeof(IReadOnlyList<SimDrawCard>)) return new List<SimDrawCard>((IReadOnlyList<SimDrawCard>?)original ?? Array.Empty<SimDrawCard>()) { new("probe") };
         if (type == typeof(IReadOnlyList<(string Monster, double Chance)>))
             return new List<(string, double)>((IReadOnlyList<(string Monster, double Chance)>?)original ?? Array.Empty<(string, double)>()) { ("Probebot", 0.5) };

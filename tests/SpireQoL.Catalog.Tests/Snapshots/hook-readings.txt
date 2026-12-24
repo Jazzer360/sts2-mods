@@ -321,7 +321,7 @@ relic GremlinHorn: AfterDeath: read
 relic HandDrill: AfterBlockBroken: read
 relic HappyFlower: AfterCombatEnd: not run: after the fight: no prediction reaches it | AfterPlayerTurnStartEarly: read | BeforeSideTurnStart: read
 relic HelicalDart: AfterCardPlayed: read
-relic HistoryCourse: AfterAutoPrePlayPhaseEntered: unknown where it runs: gap: CardCmd.AutoPlay isn't translated
+relic HistoryCourse: AfterAutoPrePlayPhaseEntered: read
 relic HornCleat: AfterBlockCleared: read
 relic IceCream: ShouldPlayerResetEnergy: not run: reviewed: it keeps unspent energy as a turn starts: energy, which a projection doesn't follow
 relic InfusedCore: AfterSideTurnStart: read | ModifyOrbValue: read

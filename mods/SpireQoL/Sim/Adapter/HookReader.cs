@@ -104,7 +104,7 @@ public static partial class HookReader
         ["OrbCmd.EvokeLast"] = "EvokeLastStep: the owner's last orb evoked and dequeued",
         ["OrbCmd.Passive"] = "OrbPassiveStep: the owner's front orb's passive with no target, the trigger-count hooks left out (Loop's, decision #587); in a loop over the owner's orbs, each one's in turn, its count the hooks' where it asks them (Emotion Chip's, decision #590)",
         ["CardCmd.Upgrade"] = "UpgradeCardStep: the card played upgraded, its later plays its upgraded copy's",
-        ["CardCmd.AutoPlay"] = "AutoPlayItselfStep: a card's own copy playing itself, free, with no target given (decision #553: Howl from Beyond's from its owner's exhaust pile); AutoPlayDrawnStep: a draw hook's card drawn playing from its owner's hand (decision #718: Hellraiser's); AutoPlayFromHandStep: a random card of its owner's hand a filter lets through (their Attacks, their cheapest) playing as their turn's auto-play phase starts (decision #756: Stampede's, Simpleton's)",
+        ["CardCmd.AutoPlay"] = "AutoPlayItselfStep: a card's own copy playing itself, free, with no target given (decision #553: Howl from Beyond's from its owner's exhaust pile); AutoPlayDrawnStep: a draw hook's card drawn playing from its owner's hand (decision #718: Hellraiser's); AutoPlayFromHandStep: a random card of its owner's hand a filter lets through (their Attacks, their cheapest) playing as their turn's auto-play phase starts (decision #756: Stampede's, Simpleton's); AutoPlayLastPlayedStep: a copy of the last card a question to the fight's log finds playing as its owner's next turn starts (decision #910: History Course's)",
         ["CardCmd.ApplyKeyword"] = "ApplyKeywordStep: a keyword added to the card played, for its later plays",
         ["CardCmd.AfflictAndPreview"] = "AfflictDrawnCardStep: the card a draw hook is told of afflicted, unless it has an affliction already (decision #891: Chains of Binding's Bound)",
     };
@@ -3022,6 +3022,33 @@ public static partial class HookReader
             return condition;
         }
 
+        /// <summary>
+        /// A copy for the owner (CreateDupe) of the card of the last play a question to the fight's log finds, where it finds one (decision #910: History Course's
+        /// LastOrDefault(...)?.CardPlay.Card): that question; null for any other card.
+        /// </summary>
+        private HistoryQuery? CopyOfLastPlayed(ProgramValue card, ProgramCondition? condition)
+        {
+            if (Unstored(card) is not QueryValue { Name: "CreateDupe", Of: { } copied, Arguments: [var madeFor] }
+                || !IsOwner(Unstored(madeFor)) && !(IsHookPlayer(madeFor) && TestsHookPlayerIsOwnerOnEveryWay(condition))) return null;
+            HistoryQuery? found = null;
+            foreach (var way in Unstored(copied) is WaysValue ways ? ways.Ways.Select(each => Unstored(each.Value)) : new[] { Unstored(copied) })
+            {
+                if (way is NullValue) continue; // no play found: no card (the ?. of it)
+                // The adapter reads the plays of its owner's turn going on, their last one as their next turn starts: no other scope or player.
+                if (CardOfLastPlay(way) is not { Scope: HistoryScope.LastPlayerTurn, Whose: HistoryWhose.Owner } query || found != null && found != query) return null;
+                found = query;
+            }
+            return found;
+        }
+
+        /// <summary>The question whose last play's card <paramref name="card"/> is (LastOrDefault(...).CardPlay.Card), or null.</summary>
+        private HistoryQuery? CardOfLastPlay(ProgramValue card) =>
+            card is QueryValue { Name: "Card", Of: { } playOf } && Unstored(playOf) is QueryValue { Name: "CardPlay", Of: { } entryOf } ? LastPlayAsked(Unstored(entryOf)) : null;
+
+        /// <summary>The question to the fight's log <paramref name="entry"/> is the last play of (CardPlaysFinished.LastOrDefault(...)), where all of it is read; or null.</summary>
+        private HistoryQuery? LastPlayAsked(ProgramValue entry) => entry is QueryValue { Name: "LastOrDefault" } last && ProgramReader.ReadsHistory(last)
+            ? HistoryQueryReader.Read(last, (enumType, number) => EnumName(_game, enumType, number)).LastOf : null;
+
         /// <summary>The cards of the owner's hand, filtered (Where) or listed (ToList) or not: GetPile(PileType.Hand, base.Owner).Cards.</summary>
         private bool FromOwnersHand(ProgramValue items)
         {
@@ -3173,6 +3200,7 @@ public static partial class HookReader
                     {
                         MakeRandomInHandStep { UpToPool: true } => WithoutNullTestOf(step.Condition, command.Values[0]),
                         AutoPlayFromHandStep => WithoutHandPickNullTests(step.Condition, command.Values[IndexOf(command.Command.ParameterTypes, "CardModel")]),
+                        AutoPlayLastPlayedStep => WithoutNullTestOf(step.Condition, ((QueryValue)Unstored(command.Values[IndexOf(command.Command.ParameterTypes, "CardModel")])).Of!),
                         _ => step.Condition,
                     };
                     return translated == null ? Array.Empty<HookStep>() : new[] { translated with { When = Condition(madeWhen) } };
@@ -4090,6 +4118,16 @@ public static partial class HookReader
                     if (cardAt < 0 || OwnersHandPick(values[cardAt]) is not { } pick) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays {(cardAt < 0 ? "a card" : values[cardAt])}");
                     AutoPlayedAsDefault(values, types, cardAt, IndexOf(types, "Creature"));
                     return new AutoPlayFromHandStep(pick.AttacksOnly, pick.Cheapest);
+                }
+                // A copy of the card of the last play a question to the fight's log finds, played as their next turn's auto-play phase starts (decision #910: History
+                // Course's CardCmd.AutoPlay(choiceContext, CardPlaysFinished.LastOrDefault(...)?.CardPlay.Card.CreateDupe(player), null)), with no target given and the
+                // command's defaults. Any other card is a gap.
+                case "CardCmd.AutoPlay" when _hook == nameof(HookName.AfterAutoPrePlayPhaseEntered):
+                {
+                    var cardAt = IndexOf(types, "CardModel");
+                    if (cardAt < 0 || CopyOfLastPlayed(values[cardAt], command.Condition) is not { } query) throw new Gap(ReaderCapability.CardChanged, $"gap: auto-plays {(cardAt < 0 ? "a card" : values[cardAt])}");
+                    AutoPlayedAsDefault(values, types, cardAt, IndexOf(types, "Creature"));
+                    return new AutoPlayLastPlayedStep(query);
                 }
                 // A copy of the card played made into its owner's hand (MusicBox's cardPlay.Card.CreateClone(), its keywords applied to the copy first):
                 // a card made, its facts the card played's with those keywords (MakeCopyStep). Any other card made is a gap.
@@ -5482,6 +5520,12 @@ public static partial class HookReader
                 // A question to the fight's log tested: there's any (Any), or its count isn't 0.
                 case QueryValue { Name: "Count" or "Any" } logged when ProgramReader.ReadsHistory(logged):
                     return logged.Name == "Any" ? History(logged) : new HookMath(HookOperation.NotEqual, History(logged), new HookConstant(0m));
+                // Its last entry of some tested as there (decision #910: History Course's LastOrDefault(...)?.CardPlay.Card, != null): there's any of them.
+                // Its play's card is there where the entry is (CardPlay.Card is never null).
+                case QueryValue { Name: "LastOrDefault" } last when LastPlayAsked(last) is { } lastOf:
+                    return new HookHistory(lastOf) { Any = true };
+                case QueryValue { Name: "Card" } lastCard when CardOfLastPlay(lastCard) is { } cardOf:
+                    return new HookHistory(cardOf) { Any = true };
                 // The owner's hand is empty (GetPile(Hand, owner).IsEmpty), or has cards (its Count tested as true or false).
                 case QueryValue { Name: "IsEmpty", Of: { } emptyPile } when IsOwnersHand(emptyPile):
                     return new HookMath(HookOperation.Equal, new HookFactValue(HookFact.OwnerHandCount), new HookConstant(0m));

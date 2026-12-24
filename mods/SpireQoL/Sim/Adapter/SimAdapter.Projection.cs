@@ -41,6 +41,7 @@ public static partial class SimAdapter
                 ids = built;
             }
             var idOf = IdOfFor(me, combat, ids);
+            state = WithLastPlays(state, me, combat, ids);
             var mates = Teammates(me, combat);
             var forecasts = new List<(int Id, Creature Creature, List<ForecastTurn> Turns, MoveStateMachineView View)>();
             foreach (var (creature, id) in ids)

@@ -110,6 +110,7 @@ public static partial class SimEngine
             player.Unseen = null;
             player.HandListsStale = false;
             HandCopiesGo(player, SimCopyPile.Unknown);
+            if (state.TurnIsFor(id)) LastPlaysMoveOn(player);
         }
         state.PowersAsTurnStarted = PowersAsTheyStand(state);
         YourTurnStartGaps(state);

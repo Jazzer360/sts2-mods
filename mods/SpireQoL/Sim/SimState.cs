@@ -1382,6 +1382,12 @@ public sealed class SimPlayer : IJsonOnDeserialized
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SimUnseenCards? Unseen;
     /// <summary>
+    /// The last plays their relics and powers replay as their next turn starts (decision #910: History Course's), by the question each asks; null where
+    /// nothing does, and outside a projection. Never changed in place.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SimLastPlay>? LastPlays;
+    /// <summary>
     /// Your Unplayable cards in hand, by their costs (no plays), with Simpleton: Mummified Hand picks among your whole hand (SimEngine.FreeInHand), so one
     /// that costs (Beat Down, Eidolon) can take its pick from the cards AutoHand follows. Null where nothing asks it.
     /// </summary>
@@ -1492,6 +1498,7 @@ public sealed class SimPlayer : IJsonOnDeserialized
         // Only where set, so a key without it is as it was.
         if (HandListsStale) key.Add(-615);
         Unseen?.Hash(ref key);
+        HashLastPlays(ref key);
         Powers.Hash(ref key); Relics.Hash(ref key); Turn.Hash(ref key); Fight.Hash(ref key); Fields.Hash(ref key); OstyPowers.Hash(ref key); WuppyPowers.Hash(ref key);
         key.Add(Orbs.Count);
         foreach (var orb in Orbs) orb.Hash(ref key);
@@ -1503,6 +1510,15 @@ public sealed class SimPlayer : IJsonOnDeserialized
         key.Add(Died ? 1 : 0);
         Powers.Hash(ref key); Relics.Hash(ref key); Fields.Hash(ref key);
         Unseen?.Hash(ref key);
+        HashLastPlays(ref key);
+    }
+
+    /// <summary>Which of the last plays they replay are known (SimLastPlay): each card read is the same in every branch of a run.</summary>
+    private void HashLastPlays(ref BranchKey key)
+    {
+        if (LastPlays == null) return;
+        key.Add(-616);
+        foreach (var last in LastPlays) { key.Add(last.ThisTurn.Key); key.Add(last.LastTurn.Key); }
     }
 
     /// <summary>

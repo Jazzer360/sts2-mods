@@ -36,7 +36,7 @@ public class LoopBoundScanTests
         var body = new ModelSpec(model, ModelKind.Power, new[] { new HookProgram(HookName.AfterSideTurnEnd, loop.Steps) }).Steps();
         return body.Any(step => step switch
         {
-            AutoPlayFromHandStep or AutoPlayItselfStep or AutoPlayDrawnStep or AutoPlayFromDrawStep => true,
+            AutoPlayFromHandStep or AutoPlayItselfStep or AutoPlayDrawnStep or AutoPlayFromDrawStep or AutoPlayLastPlayedStep => true,
             DecrementPowerStep or RemovePowerStep or SetAmountStep => readsAmount,
             ApplyPowerStep apply => readsAmount && apply.Power == model && apply.Target == HookTarget.Owner,
             StoreFieldStep store => fields.Contains(store.Field),

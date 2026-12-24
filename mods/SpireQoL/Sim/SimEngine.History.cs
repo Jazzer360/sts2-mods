@@ -90,8 +90,11 @@ public static partial class SimEngine
         if (!play.AutoPlay) details |= HistoryDetail.NotAutoPlay;
         if (play.Card.Energy == 0) details |= HistoryDetail.ZeroEnergy; // Resources.EnergyValue: an X cost's X too
         if (stage == PlayStage.Finished && play.Card.Ethereal) details |= HistoryDetail.Ethereal;
+        if (!play.Card.Dupe) details |= HistoryDetail.NotACopy;
         var kind = stage == PlayStage.Started ? HistoryKind.CardPlayStarted : HistoryKind.CardPlayFinished;
-        Record(state, new HistoryEvent(kind, play.Owner) { Details = details, CardType = play.Card.Type, CardTags = play.Card.Tags, CardKnown = true });
+        var entry = new HistoryEvent(kind, play.Owner) { Details = details, CardType = play.Card.Type, CardTags = play.Card.Tags, CardKnown = true };
+        Record(state, entry);
+        NoteLastPlay(state, entry);
     }
 
     /// <summary>

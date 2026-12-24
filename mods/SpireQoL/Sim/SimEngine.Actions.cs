@@ -2547,6 +2547,7 @@ public static partial class SimEngine
     private static IEnumerable<SimState> OneCardEvent(SimState state, CardEventAction cardEventAction, int player)
     {
         var cardEvent = cardEventAction.Event;
+        if (cardEvent == CardEvent.Drawn && state.HandLeftOut) return DrawLeftOut(state, player, count: 1);
         if (cardEvent == CardEvent.Drawn && DrawsFromPile(state, player)) return DrawCards(state, player, count: 1, cardEventAction.Indirect);
         if (cardEvent == CardEvent.Drawn && CountsPiles(state, player)) return DrawCounted(state, player, cardEventAction.Indirect);
         // Whose hand it joins: the event's player's, or a made card's owner's when someone else made it (IntoHandOf).

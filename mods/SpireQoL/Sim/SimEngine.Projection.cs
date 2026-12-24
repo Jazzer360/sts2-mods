@@ -1089,9 +1089,10 @@ public static partial class SimEngine
             var relics = CertainSet(was?.Relics ?? RelicSet.Empty, others.Select(other => other.Relics));
             var fields = CertainSet(was?.Fields ?? NamedCounts.Empty, others.Select(other => other.Fields));
             var player = result.Player(id)!;
-            if (ReferenceEquals(powers, player.Powers) && ReferenceEquals(relics, player.Relics) && ReferenceEquals(fields, player.Fields)) continue;
+            var lastPlays = SharedLastPlays(player.LastPlays, others.Select(other => other.LastPlays));
+            if (ReferenceEquals(powers, player.Powers) && ReferenceEquals(relics, player.Relics) && ReferenceEquals(fields, player.Fields) && ReferenceEquals(lastPlays, player.LastPlays)) continue;
             var mutable = result.MutablePlayer(id);
-            (mutable.Powers, mutable.Relics, mutable.Fields) = (powers, relics, fields);
+            (mutable.Powers, mutable.Relics, mutable.Fields, mutable.LastPlays) = (powers, relics, fields, lastPlays);
         }
         return result;
     }
