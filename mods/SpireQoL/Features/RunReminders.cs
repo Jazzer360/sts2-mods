@@ -452,7 +452,9 @@ public sealed partial class RunReminders
         public bool? BookHeals;
         public int BookAdded = -1;
         public int BookEvery;
-        public int ClosedFrames = -1;
+        /// <summary>The reward's own screen (RewardScreens).</summary>
+        public required NCardRewardSelectionScreen Screen;
+        public required ulong ScreenId;
         /// <summary>The rewards beside it (null where the rewards screen couldn't be read, or there's none: an event's card reward).</summary>
         public OtherRewards? Others;
     }
@@ -460,40 +462,34 @@ public sealed partial class RunReminders
     private RewardWatch? _reward;
 
     /// <summary>
-    /// While the card reward screen is open, keeps what its tabs predict; once it closes and the pick has settled
-    /// (Bing Bong's copy comes after), checks it when a card was taken: the cards added (two with Bing
+    /// While a card reward's screen is open, keeps what its tabs predict; once that screen has gone (the pick is done then, Bing Bong's
+    /// copy too: RewardScreens), checks it when a card was taken: the cards added (two with Bing
     /// Bong), Lucky Fysh's gold, and whether Book of Five Rings healed exactly when its tab showed.
     /// Skipping or sacrificing adds no card and isn't checked.
     /// </summary>
     internal void WatchReward()
     {
         Player? me = null;
+        NCardRewardSelectionScreen? shown = null;
         try
         {
-            if (NOverlayStack.Instance?.Peek() is NCardRewardSelectionScreen screen && GodotObject.IsInstanceValid(screen) && screen.IsVisibleInTree()) me = RunMe();
+            if (NOverlayStack.Instance?.Peek() is NCardRewardSelectionScreen screen && GodotObject.IsInstanceValid(screen) && screen.IsVisibleInTree() && (me = RunMe()) != null) shown = screen;
         }
-        catch { /* the screen closing under us */ }
-        if (me != null)
+        catch { shown = null; /* the screen closing under us */ }
+        var stillOpen = _reward is { } open && GodotObject.IsInstanceValid(open.Screen) && !open.Screen.IsQueuedForDeletion();
+        var step = RewardScreens.Next(_reward?.ScreenId, stillOpen, shown?.GetInstanceId());
+        if (step is RewardScreens.Step.Check or RewardScreens.Step.CheckThenOpen) CheckReward();
+        if (step is not (RewardScreens.Step.Open or RewardScreens.Step.CheckThenOpen) || me == null || shown == null) return;
+        var perPick = PerPick(me);
+        var rewardWatch = new RewardWatch { Me = me, Start = Before.Of(me), PerPick = perPick, Others = RewardsBeside(), Screen = shown, ScreenId = shown.GetInstanceId() };
+        if (me.Relics.OfType<LuckyFysh>().FirstOrDefault() is { } fysh) rewardWatch.FyshGold = GoldAfterRelics(me, Sts2State.Var(fysh, ValueKeys.Gold, fallback: 15)) * perPick;
+        if (me.Relics.OfType<BookOfFiveRings>().FirstOrDefault() is { } book)
         {
-            if (_reward == null || _reward.ClosedFrames >= 0)
-            {
-                CheckReward();
-                var perPick = PerPick(me);
-                var rewardWatch = new RewardWatch { Me = me, Start = Before.Of(me), PerPick = perPick, Others = RewardsBeside() };
-                if (me.Relics.OfType<LuckyFysh>().FirstOrDefault() is { } fysh) rewardWatch.FyshGold = GoldAfterRelics(me, Sts2State.Var(fysh, ValueKeys.Gold, fallback: 15)) * perPick;
-                if (me.Relics.OfType<BookOfFiveRings>().FirstOrDefault() is { } book)
-                {
-                    rewardWatch.BookEvery = Sts2State.Var(book, ValueKeys.Cards, fallback: 5);
-                    rewardWatch.BookAdded = book.CardsAdded;
-                    if (rewardWatch.BookEvery > 0 && rewardWatch.BookAdded >= 0) rewardWatch.BookHeals = SetOffByTaking(book, me);
-                }
-                _reward = rewardWatch;
-            }
-            return;
+            rewardWatch.BookEvery = Sts2State.Var(book, ValueKeys.Cards, fallback: 5);
+            rewardWatch.BookAdded = book.CardsAdded;
+            if (rewardWatch.BookEvery > 0 && rewardWatch.BookAdded >= 0) rewardWatch.BookHeals = SetOffByTaking(book, me);
         }
-        if (_reward == null) return;
-        if (_reward.ClosedFrames < 0) _reward.ClosedFrames = 0;
-        if (++_reward.ClosedFrames > 90) CheckReward();
+        _reward = rewardWatch;
     }
 
     /// <summary>The rewards on the rewards screen the card reward was opened from.</summary>
@@ -507,13 +503,13 @@ public sealed partial class RunReminders
     {
         var rewardWatch = _reward;
         _reward = null;
-        if (rewardWatch == null || rewardWatch.ClosedFrames < 0) return;
+        if (rewardWatch == null) return;
         var me = rewardWatch.Me;
         var added = me.Deck.Cards.Count(card => !rewardWatch.Start.Deck.Contains(card));
         if (added == 0) return; // skipped or sacrificed
         // The run went back (decision #854): the screen may be one its first timeline already played.
         if (Diagnostics.RunRestore.Stops(Telemetry.Audits.Reminders, "card reward")) return;
-        // Another reward taken in the moment after the pick gave its own cards or gold (decision #897): what joined isn't the pick's alone.
+        // Another reward taken while the card reward was open or in the frame it closed gave its own cards or gold (decision #897): what joined isn't the pick's alone.
         if (rewardWatch.Others?.Taken is { } alsoTaken)
         {
             ModEntry.Log.Detail($"[audit] [reminders] card reward: {added} added (predicted {rewardWatch.PerPick}), not checked: {alsoTaken.GetType().Name} taken right after the pick");

@@ -27,6 +27,7 @@ In multiplayer, a teammate's Stampede or Simpleton no longer turns your predicti
 - The card reward check no longer reports a wrong tag when you take another reward right after the card you pick (the card a Thieving Hopper stole, given back): the tags were right.
 - An error report's long parts (the board a prediction started from, the mod's log) reach us whole, where they were cut at 16 KB, so more reports can be replayed.
 - No hitch as a potion that plays or gives cards finishes (Distilled Chaos): the check of its outcome is worked out in the background, as a card's already was, and so are the last few checks that weren't.
+- The card reward check tells two card rewards apart when the second opens as the first closes, and checks a pick as its reward closes, not a moment later, so a card or gold taken next isn't counted with it.
 - The potion tags' check covers each of two potions drunk within a second, where the second took the first one's place.
 - Fewer isolated slow frames: with a potion that gives cards or powers, as the board changes; and as a card is first inspected at an event or a reward.
 - A card that plays cards off your draw pile with a choice among them (Lost Lute playing Wah Ki) no longer keeps a processor core busy for up to a minute in the background: the same prediction is ready in a couple of seconds.
