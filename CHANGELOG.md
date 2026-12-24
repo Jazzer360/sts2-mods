@@ -20,9 +20,16 @@ In multiplayer, a teammate's Stampede or Simpleton no longer turns your predicti
 - Multiplayer: while a teammate has Stampede or Simpleton, Incoming Damage, Teammate Incoming Damage, the Death Skull, lethal tags and Play Preview no longer show `?` (a skull with 0–100% on a turn nothing could kill you). Each card their hand could hold, as you know their cards, is followed with its targets: where none of them changes what happens to you, it's certain; where one does, its chance is a range (0–33%), and hovering Incoming Damage says what differs. A `?` stays only where they may hold a card only they know of, or one that reads their other cards.
 - The forecast check holds what was on screen on such turns to what happened, and every card their hand really held to the ones followed.
 - A card Stampede or Simpleton picks while no enemy can be hit (the Test Subject between two of its lives) is no longer `?` ("its play isn't simulated"): it leaves the hand unplayed, as in the game.
+- The play check no longer reports Kusarigama, Vigor, Stretch or Gigantification as having done nothing on a play that wins the fight at the enemy you aimed at, where its tag was for another enemy. The tags were right.
+- Kusarigama and Obsidian Vice flash in the prediction only where an enemy is left to hit, as in the game.
+- An error report's long parts (the board a prediction started from, the mod's log) reach us whole, where they were cut at 16 KB, so more reports can be replayed.
 
 #### Changed
 - Faster on every change of the board: what a card costs, how often it plays and which enemies can be hit are asked of the game once each time the board changes, not for every card at every enemy. It matters most in multiplayer with a teammate's Stampede, and with your own Simpleton.
+
+### Main Saves 1.0.30
+#### Changed
+- Shared code: an error report's long parts are sent in pieces, so none is cut. No change in Main Saves.
 
 ### Spire QoL 2.2.2
 Cards a play makes go where the game puts them (your discard or draw pile), and Ethereal copies exhaust as your turn ends. Intent Forecast follows more of the turns ahead (Tormentous Collar, Infinite Blades' and Ninja Scroll's Shivs, Toasty Mittens, stuns, the Minion on Fabricator's bots and Ovicopter's eggs). On the game's main branch, predictions are no longer worked out again on every frame while you hold cards. The mod's checks report far fewer false mismatches, and a long play (The Devil playing seven cards) no longer holds up the game.

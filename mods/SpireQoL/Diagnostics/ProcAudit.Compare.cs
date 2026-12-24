@@ -71,6 +71,21 @@ public sealed partial class ProcAudit
         _ => Enumerable.Empty<SummonAction>(),
     });
 
+    /// <summary>
+    /// Whether a source's tab says it happens at the target the play was played at (issue #547: Celestial Might aimed at The Obscura won the fight and
+    /// kept its Vigor; its tab was for the Parafright). A tab every aim gives, or none: the tab itself. An aimed one: how many times the play's
+    /// simulation at that target set the source off (<paramref name="atTarget"/>, the least and the most over its outcomes); null where there's no
+    /// complete simulation there, or only some of its outcomes set it off (a roll decided it).
+    /// </summary>
+    internal static bool? TabbedAt(TabSpec? tab, (int Least, int Most)? atTarget) => (tab, atTarget) switch
+    {
+        (null, _) => false,
+        ({ Aimed: false }, _) => true,
+        (_, { Least: > 0 }) => true,
+        (_, { Most: 0 }) => false,
+        _ => null,
+    };
+
     private static List<string> Compare(Window window, Player me, List<CombatHistoryEntry> entries, List<AbstractModel> flashed, out ModelLines model)
     {
         var issues = new List<string>();
@@ -332,13 +347,20 @@ public sealed partial class ProcAudit
                 if (!window.PowersBefore.TryGetValue((me.Creature, spent), out var before) || before <= 0) continue;
                 if (spent != nameof(StretchPower) && ownTypes.Contains(spent)) continue;
                 var after = window.PowersAfter.TryGetValue((me.Creature, spent), out var spentAfter) ? spentAfter : 0;
-                var tabbed = sourceOf.ContainsKey(spent);
+                // Its tab at the target played at: an aimed one (a play that wins the fight at one enemy spends no Vigor) says nothing of the others.
+                var atTarget = CheckedAim(window) != null ? window.Prediction?.Logged(spent, window.Target) : null;
+                var tabbed = TabbedAt(sourceOf.GetValueOrDefault(spent), atTarget);
+                if (tabbed == null)
+                {
+                    if (atTarget == null) modelLines.Skip("didn't fire", SkipReason.AimedTabIncomplete, spent);
+                    continue;
+                }
                 // Spent: the history shows it going down, even when the card gives it back (Cho Ki re-applies the
                 // Stretch it had, so the amount ends where it started).
                 var wasSpent = after < before || entries.OfType<PowerReceivedEntry>()
                     .Any(powerReceivedEntry => powerReceivedEntry.Actor == me.Creature && powerReceivedEntry.Power.GetType().Name == spent && powerReceivedEntry.Amount < 0);
-                if (tabbed && !wasSpent) issues.Add($"didn't fire: {spent} (still {after})");
-                if (!tabbed && wasSpent) issues.Add($"no tab: {spent} spent ({before}→{after})");
+                if (tabbed == true && !wasSpent) issues.Add($"didn't fire: {spent} (still {after})");
+                if (tabbed == false && wasSpent) issues.Add($"no tab: {spent} spent ({before}→{after})");
             }
             // Free card powers: a "free:" tab (plain or crossed) exactly when the play takes a charge.
             foreach (var spent in SpireQoL.Procs.FreeCards.Powers)

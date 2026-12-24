@@ -258,6 +258,10 @@ public sealed class ErrorReporter
         {
             try
             {
+                // A value longer than Sentry keeps goes in parts (ReportParts).
+                foreach (var (extraName, extraValue) in evt.Extra.ToList())
+                    if (extraValue is string text)
+                        foreach (var (partName, part) in ReportParts.Of(extraName, text)) evt.SetExtra(partName, part);
                 var id = client.CaptureEvent(evt);
                 _log.Info($"sent an error report: {evt.Message?.Message ?? fingerprint[0]}");
                 try { Sent?.Invoke(fingerprint, id.ToString()); } catch { /* a listener's problem is never the report's */ }

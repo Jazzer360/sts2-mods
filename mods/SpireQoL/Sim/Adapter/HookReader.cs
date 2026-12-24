@@ -5431,11 +5431,12 @@ public static partial class HookReader
                 // A null check of the creator of a made card: the simulator's made cards always have one (a player).
                 case NamedValue { Name: "creator" }:
                     return new HookConstant(1m);
-                // A roll over the hittable enemies found one: the simulator's random damage hits none when there's none to hit (ProcDamageRandom).
+                // A roll over the hittable enemies found one: there's one to hit (Rng.NextItem of an empty list is null). Read as always there, a play that won
+                // the fight had Kusarigama flash in its simulation, which flashes under this test, where the game's roll found no one (issue #75).
                 case StoredValue { Value: QueryValue { Name: "NextItem", Arguments: [var rolledAmong] } } when IsHittableEnemies(rolledAmong):
-                    return new HookConstant(1m);
+                    return new HookMath(HookOperation.NotEqual, new HookFactValue(HookFact.HittableEnemyCount), new HookConstant(0m));
                 case QueryValue { Name: "NextItem", Arguments: [var rolledAmongThem] } when IsHittableEnemies(rolledAmongThem):
-                    return new HookConstant(1m);
+                    return new HookMath(HookOperation.NotEqual, new HookFactValue(HookFact.HittableEnemyCount), new HookConstant(0m));
                 // A value the code kept in a local and tests (int count = ...; if (count != 0)): the value it kept.
                 case StoredValue storedTest:
                     return Test(storedTest.Value);

@@ -2,7 +2,8 @@
 //
 //  - New unresolved Sentry issue        → new GitHub issue labelled auto-report + crash/mismatch,
 //                                         with the full report (stack trace, game state, logs); a
-//                                         report from a version older than the newest release says so.
+//                                         report from a version older than the newest release says so
+//                                         (issue-body.mjs: what goes in it, and what's cut).
 //  - GitHub issue closed (fixed)        → Sentry issue resolved (in the fixing release when known).
 //  - Happened again after being closed  → only from versions older than the fix (players who haven't
 //                                         updated): stays closed, resolved again in Sentry. From the
@@ -19,6 +20,7 @@
 //      GITHUB_TOKEN, GITHUB_REPOSITORY (owner/repo).
 
 import { readFileSync } from "node:fs";
+import { clip, issueBody } from "./issue-body.mjs";
 import { syncSessionMetrics } from "./session-metrics.mjs";
 
 const env = (k, d) => process.env[k] || d;
@@ -160,49 +162,9 @@ async function loadNewestRelease() {
   }
 }
 
-const clip = (s, n) => (s && s.length > n ? s.slice(0, n) + `\n… (${s.length - n} more characters)` : s || "");
-const block = (title, text, n = 6000) => (text ? `\n### ${title}\n\n\`\`\`\n${clip(String(text), n)}\n\`\`\`\n` : "");
-
-function stackTrace(event) {
-  const ex = (event.entries || []).find((e) => e.type === "exception");
-  if (!ex) return "";
-  return ex.data.values.map((v) => {
-    const frames = (v.stacktrace?.frames || []).slice().reverse().slice(0, 30)
-      .map((f) => `  at ${f.module ? f.module + "." : ""}${f.function || "?"}${f.filename ? ` (${f.filename}:${f.lineNo ?? "?"})` : ""}`);
-    return `${v.type}: ${v.value}\n${frames.join("\n")}`;
-  }).join("\n\n");
-}
-
-function body(issue, event) {
-  const tags = Object.fromEntries((event.tags || []).map((t) => [t.key, t.value]));
-  const extra = event.context || {};
-  const kind = tags.kind || "crash";
-  let b = `<!-- sentry-issue: ${issue.id} -->\n`;
-  b += `**Automatic report** from Spire QoL players (${kind}). [Sentry issue](${issue.permalink})\n\n`;
-  b += `| | |\n|---|---|\n`;
-  b += `| Seen | ${issue.count} times, ${issue.userCount ?? "?"} players |\n| First / last | ${issue.firstSeen} / ${issue.lastSeen} |\n`;
-  b += `| Mod / game | ${tags.mod_version || "?"} / ${tags.game_version || "?"} |\n`;
-  if (newestRelease && cmpVersion(tags.mod_version, newestRelease) < 0)
-    b += `| Note | from an older version (newest release ${newestRelease}): check whether it's already fixed |\n`;
-  if (tags.players) b += `| Players | ${tags.players}${tags.players !== "1" ? " (multiplayer)" : ""}: ${tags.characters || "?"} |\n`;
-  if (tags.where) b += `| Where | \`${tags.where}\` |\n`;
-  // Other mods loaded with it (their ids): a report is explained from the game's own code, and this says what else was running.
-  if (tags.other_mods) b += `| Other mods | ${tags.other_mods} |\n`;
-  if (tags.audit) b += `| Audit | ${tags.audit} |\n`;
-  b += `\n${kind === "mismatch" ? "A prediction didn't match what the game did." : "An exception was caught (the feature kept running or was turned off)."} Sections below are from the latest occurrence.\n`;
-  b += block("Details", extra.details, 4000);
-  b += block("Stack trace", stackTrace(event), 8000);
-  b += block("Plays this turn (tabs → result)", extra.turn_plays, 4000);
-  b += block("Simulator start state (JSON: replay it with tests/SpireQoL.Sim.Tests/Cases)", extra.sim_state, 12000);
-  b += block("Simulator play (JSON: the card's play at the aim it was played at, a case's \"play\")", extra.sim_play, 8000);
-  b += block("Simulator state after the play (JSON, read from the game)", extra.sim_state_after, 12000);
-  b += block("Audit window (combat history during the check)", extra.audit_window, 5000);
-  for (const k of ["player", "player_powers", "relics", "orbs", "enemies", "hand"]) b += block("before the play: " + k.replace("_", " "), extra["before_" + k], 5000);
-  for (const k of ["combat", "player", "player_powers", "relics", "orbs", "enemies", "hand"]) b += block((k === "combat" ? "" : "after: ") + k.replace("_", " "), extra[k], 5000);
-  b += block("Combat history (last 40 entries)", extra.combat_history, 5000);
-  b += block("Recent mod log", extra.recent_log, 6000);
-  return clip(b, 64000);
-}
+// The issue's body, the newest release named where the report is from an older version.
+const body = (issue, event) =>
+  issueBody(issue, event, { olderThan: newestRelease && cmpVersion(tagOf(event, "mod_version"), newestRelease) < 0 ? newestRelease : null });
 
 await ensureLabels();
 await loadNewestRelease();

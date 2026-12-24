@@ -24,8 +24,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Test the session metrics sums
-        run: node --test .github/scripts/session-metrics.test.mjs
+      - name: Test the issues' bodies and the session metrics sums
+        run: node --test .github/scripts/issue-body.test.mjs .github/scripts/session-metrics.test.mjs
       - name: Mirror Sentry issues to GitHub, and add up session metrics
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}

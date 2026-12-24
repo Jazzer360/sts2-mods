@@ -5443,8 +5443,28 @@
             },
             "NoDealer": false,
             "When": {
-              "$kind": "HookBound",
-              "Name": "Not"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookBound",
+                "Name": "Not"
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCardDrawn\u003Ed__10.MoveNext:0107",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "HittableEnemyCount"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
             }
           }
         ],
@@ -8585,8 +8605,28 @@
             "GoesAtZero": false,
             "Debuff": true,
             "When": {
-              "$kind": "HookBound",
-              "Name": "Test"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookBound",
+                "Name": "Test"
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterSideTurnStart\u003Ed__6.MoveNext:005E",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "HittableEnemyCount"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
             }
           }
         ],
@@ -16062,8 +16102,28 @@
             },
             "NoDealer": false,
             "When": {
-              "$kind": "HookBound",
-              "Name": "Test"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookBound",
+                "Name": "Test"
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCardExhausted\u003Ed__4.MoveNext:0063",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "HittableEnemyCount"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
             }
           }
         ],
@@ -24064,34 +24124,54 @@
               "$kind": "HookMath",
               "Operation": "And",
               "Left": {
-                "$kind": "HookBound",
-                "Name": "Math"
-              },
-              "Right": {
-                "$kind": "HookNot",
-                "Inner": {
-                  "$kind": "HookTest",
-                  "At": "\u003CAfterCardPlayed\u003Ed__19.MoveNext:0083",
-                  "Test": {
-                    "$kind": "HookMath",
-                    "Operation": "NotEqual",
-                    "Left": {
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookBound",
+                  "Name": "Math"
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterCardPlayed\u003Ed__19.MoveNext:0083",
+                    "Test": {
                       "$kind": "HookMath",
-                      "Operation": "Remainder",
+                      "Operation": "NotEqual",
                       "Left": {
-                        "$kind": "HookField",
-                        "Field": "AttacksPlayedThisTurn"
+                        "$kind": "HookMath",
+                        "Operation": "Remainder",
+                        "Left": {
+                          "$kind": "HookField",
+                          "Field": "AttacksPlayedThisTurn"
+                        },
+                        "Right": {
+                          "$kind": "HookVar",
+                          "Key": "Cards",
+                          "Canonical": 3
+                        }
                       },
                       "Right": {
-                        "$kind": "HookVar",
-                        "Key": "Cards",
-                        "Canonical": 3
+                        "$kind": "HookConstant",
+                        "Value": 0
                       }
-                    },
-                    "Right": {
-                      "$kind": "HookConstant",
-                      "Value": 0
                     }
+                  }
+                }
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCardPlayed\u003Ed__19.MoveNext:00BB",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "HittableEnemyCount"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
                   }
                 }
               }
@@ -30171,22 +30251,42 @@
               "$kind": "HookMath",
               "Operation": "And",
               "Left": {
-                "$kind": "HookTest",
-                "At": "\u003CBeforeSideTurnEnd\u003Ed__4.MoveNext:002A",
-                "Test": {
-                  "$kind": "HookFactValue",
-                  "Fact": "TakesPart"
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CBeforeSideTurnEnd\u003Ed__4.MoveNext:002A",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TakesPart"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CBeforeSideTurnEnd\u003Ed__4.MoveNext:0049",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "OwnerHandCount"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
                 }
               },
               "Right": {
                 "$kind": "HookTest",
-                "At": "\u003CBeforeSideTurnEnd\u003Ed__4.MoveNext:0049",
+                "At": "\u003CBeforeSideTurnEnd\u003Ed__4.MoveNext:0081",
                 "Test": {
                   "$kind": "HookMath",
                   "Operation": "NotEqual",
                   "Left": {
                     "$kind": "HookFactValue",
-                    "Fact": "OwnerHandCount"
+                    "Fact": "HittableEnemyCount"
                   },
                   "Right": {
                     "$kind": "HookConstant",
@@ -30221,22 +30321,42 @@
               "$kind": "HookMath",
               "Operation": "And",
               "Left": {
-                "$kind": "HookTest",
-                "At": "\u003CBeforeSideTurnEnd\u003Ed__4.MoveNext:002A",
-                "Test": {
-                  "$kind": "HookFactValue",
-                  "Fact": "TakesPart"
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CBeforeSideTurnEnd\u003Ed__4.MoveNext:002A",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TakesPart"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookTest",
+                  "At": "\u003CBeforeSideTurnEnd\u003Ed__4.MoveNext:0049",
+                  "Test": {
+                    "$kind": "HookMath",
+                    "Operation": "NotEqual",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "OwnerHandCount"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
+                  }
                 }
               },
               "Right": {
                 "$kind": "HookTest",
-                "At": "\u003CBeforeSideTurnEnd\u003Ed__4.MoveNext:0049",
+                "At": "\u003CBeforeSideTurnEnd\u003Ed__4.MoveNext:0081",
                 "Test": {
                   "$kind": "HookMath",
                   "Operation": "NotEqual",
                   "Left": {
                     "$kind": "HookFactValue",
-                    "Fact": "OwnerHandCount"
+                    "Fact": "HittableEnemyCount"
                   },
                   "Right": {
                     "$kind": "HookConstant",
@@ -30257,22 +30377,42 @@
           "$kind": "HookMath",
           "Operation": "And",
           "Left": {
-            "$kind": "HookTest",
-            "At": "\u003CBeforeSideTurnEnd\u003Ed__4.MoveNext:002A",
-            "Test": {
-              "$kind": "HookFactValue",
-              "Fact": "TakesPart"
+            "$kind": "HookMath",
+            "Operation": "And",
+            "Left": {
+              "$kind": "HookTest",
+              "At": "\u003CBeforeSideTurnEnd\u003Ed__4.MoveNext:002A",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            },
+            "Right": {
+              "$kind": "HookTest",
+              "At": "\u003CBeforeSideTurnEnd\u003Ed__4.MoveNext:0049",
+              "Test": {
+                "$kind": "HookMath",
+                "Operation": "NotEqual",
+                "Left": {
+                  "$kind": "HookFactValue",
+                  "Fact": "OwnerHandCount"
+                },
+                "Right": {
+                  "$kind": "HookConstant",
+                  "Value": 0
+                }
+              }
             }
           },
           "Right": {
             "$kind": "HookTest",
-            "At": "\u003CBeforeSideTurnEnd\u003Ed__4.MoveNext:0049",
+            "At": "\u003CBeforeSideTurnEnd\u003Ed__4.MoveNext:0081",
             "Test": {
               "$kind": "HookMath",
               "Operation": "NotEqual",
               "Left": {
                 "$kind": "HookFactValue",
-                "Fact": "OwnerHandCount"
+                "Fact": "HittableEnemyCount"
               },
               "Right": {
                 "$kind": "HookConstant",
@@ -33858,30 +33998,50 @@
               "$kind": "HookMath",
               "Operation": "And",
               "Left": {
-                "$kind": "HookTest",
-                "At": "\u003CAfterSideTurnEnd\u003Ed__4.MoveNext:002A",
-                "Test": {
-                  "$kind": "HookFactValue",
-                  "Fact": "TakesPart"
+                "$kind": "HookMath",
+                "Operation": "And",
+                "Left": {
+                  "$kind": "HookTest",
+                  "At": "\u003CAfterSideTurnEnd\u003Ed__4.MoveNext:002A",
+                  "Test": {
+                    "$kind": "HookFactValue",
+                    "Fact": "TakesPart"
+                  }
+                },
+                "Right": {
+                  "$kind": "HookNot",
+                  "Inner": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterSideTurnEnd\u003Ed__4.MoveNext:005B",
+                    "Test": {
+                      "$kind": "HookMath",
+                      "Operation": "Less",
+                      "Left": {
+                        "$kind": "HookFactValue",
+                        "Fact": "OwnerBlock"
+                      },
+                      "Right": {
+                        "$kind": "HookVar",
+                        "Key": "Block",
+                        "Canonical": 10
+                      }
+                    }
+                  }
                 }
               },
               "Right": {
-                "$kind": "HookNot",
-                "Inner": {
-                  "$kind": "HookTest",
-                  "At": "\u003CAfterSideTurnEnd\u003Ed__4.MoveNext:005B",
-                  "Test": {
-                    "$kind": "HookMath",
-                    "Operation": "Less",
-                    "Left": {
-                      "$kind": "HookFactValue",
-                      "Fact": "OwnerBlock"
-                    },
-                    "Right": {
-                      "$kind": "HookVar",
-                      "Key": "Block",
-                      "Canonical": 10
-                    }
+                "$kind": "HookTest",
+                "At": "\u003CAfterSideTurnEnd\u003Ed__4.MoveNext:0093",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "HittableEnemyCount"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
                   }
                 }
               }
@@ -33898,30 +34058,50 @@
           "$kind": "HookMath",
           "Operation": "And",
           "Left": {
-            "$kind": "HookTest",
-            "At": "\u003CAfterSideTurnEnd\u003Ed__4.MoveNext:002A",
-            "Test": {
-              "$kind": "HookFactValue",
-              "Fact": "TakesPart"
+            "$kind": "HookMath",
+            "Operation": "And",
+            "Left": {
+              "$kind": "HookTest",
+              "At": "\u003CAfterSideTurnEnd\u003Ed__4.MoveNext:002A",
+              "Test": {
+                "$kind": "HookFactValue",
+                "Fact": "TakesPart"
+              }
+            },
+            "Right": {
+              "$kind": "HookNot",
+              "Inner": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterSideTurnEnd\u003Ed__4.MoveNext:005B",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "Less",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "OwnerBlock"
+                  },
+                  "Right": {
+                    "$kind": "HookVar",
+                    "Key": "Block",
+                    "Canonical": 10
+                  }
+                }
+              }
             }
           },
           "Right": {
-            "$kind": "HookNot",
-            "Inner": {
-              "$kind": "HookTest",
-              "At": "\u003CAfterSideTurnEnd\u003Ed__4.MoveNext:005B",
-              "Test": {
-                "$kind": "HookMath",
-                "Operation": "Less",
-                "Left": {
-                  "$kind": "HookFactValue",
-                  "Fact": "OwnerBlock"
-                },
-                "Right": {
-                  "$kind": "HookVar",
-                  "Key": "Block",
-                  "Canonical": 10
-                }
+            "$kind": "HookTest",
+            "At": "\u003CAfterSideTurnEnd\u003Ed__4.MoveNext:0093",
+            "Test": {
+              "$kind": "HookMath",
+              "Operation": "NotEqual",
+              "Left": {
+                "$kind": "HookFactValue",
+                "Fact": "HittableEnemyCount"
+              },
+              "Right": {
+                "$kind": "HookConstant",
+                "Value": 0
               }
             }
           }
@@ -41823,31 +42003,51 @@
                 "$kind": "HookMath",
                 "Operation": "And",
                 "Left": {
-                  "$kind": "HookTest",
-                  "At": "\u003CAfterCardPlayed\u003Ed__13.MoveNext:0036",
-                  "Test": {
-                    "$kind": "HookFactValue",
-                    "Fact": "PlayIsOwners"
+                  "$kind": "HookMath",
+                  "Operation": "And",
+                  "Left": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterCardPlayed\u003Ed__13.MoveNext:0036",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "PlayIsOwners"
+                    }
+                  },
+                  "Right": {
+                    "$kind": "HookTest",
+                    "At": "\u003CAfterCardPlayed\u003Ed__13.MoveNext:005E",
+                    "Test": {
+                      "$kind": "HookFactValue",
+                      "Fact": "TakeBound"
+                    }
                   }
                 },
                 "Right": {
                   "$kind": "HookTest",
-                  "At": "\u003CAfterCardPlayed\u003Ed__13.MoveNext:005E",
+                  "At": "\u003CAfterCardPlayed\u003Ed__13.MoveNext:006C",
                   "Test": {
-                    "$kind": "HookFactValue",
-                    "Fact": "TakeBound"
+                    "$kind": "HookMath",
+                    "Operation": "Greater",
+                    "Left": {
+                      "$kind": "HookFactValue",
+                      "Fact": "BoundTaken"
+                    },
+                    "Right": {
+                      "$kind": "HookConstant",
+                      "Value": 0
+                    }
                   }
                 }
               },
               "Right": {
                 "$kind": "HookTest",
-                "At": "\u003CAfterCardPlayed\u003Ed__13.MoveNext:006C",
+                "At": "\u003CAfterCardPlayed\u003Ed__13.MoveNext:0123",
                 "Test": {
                   "$kind": "HookMath",
-                  "Operation": "Greater",
+                  "Operation": "NotEqual",
                   "Left": {
                     "$kind": "HookFactValue",
-                    "Fact": "BoundTaken"
+                    "Fact": "HittableEnemyCount"
                   },
                   "Right": {
                     "$kind": "HookConstant",
@@ -50925,8 +51125,28 @@
             },
             "NoDealer": false,
             "When": {
-              "$kind": "HookBound",
-              "Name": "Math"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookBound",
+                "Name": "Math"
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCardDiscarded\u003Ed__4.MoveNext:008F",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "HittableEnemyCount"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
             }
           }
         ],
@@ -55661,8 +55881,28 @@
             },
             "NoDealer": false,
             "When": {
-              "$kind": "HookBound",
-              "Name": "Math"
+              "$kind": "HookMath",
+              "Operation": "And",
+              "Left": {
+                "$kind": "HookBound",
+                "Name": "Math"
+              },
+              "Right": {
+                "$kind": "HookTest",
+                "At": "\u003CAfterCardPlayed\u003Ed__6.MoveNext:0098",
+                "Test": {
+                  "$kind": "HookMath",
+                  "Operation": "NotEqual",
+                  "Left": {
+                    "$kind": "HookFactValue",
+                    "Fact": "HittableEnemyCount"
+                  },
+                  "Right": {
+                    "$kind": "HookConstant",
+                    "Value": 0
+                  }
+                }
+              }
             }
           }
         ],

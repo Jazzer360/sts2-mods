@@ -451,7 +451,7 @@ internal static class PlayFootprint
 
         /// <summary>
         /// A fact known for every play of the set: the play's owner, type and tags where the hook carries the play (an auto-play spends nothing), and
-        /// that a player's model is never a hit's target in it.
+        /// that a player's model is never a hit's target in it; and how many enemies can be hit, the same all through.
         /// </summary>
         private decimal? Known(HookFactValue fact)
         {
@@ -464,6 +464,8 @@ internal static class PlayFootprint
                     case HookFact.PlayIsAutoPlay: return 1m;
                     case HookFact.PlayEnergySpent or HookFact.PlayStars: return 0m;
                 }
+            // Only a kill changes how many enemies can be hit in such a set (it applies no power), and one whose plays kill is followed in every order again.
+            if (fact.Fact == HookFact.HittableEnemyCount && !_state.AnyEnemyLossNotFollowed()) return _state.Targetable.Count();
             if (fact.Fact == HookFact.TargetIsOwner && Who.IsPlayer(_owner) && OnTheHitsTarget(_hook)) return 0m;
             return null;
         }
