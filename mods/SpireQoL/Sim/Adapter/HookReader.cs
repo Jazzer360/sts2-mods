@@ -1921,7 +1921,7 @@ public static partial class HookReader
                 {
                     When = when, ForecastIgnores = skipped != null, Tells = skipped == null ? null : ReadModels.ForecastTells(_type.Assembly, skipped, _read, moves.NewCards),
                     PowerTold = skipped == null ? null : ReadModels.ForecastPowerTold(_type, skipped, _read),
-                    NotIntoTheDeck = skipped != null && !moves.IntoTheDeck,
+                    NotIntoTheDeck = skipped != null && !moves.IntoTheDeck, About = skipped is { Count: > 0 } ? ReadModels.WhoseEvents(_type, new[] { hook.Name }, _read) : SkipAbout.Anyone,
                     Keeps = keeps is { Count: > 0 } ? keeps : null,
                 };
                 return (new HookProgram(name, new HookStep[] { unknown }), null, null);
@@ -3485,6 +3485,7 @@ public static partial class HookReader
                         {
                             When = Condition(step.Condition), ForecastIgnores = true, Tells = ReadModels.ForecastTells(_type.Assembly, PickCommands(handPick), _read, moves.NewCards),
                             PowerTold = ReadModels.ForecastPowerTold(_type, PickCommands(handPick), _read), NotIntoTheDeck = !moves.IntoTheDeck,
+                            About = ReadModels.WhoseEvents(_type, new[] { _hook }, _read),
                         },
                     };
                 }

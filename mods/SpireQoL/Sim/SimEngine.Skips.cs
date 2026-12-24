@@ -9,12 +9,12 @@ namespace SpireQoL.Sim;
 public static partial class SimEngine
 {
     /// <summary>
-    /// A command a projection went past told <paramref name="tells"/> (SkipListening, decision #867), for <paramref name="owner"/>'s side, from
+    /// A command a projection went past told <paramref name="tells"/> (SkipListening, decision #867), for <paramref name="owner"/>, from
     /// <paramref name="source"/>'s code (<paramref name="powerTold"/>: the power class whose change the power hooks among them are about, its PowerTold,
     /// decision #882; null where none is): every listener on the board that hears one of them, in turn what each sets off, and the first whose code there
     /// may change what a projection follows (or can't be read) leaves the state unknown. A listener that hears only its owner's events (SkipListener.OwnersOnly)
-    /// hears only what its owner's side went past; one that hears only its own changes (OnlyItsOwn), only its own class's, at every hop (decisions #875,
-    /// #882: the source's PowerTold for what the source tells, the listener's for what a listener tells in turn; SkipListening.AnyPower: any class's); one
+    /// hears only what can be about its owner (<paramref name="about"/>, decision #911); one that hears only its own changes (OnlyItsOwn), only its own
+    /// class's, at every hop (decisions #875, #882: the source's PowerTold for what the source tells, the listener's for what a listener tells in turn; SkipListening.AnyPower: any class's); one
     /// that doesn't hear the hand's draw (NotOnTheHandDraw), nothing of
     /// <paramref name="handDraw"/>'s (the players' hand's draw as their turn starts, decision #871). Where the source is a draw of at most
     /// <paramref name="draws"/> cards, a listener whose code there counts down a field once a card drawn (ReadModel.CountdownOf: Cacophony's Cards) and can't
@@ -22,9 +22,10 @@ public static partial class SimEngine
     /// (SimModels.SkipListenersOf, the game's code read: skip-listeners.json). Where the source is a draw (<paramref name="aDraw"/>, the hand's included), a
     /// listener that hears only a card moved into the run's deck (SkipListener.OnlyIntoTheDeck: Book of Five Rings', decision #878) hears none of it, nor
     /// anything of a source, or of a listener's code in turn, whose commands move none there (<paramref name="notIntoTheDeck"/>, NotIntoTheDeck: decision #905).
+    /// A draw is its player's. What a listener tells in turn is about whom its own code there acts on (SkipListener.About), for each creature it's on.
     /// </summary>
     internal static void SkipHeard(SimState state, IReadOnlyList<string>? tells, int owner, string source, string? powerTold, bool handDraw = false, int draws = 0,
-        Func<string, IReadOnlyList<SkipListener>>? listenersOf = null, bool aDraw = false, bool notIntoTheDeck = false)
+        Func<string, IReadOnlyList<SkipListener>>? listenersOf = null, bool aDraw = false, bool notIntoTheDeck = false, SkipAbout about = SkipAbout.Anyone)
     {
         if (!state.ListenersOfSkipsUnknown || state.Unmodelled != null || tells is not { Count: > 0 }) return;
         if (tells.Contains(SkipListening.NotRead))
@@ -33,23 +34,23 @@ public static partial class SimEngine
             return;
         }
         var board = ListenersOnBoard(state);
-        var enemySide = Who.IsEnemy(owner);
         listenersOf ??= SimModels.SkipListenersOf;
         // Each hook with whether the source itself tells it (the hand's draw's own AfterCardDrawn) or a listener does in turn (Iteration's draw, not the hand's),
-        // the power class a power's hook it carries is about (decisions #875, #882: the teller's PowerTold, read from the commands its code calls), and
-        // whether its commands may move a card into a run's deck (decision #905).
+        // the power class a power's hook it carries is about (decisions #875, #882: the teller's PowerTold, read from the commands its code calls),
+        // whether its commands may move a card into a run's deck (decision #905), and whom it can be about (decision #911).
         var intoTheDeck = !(aDraw || handDraw || notIntoTheDeck);
-        var heard = new HashSet<(string Hook, bool FromSource, string? Power, bool IntoTheDeck)>(tells.Select(hook => (hook, true, powerTold, intoTheDeck)));
-        var waiting = new Queue<(string Hook, bool FromSource, string? Power, bool IntoTheDeck)>(heard);
+        var whose = new SkipSubject(aDraw || handDraw ? SkipAbout.ItsOwner : about, owner);
+        var heard = new HashSet<(string Hook, bool FromSource, string? Power, bool IntoTheDeck, SkipSubject Whose)>(tells.Select(hook => (hook, true, powerTold, intoTheDeck, whose)));
+        var waiting = new Queue<(string Hook, bool FromSource, string? Power, bool IntoTheDeck, SkipSubject Whose)>(heard);
         while (waiting.Count > 0)
         {
-            var (hook, fromSource, power, movesIntoTheDeck) = waiting.Dequeue();
+            var (hook, fromSource, power, movesIntoTheDeck, subject) = waiting.Dequeue();
             foreach (var listener in listenersOf(hook))
             {
                 if (listener.OnlyItsOwn && power != listener.Name && power != SkipListening.AnyPower) continue;
                 if (listener.NotOnTheHandDraw && handDraw && fromSource) continue;
                 if (listener.OnlyIntoTheDeck && !movesIntoTheDeck) continue;
-                var owners = board.Where(each => each.Name == listener.Name && (!listener.OwnersOnly || Who.IsEnemy(each.Owner) == enemySide)).Select(each => each.Owner).ToList();
+                var owners = board.Where(each => each.Name == listener.Name && (!listener.OwnersOnly || subject.MayBe(each.Owner))).Select(each => each.Owner).ToList();
                 if (owners.Count == 0) continue;
                 if (listener.Follows || listener.Tells?.Contains(SkipListening.NotRead) == true)
                 {
@@ -58,9 +59,19 @@ public static partial class SimEngine
                     return;
                 }
                 foreach (var next in listener.Tells ?? Array.Empty<string>())
-                    if (heard.Add((next, false, listener.PowerTold, !listener.NotIntoTheDeck))) waiting.Enqueue((next, false, listener.PowerTold, !listener.NotIntoTheDeck));
+                    foreach (var listenersOwner in owners.Distinct())
+                    {
+                        var told = (next, false, listener.PowerTold, !listener.NotIntoTheDeck, new SkipSubject(listener.About, listenersOwner));
+                        if (heard.Add(told)) waiting.Enqueue(told);
+                    }
             }
         }
+    }
+
+    /// <summary>Whom an event a skipped command sets off can be about (decision #911): <paramref name="About"/> of the code of <paramref name="Owner"/>'s that called it.</summary>
+    private readonly record struct SkipSubject(SkipAbout About, int Owner)
+    {
+        public bool MayBe(int creature) => About == SkipAbout.Anyone || creature == Owner || About == SkipAbout.ItsOwnerOrEnemies && Who.IsEnemy(creature);
     }
 
     /// <summary>The hooks Hook.AfterCardDrawn tells once for each card a draw draws (CardPileCmd.Draw's loop, decompile v0.115.0, main the same).</summary>

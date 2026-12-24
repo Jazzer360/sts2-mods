@@ -1238,6 +1238,13 @@ public sealed record UnknownStep(string Why) : HookStep
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool NotIntoTheDeck { get; init; }
 
+    /// <summary>
+    /// Whose events the commands behind its Tells set off (decision #911, read from its code: ReadModels.WhoseEvents), so a listener that acts only on its own
+    /// owner's event (SkipListener.OwnersOnly) hears it only on a creature they can be about.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public SkipAbout About { get; init; }
+
     /// <summary>What it leaves unknown from where it runs (decision #515): the whole simulation (All), or only what reads what its code changes.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public UnknownScope Scope { get; init; }
@@ -2450,6 +2457,13 @@ public sealed record TurnEndGap(string Name, string Why)
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool NotIntoTheDeck { get; init; }
+
+    /// <summary>
+    /// Whose events the commands behind its Tells set off (decision #911, read from its code: ReadModels.WhoseEvents), so a listener that acts only on its own
+    /// owner's event (SkipListener.OwnersOnly) hears it only on a creature they can be about.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public SkipAbout About { get; init; }
 }
 
 /// <summary>
@@ -2496,6 +2510,24 @@ public sealed record TurnStartGap(string Name, string Why)
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool NotIntoTheDeck { get; init; }
+
+    /// <summary>
+    /// Whose events the commands behind its Tells set off (decision #911, read from its code: ReadModels.WhoseEvents), so a listener that acts only on its own
+    /// owner's event (SkipListener.OwnersOnly) hears it only on a creature they can be about.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public SkipAbout About { get; init; }
+}
+
+/// <summary>Whose events a skipped body's commands set off (decision #911: the creatures, players and cards its code can give them).</summary>
+public enum SkipAbout
+{
+    /// <summary>Anyone's: its code reaches another creature or player, or isn't read.</summary>
+    Anyone,
+    /// <summary>Its owner's alone (Blessed Antler's Dazed into its owner's draw pile).</summary>
+    ItsOwner,
+    /// <summary>Its owner's, or an enemy's: the only others its code reaches are its fight's enemies (Rampart's block on each Turret Operator).</summary>
+    ItsOwnerOrEnemies,
 }
 
 /// <summary>
@@ -2512,7 +2544,8 @@ public sealed record SkipListener(string Name, string Hook)
 
     /// <summary>
     /// Every way into its code there tests that the event is its owner's (its leading guard: HookFact.EventIsOwners, TargetIsOwner, CardIsOwners,
-    /// PlayIsOwners, DealerIsOwner): it hears only what a creature of its owner's side goes past.
+    /// PlayIsOwners, DealerIsOwner, DeadIsOwner, ApplierIsOwner, or the creature the hook names compared with its owner: Juggernaut's creature == base.Owner):
+    /// it hears only what can be about its owner (its teller's About, decision #911).
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool OwnersOnly { get; init; }
@@ -2553,6 +2586,13 @@ public sealed record SkipListener(string Name, string Hook)
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool NotIntoTheDeck { get; init; }
+
+    /// <summary>
+    /// Whose events the commands behind its Tells set off (decision #911, read from its code: ReadModels.WhoseEvents), so a listener that acts only on its own
+    /// owner's event (SkipListener.OwnersOnly) hears it only on a creature they can be about.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public SkipAbout About { get; init; }
 }
 
 /// <summary>

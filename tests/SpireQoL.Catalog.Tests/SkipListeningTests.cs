@@ -48,7 +48,17 @@ public class SkipListeningTests
         var feelNoPain = Assert.Single(listening.Listeners, listener => listener.Name == nameof(FeelNoPainPower) && listener.Hook == "AfterCardExhausted");
         Assert.False(feelNoPain.Follows);
         Assert.Contains("AfterBlockGained", feelNoPain.Tells!);
-        Assert.Contains(listening.Listeners, listener => listener.Name == nameof(JuggernautPower) && listener.Hook == "AfterBlockGained" && listener.Follows);
+        // Its creature == base.Owner (decision #911); Necro Mastery's is about its owner's pet (creature.PetOwner), so it isn't its owner's alone.
+        Assert.Contains(listening.Listeners, listener => listener.Name == nameof(JuggernautPower) && listener.Hook == "AfterBlockGained" && listener is { Follows: true, OwnersOnly: true });
+        Assert.Contains(listening.Listeners, listener => listener.Name == nameof(BurrowedPower) && listener.Hook == "AfterBlockBroken" && listener.OwnersOnly);
+        Assert.DoesNotContain(listening.Listeners, listener => listener.Name is nameof(NecroMasteryPower) or nameof(HandDrill) && listener.OwnersOnly);
+        // Whose events each one's own commands set off: Feel No Pain's block its owner's; Beacon of Hope's block and Hammer Time's Forge other players'; Rampart's
+        // block its owner's or an enemy's (CombatState.Enemies).
+        Assert.Equal(SkipAbout.ItsOwner, feelNoPain.About);
+        foreach (var others in new[] { nameof(BeaconOfHopePower), nameof(HammerTimePower) })
+            Assert.Equal(SkipAbout.Anyone, Assert.Single(listening.Listeners, listener => listener.Name == others).About);
+        var starts = BranchCode.Of(path).Reading("turn-start gaps", branchCode => ReadModels.TurnStartGaps(branchCode.Assembly.GetTypes(), branchCode.Read));
+        Assert.Equal(SkipAbout.ItsOwnerOrEnemies, Assert.Single(starts, gap => gap.Name == nameof(RampartPower)).About);
         // A temporary power's AfterPowerAmountChanged acts only on its own change (power == this).
         Assert.Contains(listening.Listeners, listener => listener.Name == nameof(AnticipatePower) && listener.Hook == "AfterPowerAmountChanged" && listener.OnlyItsOwn);
         // A relic acting only on a card moved into its owner's deck (card.Pile.Type == PileType.Deck, under an early return or not: decision #878).

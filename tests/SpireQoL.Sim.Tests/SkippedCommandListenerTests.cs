@@ -224,6 +224,62 @@ public class SkippedCommandListenerTests
         Assert.NotNull(SimEngine.Project(state, Jabs, listenersOfSkipsUnknown: true).Of(turn: 0, enemyId: 0, move: "JAB")!.Unknown);
     }
 
+    private static string? AuditedUnknown(SimState state) => SimEngine.Project(state, Jabs, listenersOfSkipsUnknown: true).Of(turn: 0, enemyId: 0, move: "JAB")!.Unknown;
+
+    [Fact]
+    public void RampartsBlockOnTheTurretsIsntYourJuggernauts()
+    {
+        // RampartPower.AfterSideTurnStart gives each Turret Operator block; JuggernautPower.AfterBlockGained acts only where `creature == base.Owner` (decision #911).
+        var state = Fight();
+        state.Enemies[0].Powers = PowerSet.Empty.With(PowerId.Rampart, amount: 25);
+        state.You.Powers = PowerSet.Empty.With(PowerId.Juggernaut, amount: 5);
+        Assert.Null(AuditedUnknown(state));
+        // An enemy's own would hear it.
+        state.Enemies[0].Powers = state.Enemies[0].Powers.With(PowerId.Juggernaut, amount: 5);
+        Assert.Contains($"{PowerId.Juggernaut.Name} hears AfterBlockGained", AuditedUnknown(state), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WhatATeammatesRelicMakesIsTheirsAlone()
+    {
+        // BlessedAntler.BeforeHandDraw makes Dazed into its owner's draw pile; Smokestack hits every enemy for a Status its own owner makes (decision #911).
+        static SimState Antler(bool yours)
+        {
+            var state = Fight();
+            state.TurnNumber = state.RoundNumber = 3;
+            state.Teammates.Add(new SimPlayer { Hp = 60, MaxHp = 60 });
+            state.Teammates[0].Relics = RelicSet.Empty.With(RelicId.BlessedAntler, 0);
+            var holder = yours ? state.You : state.Teammates[0];
+            holder.Powers = PowerSet.Empty.With(PowerId.Smokestack, amount: 5);
+            return state;
+        }
+        Assert.Null(AuditedUnknown(Antler(yours: true)));
+        Assert.Contains($"{PowerId.Smokestack.Name} hears AfterCardGeneratedForCombat", AuditedUnknown(Antler(yours: false)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WhatAListenerSetsOffInTurnIsAboutItsOwnOwner()
+    {
+        // Your exhaust's block (Feel No Pain, on you) isn't your teammate's Juggernaut's; a teller that may act on anyone (SkipAbout.Anyone) is heard by both.
+        static SimState Exhausted(SkipAbout inTurn)
+        {
+            var state = Board();
+            state.You.Relics = RelicSet.Empty;
+            state.You.Powers = PowerSet.Empty.With(PowerId.FeelNoPain, amount: 3);
+            state.Teammates.Add(new SimPlayer { Hp = 60, MaxHp = 60, Powers = PowerSet.Empty.With(PowerId.Juggernaut, amount: 5) });
+            SimEngine.SkipHeard(state, new[] { "AfterCardExhausted" }, Who.You, "a skipped exhaust", powerTold: null, about: SkipAbout.ItsOwner, listenersOf: hook => hook switch
+            {
+                "AfterCardExhausted" => new[] { new SkipListener(PowerId.FeelNoPain.Name, hook) { OwnersOnly = true, Tells = new[] { "AfterBlockGained" }, About = inTurn } },
+                "AfterBlockGained" => new[] { new SkipListener(PowerId.Juggernaut.Name, hook) { OwnersOnly = true, Follows = true } },
+                _ => Array.Empty<SkipListener>(),
+            });
+            return state;
+        }
+        Assert.Null(Exhausted(SkipAbout.ItsOwner).Unmodelled);
+        Assert.Null(Exhausted(SkipAbout.ItsOwnerOrEnemies).Unmodelled);
+        Assert.NotNull(Exhausted(SkipAbout.Anyone).Unmodelled);
+    }
+
     /// <summary>Cacophony on you with <paramref name="cardsLeft"/> draws to its hit (its one copy's Cards), or none stored (a new one's 33).</summary>
     private static SimState WithCacophony(SimState state, int? cardsLeft, int copy = 1)
     {

@@ -114,7 +114,7 @@ public static partial class SimEngine
         }
         state.PowersAsTurnStarted = PowersAsTheyStand(state);
         YourTurnStartGaps(state);
-        TurnsSkippedCodeHeard(state, (name, enemyOwner) => SimModels.YourTurnStartSkipped(name, enemyOwner) is { } gap ? (gap.Tells, gap.PowerTold, gap.NotIntoTheDeck) : null, "turn's-start code");
+        TurnsSkippedCodeHeard(state, (name, enemyOwner) => SimModels.YourTurnStartSkipped(name, enemyOwner) is { } gap ? (gap.Tells, gap.PowerTold, gap.NotIntoTheDeck, gap.About) : null, "turn's-start code");
     }
 
     /// <summary>
@@ -173,12 +173,12 @@ public static partial class SimEngine
     /// isn't gone past for an owner of that kind; decision #308): what its commands set off, a listener on the board may hear (SkipHeard, decision #867).
     /// The players' powers, relics and pets' powers, and each living enemy's powers.
     /// </summary>
-    private static void TurnsSkippedCodeHeard(SimState state, Func<string, bool, (IReadOnlyList<string>? Tells, string? PowerTold, bool NotIntoTheDeck)?> skipped, string what)
+    private static void TurnsSkippedCodeHeard(SimState state, Func<string, bool, (IReadOnlyList<string>? Tells, string? PowerTold, bool NotIntoTheDeck, SkipAbout About)?> skipped, string what)
     {
         if (!state.ListenersOfSkipsUnknown) return;
         void Heard(string name, int owner)
         {
-            if (skipped(name, Who.IsEnemy(owner)) is { Tells: { } tells } gap) SkipHeard(state, tells, owner, $"{name}'s {what}", gap.PowerTold, notIntoTheDeck: gap.NotIntoTheDeck);
+            if (skipped(name, Who.IsEnemy(owner)) is { Tells: { } tells } gap) SkipHeard(state, tells, owner, $"{name}'s {what}", gap.PowerTold, notIntoTheDeck: gap.NotIntoTheDeck, about: gap.About);
         }
         foreach (var id in state.PlayerIds)
         {

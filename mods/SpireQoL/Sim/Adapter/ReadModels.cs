@@ -422,6 +422,7 @@ public static partial class ReadModels
             {
                 ActsForAnEnemy = forEnemy, ActsForAPlayer = forPlayer, ForecastIgnores = skipped != null, Tells = skipped == null ? null : ForecastTells(type.Assembly, skipped, read, moves.NewCards),
                 PowerTold = skipped == null ? null : ForecastPowerTold(type, skipped, read), NotIntoTheDeck = skipped != null && !moves.IntoTheDeck,
+                About = skipped is { Count: > 0 } ? WhoseEvents(type, acting, read) : SkipAbout.Anyone,
             });
         }
         return gaps;
@@ -498,6 +499,7 @@ public static partial class ReadModels
             {
                 ActsForAnEnemy = forEnemy, ActsForAPlayer = forPlayer, ForecastIgnores = skipped != null, Tells = skipped == null ? null : ForecastTells(type.Assembly, skipped, read, moves.NewCards),
                 PowerTold = skipped == null ? null : ForecastPowerTold(type, skipped, read), NotIntoTheDeck = skipped != null && !moves.IntoTheDeck,
+                About = skipped is { Count: > 0 } ? WhoseEvents(type, acting, read) : SkipAbout.Anyone,
             });
         }
         return gaps;

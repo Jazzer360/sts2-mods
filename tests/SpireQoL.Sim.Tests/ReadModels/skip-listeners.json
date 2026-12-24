@@ -22,6 +22,7 @@
     {
       "Name": "BeaconOfHopePower",
       "Hook": "AfterBlockGained",
+      "OwnersOnly": true,
       "Tells": [
         "AfterBlockGained",
         "AfterModifyingBlockAmount",
@@ -32,7 +33,8 @@
     {
       "Name": "JuggernautPower",
       "Hook": "AfterBlockGained",
-      "Follows": true
+      "Follows": true,
+      "OwnersOnly": true
     },
     {
       "Name": "BingBong",
@@ -52,7 +54,8 @@
       "OnlyIntoTheDeck": true,
       "Tells": [
         "AfterCurrentHpChanged"
-      ]
+      ],
+      "About": "ItsOwner"
     },
     {
       "Name": "DarkstonePeriapt",
@@ -71,7 +74,8 @@
       "Tells": [
         "AfterGoldGained",
         "AfterModifyingGoldGained"
-      ]
+      ],
+      "About": "ItsOwner"
     },
     {
       "Name": "Tingsha",
@@ -88,7 +92,8 @@
         "AfterModifyingBlockAmount",
         "BeforeBlockGained"
       ],
-      "NotIntoTheDeck": true
+      "NotIntoTheDeck": true,
+      "About": "ItsOwner"
     },
     {
       "Name": "AutomationPower",
@@ -97,7 +102,8 @@
       "Tells": [
         "AfterModifyingEnergyGain"
       ],
-      "NotIntoTheDeck": true
+      "NotIntoTheDeck": true,
+      "About": "ItsOwner"
     },
     {
       "Name": "CacophonyPower",
@@ -136,7 +142,8 @@
         "AfterPreventingDraw",
         "AfterShuffle"
       ],
-      "NotIntoTheDeck": true
+      "NotIntoTheDeck": true,
+      "About": "ItsOwner"
     },
     {
       "Name": "SpeedsterPower",
@@ -167,7 +174,8 @@
         "AfterCardEnteredCombat",
         "AfterCardGeneratedForCombat"
       ],
-      "NotIntoTheDeck": true
+      "NotIntoTheDeck": true,
+      "About": "ItsOwner"
     },
     {
       "Name": "CharonsAshes",
@@ -187,7 +195,8 @@
         "AfterPreventingDraw",
         "AfterShuffle"
       ],
-      "NotIntoTheDeck": true
+      "NotIntoTheDeck": true,
+      "About": "ItsOwner"
     },
     {
       "Name": "FeelNoPainPower",
@@ -198,7 +207,8 @@
         "AfterModifyingBlockAmount",
         "BeforeBlockGained"
       ],
-      "NotIntoTheDeck": true
+      "NotIntoTheDeck": true,
+      "About": "ItsOwner"
     },
     {
       "Name": "ForgottenSoul",
@@ -218,7 +228,8 @@
         "AfterPreventingDraw",
         "AfterShuffle"
       ],
-      "NotIntoTheDeck": true
+      "NotIntoTheDeck": true,
+      "About": "ItsOwner"
     },
     {
       "Name": "AllIsWellPower",
@@ -229,7 +240,8 @@
         "AfterModifyingBlockAmount",
         "BeforeBlockGained"
       ],
-      "NotIntoTheDeck": true
+      "NotIntoTheDeck": true,
+      "About": "ItsOwner"
     },
     {
       "Name": "ArsenalPower",
@@ -252,7 +264,8 @@
         "AfterModifyingBlockAmount",
         "BeforeBlockGained"
       ],
-      "NotIntoTheDeck": true
+      "NotIntoTheDeck": true,
+      "About": "ItsOwner"
     },
     {
       "Name": "Regalite",
@@ -263,7 +276,8 @@
         "AfterModifyingBlockAmount",
         "BeforeBlockGained"
       ],
-      "NotIntoTheDeck": true
+      "NotIntoTheDeck": true,
+      "About": "ItsOwner"
     },
     {
       "Name": "SmokestackPower",
@@ -337,7 +351,8 @@
     {
       "Name": "ExplosivePower",
       "Hook": "AfterDeath",
-      "Follows": true
+      "Follows": true,
+      "OwnersOnly": true
     },
     {
       "Name": "GremlinHorn",
@@ -361,27 +376,32 @@
     {
       "Name": "IllusionPower",
       "Hook": "AfterDeath",
-      "Follows": true
+      "Follows": true,
+      "OwnersOnly": true
     },
     {
       "Name": "ImpaledPower",
       "Hook": "AfterDeath",
-      "Follows": true
+      "Follows": true,
+      "OwnersOnly": true
     },
     {
       "Name": "InfestedPower",
       "Hook": "AfterDeath",
-      "Follows": true
+      "Follows": true,
+      "OwnersOnly": true
     },
     {
       "Name": "PossessSpeedPower",
       "Hook": "AfterDeath",
-      "Follows": true
+      "Follows": true,
+      "OwnersOnly": true
     },
     {
       "Name": "PossessStrengthPower",
       "Hook": "AfterDeath",
-      "Follows": true
+      "Follows": true,
+      "OwnersOnly": true
     },
     {
       "Name": "Queen",
@@ -396,7 +416,8 @@
     {
       "Name": "ReattachPower",
       "Hook": "AfterDeath",
-      "Follows": true
+      "Follows": true,
+      "OwnersOnly": true
     },
     {
       "Name": "ShrinkPower",
@@ -406,12 +427,14 @@
     {
       "Name": "StockPower",
       "Hook": "AfterDeath",
-      "Follows": true
+      "Follows": true,
+      "OwnersOnly": true
     },
     {
       "Name": "SurprisePower",
       "Hook": "AfterDeath",
-      "Follows": true
+      "Follows": true,
+      "OwnersOnly": true
     },
     {
       "Name": "SurroundedPower",
@@ -449,7 +472,8 @@
         "BeforePowerAmountChanged"
       ],
       "PowerTold": "ArtifactPower",
-      "NotIntoTheDeck": true
+      "NotIntoTheDeck": true,
+      "About": "ItsOwner"
     },
     {
       "Name": "BeltBuckle",
@@ -589,6 +613,7 @@
     {
       "Name": "ShroudPower",
       "Hook": "AfterPowerAmountChanged",
+      "OwnersOnly": true,
       "Tells": [
         "AfterBlockGained",
         "AfterModifyingBlockAmount",
@@ -599,7 +624,8 @@
     {
       "Name": "SleightOfFleshPower",
       "Hook": "AfterPowerAmountChanged",
-      "Follows": true
+      "Follows": true,
+      "OwnersOnly": true
     },
     {
       "Name": "SpeedPotionPower",
@@ -616,6 +642,7 @@
     {
       "Name": "ViciousPower",
       "Hook": "AfterPowerAmountChanged",
+      "OwnersOnly": true,
       "Tells": [
         "AfterCardChangedPiles",
         "AfterCardChangedPilesLate",
@@ -644,7 +671,8 @@
         "AfterCardEnteredCombat",
         "AfterCardGeneratedForCombat"
       ],
-      "NotIntoTheDeck": true
+      "NotIntoTheDeck": true,
+      "About": "ItsOwner"
     },
     {
       "Name": "StratagemPower",
@@ -655,7 +683,8 @@
         "AfterCardChangedPilesLate",
         "AfterCardEnteredCombat"
       ],
-      "NotIntoTheDeck": true
+      "NotIntoTheDeck": true,
+      "About": "ItsOwner"
     },
     {
       "Name": "TheAbacus",
@@ -666,7 +695,8 @@
         "AfterModifyingBlockAmount",
         "BeforeBlockGained"
       ],
-      "NotIntoTheDeck": true
+      "NotIntoTheDeck": true,
+      "About": "ItsOwner"
     },
     {
       "Name": "WhittlingKnife",

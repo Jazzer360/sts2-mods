@@ -399,26 +399,148 @@ public static partial class ReadModels
     {
         var commands = ForecastCommands(type, new[] { hook }, read);
         var moves = MovesIn(type, new[] { hook }, read);
-        HookValue? guard;
-        try { guard = HookReader.Guard(type, hook, read); }
-        catch { guard = null; }
-        var facts = new HashSet<HookFact>();
-        var refused = new HashSet<HookFact>();
-        if (guard != null) RequiredFacts(guard, facts, refused);
+        var (facts, refused, itsOwners) = GuardFacts(type, hook, read);
         return new SkipListener(type.Name, hook)
         {
             Follows = commands == null,
-            OwnersOnly = facts.Overlaps(OwnersFacts),
+            OwnersOnly = itsOwners,
             OnlyItsOwn = facts.Contains(HookFact.PowerIsThis),
             NotOnTheHandDraw = refused.Contains(HookFact.HandDraw),
             OnlyIntoTheDeck = facts.Contains(HookFact.MovedIntoTheDeck),
             Tells = commands == null ? null : ForecastTells(type.Assembly, commands, read, moves.NewCards),
             PowerTold = commands == null ? null : ForecastPowerTold(type, commands, read), NotIntoTheDeck = commands is { Count: > 0 } && !moves.IntoTheDeck,
+            About = commands is { Count: > 0 } ? WhoseEvents(type, new[] { hook }, read) : SkipAbout.Anyone,
         };
     }
 
-    /// <summary>The tests of a guard that say the event is its owner's: the card's, the play's, the target's or the dealer's.</summary>
-    private static readonly HookFact[] OwnersFacts = { HookFact.EventIsOwners, HookFact.TargetIsOwner, HookFact.CardIsOwners, HookFact.PlayIsOwners, HookFact.DealerIsOwner };
+    /// <summary>
+    /// What every way into <paramref name="type"/>'s code as it hears <paramref name="hook"/> tests, read from its leading guard: the facts it needs and the
+    /// ones it needs not to hold, and whether one says the event is its owner's (OwnersFacts, or the creature the hook names compared with the owner:
+    /// Juggernaut's creature == base.Owner, decision #911). None where the guard isn't read.
+    /// </summary>
+    private static (HashSet<HookFact> Facts, HashSet<HookFact> Refused, bool ItsOwners) GuardFacts(Type type, string hook, Func<MethodBase, List<CodeOp>> read)
+    {
+        HookValue? guard;
+        try { guard = HookReader.Guard(type, hook, read); }
+        catch { guard = null; }
+        var facts = new HashSet<HookFact>();
+        var refused = new HashSet<HookFact>();
+        if (guard == null) return (facts, refused, ItsOwners: false);
+        RequiredFacts(guard, facts, refused);
+        return (facts, refused, facts.Overlaps(OwnersFacts) || Conjuncts(guard).Any(ComparesTheEventsCreatureWithItsOwner));
+    }
+
+    /// <summary>A test that the creature a hook's event happened to (its creature or target, the one that died, the one a power landed on) is the model's owner.</summary>
+    private static bool ComparesTheEventsCreatureWithItsOwner(HookValue test) =>
+        Unwrapped(test) is HookFactValue { Fact: HookFact.SameCreature, Creature: { } one, Other: { } two }
+        && (one == ItsOwner && EventsCreatures.Contains(two) || two == ItsOwner && EventsCreatures.Contains(one));
+
+    private static readonly HookCreature ItsOwner = new(HookWho.Owner);
+
+    /// <summary>The creature itself, not its pet's owner (Necro Mastery's, about the pet).</summary>
+    private static readonly HookCreature[] EventsCreatures = { new(HookWho.Asked), new(HookWho.Target), new(HookWho.Dead), new(HookWho.PowerOwner) };
+
+    /// <summary>
+    /// Whose events the commands of <paramref name="type"/>'s code in <paramref name="hooks"/> set off (decision #911): its owner's alone where, over every body it
+    /// runs there (as MovesIn reads them), nothing yields another creature or player (a side's, a target, an applier, a pet), a card but a new one or one of a
+    /// pile, or another power; its owner's or an enemy's where the only others are its fight's enemies (Rampart's). The hook's own player and card count as its
+    /// owner's where its guard says the event is its owner's. A command on a creature other than its block or a heal may reach another (a pet taking a hit), so
+    /// its events may be anyone's, as may those of code that can't be read.
+    /// </summary>
+    internal static SkipAbout WhoseEvents(Type type, IEnumerable<string> hooks, Func<MethodBase, List<CodeOp>> read)
+    {
+        var seen = new HashSet<MethodBase>();
+        var given = new HashSet<string>(StringComparer.Ordinal); // the hook's own parameters
+        var enemies = false; // it gets its fight's enemies
+        bool Own(MethodBase method, bool eventIsOwners, int depth)
+        {
+            if (!seen.Add(method)) return true;
+            if (depth > 4) return false;
+            List<CodeOp> code;
+            try { code = read(ProgramReader.BodyOf(method)); }
+            catch { return false; }
+            var getsEnemies = code.Any(instruction => IsTheEnemies(instruction.Member));
+            enemies |= getsEnemies;
+            // The hook's own parameters, where its body isn't async (an async one's are its state machine's fields, read below). A method it calls, or a lambda,
+            // takes what the members read give.
+            if (depth == 0 && ProgramReader.BodyOf(method) == method && method.GetParameters().Any(parameter => IsAnothers(parameter.ParameterType.Name, eventIsOwners))) return false;
+            foreach (var instruction in code)
+            {
+                if (instruction.Member is not { Kind: CodeMemberKind.Method or CodeMemberKind.Field } member) continue;
+                if (member.Kind == CodeMemberKind.Method && ProgramReader.IsCommand(member))
+                {
+                    if (member.DeclaringType == "CreatureCmd" && member.Name is not ("GainBlock" or "LoseBlock" or "Heal")) return false;
+                    continue;
+                }
+                if (IsTheEnemies(member) || getsEnemies && LooksThroughCreatures(member)) continue;
+                if (YieldsAnother(member, eventIsOwners, given)) return false;
+                if (member.Kind != CodeMemberKind.Method) continue;
+                if (ModelHelper(type, member) is { } helper)
+                {
+                    if (!Own(helper, eventIsOwners: true, depth + 1)) return false; // given its owner's, as every value here is
+                }
+                else foreach (var own in OwnMethods(type, member).ToList())
+                    if (!Own(own, eventIsOwners, depth + 1)) return false;
+            }
+            return true;
+        }
+        var any = false;
+        foreach (var hook in hooks)
+            foreach (var method in HookReader.RunHooks(type).Where(method => method.Name == hook))
+            {
+                any = true;
+                given = method.GetParameters().Select(parameter => parameter.Name ?? "").ToHashSet(StringComparer.Ordinal);
+                if (!Own(method, GuardFacts(type, hook, read).ItsOwners, depth: 0)) return SkipAbout.Anyone;
+            }
+        return !any ? SkipAbout.Anyone : enemies ? SkipAbout.ItsOwnerOrEnemies : SkipAbout.ItsOwner;
+    }
+
+    /// <summary>The fight's enemies (CombatState.Enemies, HittableEnemies).</summary>
+    private static bool IsTheEnemies(CodeMember? member) => member is { DeclaringType: "ICombatState" or "CombatState", Name: "get_Enemies" or "get_HittableEnemies" };
+
+    /// <summary>
+    /// A list of creatures looked through outside the game's own code (Linq's Where, an enumerator's Current): in a body that gets the enemies and no other list of
+    /// creatures (YieldsAnother has no way to one), theirs.
+    /// </summary>
+    private static bool LooksThroughCreatures(CodeMember member) =>
+        !member.Namespace.StartsWith("MegaCrit", StringComparison.Ordinal) && !member.DeclaringType.StartsWith('<') && !member.TypeArguments.Concat(member.GenericArguments).Contains("Player");
+
+    /// <summary>
+    /// Whether a hook's parameter of this type may be, or hold, a creature, player, card or power not its model's owner's: a creature or a power always may (the
+    /// target of its owner's hit), a player, card or play where the event isn't its owner's.
+    /// </summary>
+    private static bool IsAnothers(string valueType, bool eventIsOwners) =>
+        valueType is "Creature" or "PowerModel" or "DamageResult" or "PotionModel" or "OrbModel" || !eventIsOwners && valueType is "Player" or "CardModel" or "CardPlay";
+
+    /// <summary>
+    /// Whether <paramref name="member"/> may yield a creature, player, card or power that isn't its model's owner's: anything of those types but its owner, that
+    /// owner's player or creature, a card made (CreateCard) and one of a pile's; a creature, a model or a list of a fight's or a run's, but a card made; a list of
+    /// creatures or players looked through (but for whether it holds one, or how many). The hook's own player and card (<paramref name="given"/>: its parameters) unless
+    /// <paramref name="eventIsOwners"/>.
+    /// </summary>
+    private static bool YieldsAnother(CodeMember member, bool eventIsOwners, IReadOnlySet<string> given)
+    {
+        if (member.Kind == CodeMemberKind.Method && member.Name is not ("Contains" or "get_Count") && member.TypeArguments.Concat(member.GenericArguments).Any(argument => argument is "Creature" or "Player")) return true;
+        if (member.DeclaringType is "ICombatState" or "CombatState" or "IRunState" or "RunState" or "CombatManager" or "LocalContext" or "CombatHistory")
+            return member.Name is not ("CreateCard" or "get_PlayersTakingExtraTurn") && (member.ValueType.Contains('`') || member.ValueType.EndsWith("[]", StringComparison.Ordinal)
+                || member.ValueType is "Creature" or "Player" or "CardModel" or "PowerModel" or "AbstractModel" or "MonsterModel" or "EncounterModel" or "CombatHistory");
+        // What the compiler keeps of the hook's parameters and the body's locals: the locals hold what the members read give, each looked at here.
+        if (member.DeclaringType.StartsWith('<'))
+            return member.Kind == CodeMemberKind.Field && given.Contains(member.Name) && IsAnothers(member.ValueType, eventIsOwners);
+        // An item of a list (Linq's, an enumerator's, a pick of one: a generic method of cards): the list came from a member looked at.
+        if (member.ValueType == "CardModel" && !member.Namespace.StartsWith("MegaCrit", StringComparison.Ordinal) || member.GenericArguments.Contains("CardModel")) return false;
+        return member.ValueType switch
+        {
+            "Creature" => member is not { Name: "get_Owner", DeclaringType: "PowerModel" } and not { Name: "get_Creature", DeclaringType: "Player" },
+            "Player" => member is not { Name: "get_Owner", DeclaringType: "RelicModel" } and not { Name: "get_Player", DeclaringType: "Creature" } && !(eventIsOwners && member is { Name: "get_Owner", DeclaringType: "CardModel" }),
+            "CardModel" => member.Kind == CodeMemberKind.Field || member is not { Name: "CreateCard" or "CreateClone" or "ToMutable" } and not { DeclaringType: "CardFactory" or "CardPile" },
+            "PowerModel" or "CardPlay" or "DamageResult" or "PotionModel" or "OrbModel" => true,
+            _ => false,
+        };
+    }
+
+    /// <summary>The tests of a guard that say the event is its owner's: the card's, the play's, the target's, the dealer's, the applier's or the one that died.</summary>
+    private static readonly HookFact[] OwnersFacts = { HookFact.EventIsOwners, HookFact.TargetIsOwner, HookFact.CardIsOwners, HookFact.PlayIsOwners, HookFact.DealerIsOwner, HookFact.ApplierIsOwner, HookFact.DeadIsOwner };
 
     /// <summary>
     /// The facts a guard needs to hold (<paramref name="facts"/>: each one tested as it stands in the conjunction of its tests) and the ones it needs not to

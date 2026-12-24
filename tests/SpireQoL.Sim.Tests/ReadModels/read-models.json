@@ -2880,7 +2880,8 @@
             "Why": "Bellows\u0027s AfterPlayerTurnStart isn\u0027t read (gap: upgrades GetPile(2, this.Owner).Cards, not the card played)",
             "ForecastIgnores": true,
             "Tells": [],
-            "NotIntoTheDeck": true
+            "NotIntoTheDeck": true,
+            "About": "ItsOwner"
           }
         ]
       }
@@ -3313,7 +3314,8 @@
               "AfterCardEnteredCombat",
               "AfterCardGeneratedForCombat"
             ],
-            "NotIntoTheDeck": true
+            "NotIntoTheDeck": true,
+            "About": "ItsOwner"
           }
         ]
       }
@@ -3481,7 +3483,8 @@
               "AfterCardEnteredCombat",
               "AfterCardGeneratedForCombat"
             ],
-            "NotIntoTheDeck": true
+            "NotIntoTheDeck": true,
+            "About": "ItsOwner"
           }
         ]
       }
@@ -3876,7 +3879,8 @@
             "Why": "BoneTea\u0027s AfterPlayerTurnStart isn\u0027t read (gap: a loop)",
             "ForecastIgnores": true,
             "Tells": [],
-            "NotIntoTheDeck": true
+            "NotIntoTheDeck": true,
+            "About": "ItsOwner"
           }
         ]
       }
@@ -12735,7 +12739,8 @@
               "AfterCardChangedPilesLate",
               "AfterCardEnteredCombat",
               "AfterCardGeneratedForCombat"
-            ]
+            ],
+            "About": "ItsOwner"
           }
         ]
       }
@@ -13175,6 +13180,7 @@
               "AfterCardGeneratedForCombat"
             ],
             "NotIntoTheDeck": true,
+            "About": "ItsOwner",
             "Keeps": [
               {
                 "$kind": "HookField",
@@ -13464,7 +13470,8 @@
               "AfterCardChangedPilesLate",
               "AfterCardEnteredCombat",
               "AfterCardGeneratedForCombat"
-            ]
+            ],
+            "About": "ItsOwner"
           }
         ]
       }
@@ -14862,6 +14869,7 @@
               "AfterForge"
             ],
             "NotIntoTheDeck": true,
+            "About": "ItsOwner",
             "When": {
               "$kind": "HookFactValue",
               "Fact": "TakesPart"
@@ -16090,7 +16098,8 @@
               "AfterCardEnteredCombat",
               "AfterShuffle"
             ],
-            "NotIntoTheDeck": true
+            "NotIntoTheDeck": true,
+            "About": "ItsOwner"
           }
         ]
       }
@@ -17411,7 +17420,8 @@
               "AfterCardEnteredCombat",
               "AfterCardGeneratedForCombat"
             ],
-            "NotIntoTheDeck": true
+            "NotIntoTheDeck": true,
+            "About": "ItsOwner"
           }
         ]
       }
@@ -17726,7 +17736,8 @@
               "AfterPreventingDraw",
               "AfterShuffle",
               "BeforeCardAutoPlayed"
-            ]
+            ],
+            "About": "ItsOwner"
           }
         ]
       }
@@ -23068,7 +23079,8 @@
               "AfterCardChangedPiles",
               "AfterCardChangedPilesLate"
             ],
-            "NotIntoTheDeck": true
+            "NotIntoTheDeck": true,
+            "About": "ItsOwner"
           }
         ]
       }
@@ -37270,6 +37282,7 @@
               "AfterCardChangedPilesLate"
             ],
             "NotIntoTheDeck": true,
+            "About": "ItsOwner",
             "When": {
               "$kind": "HookFactValue",
               "Fact": "TakesPart"
@@ -42027,6 +42040,7 @@
               "AfterModifyingEnergyGain"
             ],
             "NotIntoTheDeck": true,
+            "About": "ItsOwner",
             "When": {
               "$kind": "HookFactValue",
               "Fact": "TakesPart"
@@ -42162,7 +42176,8 @@
               "AfterCardEnteredCombat",
               "AfterCardGeneratedForCombat"
             ],
-            "NotIntoTheDeck": true
+            "NotIntoTheDeck": true,
+            "About": "ItsOwner"
           }
         ]
       }
@@ -45723,7 +45738,8 @@
             "Tells": [
               "AfterStarsGained"
             ],
-            "NotIntoTheDeck": true
+            "NotIntoTheDeck": true,
+            "About": "ItsOwner"
           }
         ]
       }
@@ -51592,6 +51608,7 @@
               "AfterCardExhausted"
             ],
             "NotIntoTheDeck": true,
+            "About": "ItsOwner",
             "When": {
               "$kind": "HookBound",
               "Name": "Test"
@@ -51727,7 +51744,8 @@
               "AfterPreventingDraw",
               "AfterShuffle",
               "BeforeCardAutoPlayed"
-            ]
+            ],
+            "About": "ItsOwner"
           }
         ]
       }
@@ -52786,6 +52804,7 @@
               "AfterCardExhausted"
             ],
             "NotIntoTheDeck": true,
+            "About": "ItsOwner",
             "When": {
               "$kind": "HookTest",
               "At": "\u003CAfterPlayerTurnStart\u003Ed__7.MoveNext:0029",

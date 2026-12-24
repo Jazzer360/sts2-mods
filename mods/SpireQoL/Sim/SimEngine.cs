@@ -3836,7 +3836,7 @@ public static partial class SimEngine
             branch.TheirTurnEndKeptApart = branch.Unmodelled == null;
             branch.SideEnding = TurnSide.Enemies; // the side its hooks are told is ending, and whose creatures take part
             TheirTurnEndGaps(branch);
-            if (branch.Forecasting) TurnsSkippedCodeHeard(branch, (name, enemyOwner) => SimModels.TheirTurnEndSkipped(name, enemyOwner) is { } gap ? (gap.Tells, gap.PowerTold, gap.NotIntoTheDeck) : null, "turn's-end code");
+            if (branch.Forecasting) TurnsSkippedCodeHeard(branch, (name, enemyOwner) => SimModels.TheirTurnEndSkipped(name, enemyOwner) is { } gap ? (gap.Tells, gap.PowerTold, gap.NotIntoTheDeck, gap.About) : null, "turn's-end code");
         }
         EnemyTurnEndSteps(branches);
         foreach (var branch in branches.States)

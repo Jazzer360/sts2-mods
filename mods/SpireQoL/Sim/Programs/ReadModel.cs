@@ -2934,9 +2934,10 @@ public sealed class ReadModel : SimModel
                 var source = skipped.Why;
                 var powerTold = skipped.PowerTold;
                 var notIntoTheDeck = skipped.NotIntoTheDeck;
+                var about = skipped.About;
                 return args =>
                 {
-                    SimEngine.SkipHeard(args.State, tells, args.Owner, source, powerTold, notIntoTheDeck: notIntoTheDeck);
+                    SimEngine.SkipHeard(args.State, tells, args.Owner, source, powerTold, notIntoTheDeck: notIntoTheDeck, about: about);
                     return One(args.State);
                 };
             }

@@ -8,7 +8,8 @@
       "AfterCardChangedPiles",
       "AfterCardChangedPilesLate"
     ],
-    "NotIntoTheDeck": true
+    "NotIntoTheDeck": true,
+    "About": "ItsOwner"
   },
   {
     "Name": "CoolantPower",
@@ -20,7 +21,8 @@
       "AfterModifyingBlockAmount",
       "BeforeBlockGained"
     ],
-    "NotIntoTheDeck": true
+    "NotIntoTheDeck": true,
+    "About": "ItsOwner"
   },
   {
     "Name": "FurnacePower",
@@ -34,7 +36,8 @@
       "AfterCardGeneratedForCombat",
       "AfterForge"
     ],
-    "NotIntoTheDeck": true
+    "NotIntoTheDeck": true,
+    "About": "ItsOwner"
   },
   {
     "Name": "RampartPower",
@@ -47,6 +50,7 @@
       "AfterModifyingBlockAmount",
       "BeforeBlockGained"
     ],
-    "NotIntoTheDeck": true
+    "NotIntoTheDeck": true,
+    "About": "ItsOwnerOrEnemies"
   }
 ]
