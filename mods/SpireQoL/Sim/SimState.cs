@@ -2320,10 +2320,23 @@ public sealed class SimState
     }
 
     /// <summary>
-    /// Whether an enemy at <paramref name="hp"/> loses <paramref name="loss"/>: anywhere but a projection, and in one where it's followed. One it doesn't
-    /// lose is kept as a loss not followed (decision #848: SimEnemy.LosesUnfollowed, by the caller, on the enemy it holds).
+    /// The enemies whose death before your next turn is certain, as a projection found it (decision #909: SimEngine.CertainDeaths): their deaths are
+    /// followed there, with what each sets off. Null: none, every loss that would kill kept as one not followed. Shared by the branches, never changed.
     /// </summary>
-    internal bool EnemyLoses(int hp, int loss) => !Forecasting || FollowsEnemyHp && hp > loss;
+    internal IReadOnlySet<int>? DiesForCertain;
+
+    /// <summary>
+    /// A projection follows this enemy's death where it comes (decision #909): one certain to come (<see cref="DiesForCertain"/>), while the enemies' HP is
+    /// followed, unless a loss it didn't follow may have killed it already, as then when it died isn't known.
+    /// </summary>
+    internal bool FollowsDeathOf(SimEnemy enemy) => FollowsEnemyHp && DiesForCertain is { } certain && certain.Contains(enemy.Id) && !enemy.MayHaveDiedUnfollowed;
+
+    /// <summary>
+    /// Whether <paramref name="enemy"/> loses <paramref name="loss"/> HP: anywhere but a projection, and in one where it's followed (a loss that kills only
+    /// where its death is: FollowsDeathOf). One it doesn't lose is kept as a loss not followed (decision #848: SimEnemy.LosesUnfollowed, by the caller, on
+    /// the enemy it holds).
+    /// </summary>
+    internal bool EnemyLoses(SimEnemy enemy, int loss) => !Forecasting || FollowsEnemyHp && (enemy.Hp > loss || FollowsDeathOf(enemy));
 
     /// <summary>
     /// An enemy's HP loss a projection doesn't follow (decision #848: a kill, int.MaxValue; an HP set lower; max HP lost), kept on it
@@ -3170,6 +3183,8 @@ public sealed class SimState
         HashChoices(ref key, withChoices);
         HashPowersAsTurnStarted(ref key);
         if (FollowsEnemyHp) { key.Add(-96); foreach (var enemy in Enemies) key.Add(enemy.Hp); }
+        // Where a death is followed (decision #909), a block that stops the hit that kills keeps its branch apart.
+        if (FollowsEnemyHp && DiesForCertain != null) { key.Add(-98); foreach (var enemy in Enemies) key.Add(enemy.Block); }
         if (KeepsAutoPlaysApart)
         {
             key.Add(-97); key.Add(AutoPlaysUnknown ? 1 : 0); key.Add(AutoPlayed);

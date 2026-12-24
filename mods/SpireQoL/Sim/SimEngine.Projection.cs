@@ -123,6 +123,12 @@ public sealed class Projection
 {
     public List<Dictionary<int, Dictionary<string, ProjectedHits>>> Turns { get; } = new();
 
+    /// <summary>
+    /// The enemies on the board it worked out as dead before your next turn, their deaths followed (decision #909: SimEngine.CertainDeaths); empty: none. Their
+    /// own later moves are still what they would do if they lived.
+    /// </summary>
+    public IReadOnlySet<int> Deaths { get; internal set; } = new HashSet<int>();
+
     /// <summary>What it cost (SimWork's counts at its end, as SimOutcome's), and the cap that stopped it if one did (the projection is unknown past it).</summary>
     public int Steps { get; internal set; }
     public int Stepped { get; internal set; }
@@ -172,13 +178,17 @@ public static partial class SimEngine
     /// hand left out, since what you'd draw isn't known: YourTurnStart, decision #306; its end with no plays: your powers, relics and orbs as their
     /// code says), the enemies' turn start, each enemy's forecast move (a branch for each move of a random pick, with its chance; its code's steps
     /// before its hits) and their turn's end. It follows only what the forecast shows (SimState.Forecasting): every creature's powers and what they
-    /// keep, the enemies' moves and stuns; no one's HP, block or death, no hand, draw, energy or orb, so branches that differ only there are one.
+    /// keep, the enemies' moves and stuns; no one's HP, block or death (but through the enemy turn ending yours now: decisions #571, #909), no hand, draw,
+    /// energy or orb, so branches that differ only there are one.
     /// Where a roll leaves what it follows apart, each phase ends on what every outcome shares (Certain): a number changed in only some counts as it
     /// was. Each move's hits on you are read as they land and as its intent reads when your turn starts; where a roll changed them they count only
     /// what's certain (ProjectedHits.Uncertain). What the simulator can't follow there (SimState.Unmodelled, UnmodelledAtTheirTurnEnd, a move whose
     /// code isn't read) leaves the turn unknown.
     /// An extra turn your side takes as this turn ends (Hook.ShouldTakeExtraTurn: Extra Turn, Pael's Eye) comes before the enemies act: run with no plays
     /// (TakeExtraTurns, decision #906).
+    /// An enemy whose death before your next turn is certain (decision #909: CertainDeaths) dies there: its powers go, its death sets off what it sets off,
+    /// and the others' moves and hits are what they are without it. Its own later moves stay the ones it would make if it lived (decision #308), and so
+    /// does everything where a death comes in only some outcomes.
     /// </summary>
     /// <param name="turns">Each forecast turn's moves, by enemy (IntentForecast's turns after the intent on screen, its rules as the game's lambdas
     /// answer now); a living enemy with none that turn (past its first random pick) makes no move the projection counts.</param>
@@ -199,13 +209,109 @@ public static partial class SimEngine
     internal static Projection Project(SimState start, IReadOnlyList<IReadOnlyList<ProjectedChoice>> turns, IReadOnlyDictionary<int, ProjectedRules>? rules, SimWork work,
         IReadOnlyDictionary<string, ProjectedRules>? joining = null, AutoPlaysHeld? held = null, bool listenersOfSkipsUnknown = false)
     {
+        try
+        {
+            var projection = ProjectOnce(start, turns, rules, work, joining, held, listenersOfSkipsUnknown, dying: null, out var mayDie)!;
+            // Only where a loss that would kill came before your next turn is there anything more to work out (decision #909).
+            if (mayDie && projection.CapHit == null && CertainDeaths(start, held, work) is { } dying
+                && ProjectOnce(start, turns, rules, work, joining, held, listenersOfSkipsUnknown, dying, out _) is { CapHit: null } followed)
+                projection = WithTheDyingAsIfTheyLive(followed, projection, dying);
+            (projection.Steps, projection.Stepped, projection.Copies, projection.PeakHeld) = (work.Steps, work.Stepped, work.Copies, work.PeakHeld);
+            return projection;
+        }
+        finally
+        {
+            work.Release();
+        }
+    }
+
+    /// <summary>
+    /// The enemies on the board that are dead in every outcome before your next turn with no more plays (decision #909), or null for none: this turn's end
+    /// and the enemy turn as Run runs them, every outcome apart, where the projection's phases end on what the outcomes share. None where an outcome isn't
+    /// followed whole, a cap stopped it, or the fight is won in every one; and never one its death keeps in the fight or brings back (Illusion's,
+    /// Reattach's, Adaptable's, Steam Eruption's), whose next moves aren't followed from there. Where an extra turn comes first, those dead by this
+    /// turn's end: what you'd do in it isn't known.
+    /// </summary>
+    private static HashSet<int>? CertainDeaths(SimState start, AutoPlaysHeld? held, SimWork work)
+    {
+        var first = SimState.StartOfRun(start, work);
+        first.Log = false;
+        MarkUnread(first);
+        var branches = new BranchSet(first);
+        try
+        {
+            Fighting(branches, static fighting => AutoPostPlay(fighting));
+            if (held != null) HoldTo(branches, held);
+            EndOfTurn(branches);
+            if (!branches.States.Any(branch => branch.PlayerIds.Any(player => branch.Player(player)?.ExtraTurnFrom != null)))
+            {
+                Fighting(branches, static fighting => EnemyTurnStart(fighting));
+                PickTheirSpawns(branches);
+                EnemyTurn(branches);
+                Fighting(branches, static fighting => EnemyTurnEnd(fighting));
+            }
+        }
+        catch (SimCapped)
+        {
+            return null;
+        }
+        if (branches.States.Any(branch => branch.Unmodelled != null || branch.UnmodelledAtTheirTurnEnd != null) || branches.States.All(FightOver)) return null;
+        var dying = new HashSet<int>();
+        foreach (var enemy in start.Enemies)
+            if (enemy.Alive && branches.States.All(branch => branch.Enemy(enemy.Id) is { Alive: false, KeptDead: false, Revived: false, Escaped: false })) dying.Add(enemy.Id);
+        return dying.Count > 0 ? dying : null;
+    }
+
+    /// <summary>
+    /// A projection that followed the certain deaths (<paramref name="followed"/>), with each dying enemy's own turns as they'd go if it lived (decision #308:
+    /// <paramref name="asIfTheyLive"/>, the projection that followed none).
+    /// </summary>
+    private static Projection WithTheDyingAsIfTheyLive(Projection followed, Projection asIfTheyLive, HashSet<int> dying)
+    {
+        followed.Deaths = dying;
+        while (followed.Turns.Count < asIfTheyLive.Turns.Count) followed.Turns.Add(new Dictionary<int, Dictionary<string, ProjectedHits>>());
+        foreach (var id in dying)
+        {
+            if (asIfTheyLive.Moves.TryGetValue(id, out var turns)) followed.Moves[id] = turns;
+            else followed.Moves.Remove(id);
+            if (asIfTheyLive.UnknownRolls.Contains(id)) followed.UnknownRolls.Add(id);
+            else followed.UnknownRolls.Remove(id);
+            for (var turn = 0; turn < followed.Turns.Count; turn++)
+            {
+                if (turn < asIfTheyLive.Turns.Count && asIfTheyLive.Turns[turn].TryGetValue(id, out var moves)) followed.Turns[turn][id] = moves;
+                else followed.Turns[turn].Remove(id);
+            }
+        }
+        return followed;
+    }
+
+    /// <summary>
+    /// Once this turn's end and the enemy turn after it are over: the certain deaths all came where the projection followed them (<paramref name="dying"/>),
+    /// no other enemy on the board died of one, and the simulator followed it all. Else the deaths aren't followed at all, as before decision #909.
+    /// </summary>
+    private static bool TheirDeathsCame(SimState state, SimState start, HashSet<int> dying)
+    {
+        if (state.Unmodelled != null || state.UnmodelledAtTheirTurnEnd != null) return false;
+        foreach (var enemy in start.Enemies)
+            if (enemy.Alive && state.Enemy(enemy.Id) is not { Escaped: true } && state.Enemy(enemy.Id) is { Alive: true } == dying.Contains(enemy.Id)) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// One pass of the projection, <paramref name="dying"/>'s deaths followed (decision #909; null: none). <paramref name="mayDie"/>: an enemy may have died
+    /// by your next turn of a loss it didn't follow. Null where the deaths couldn't be followed (TheirDeathsCame).
+    /// </summary>
+    private static Projection? ProjectOnce(SimState start, IReadOnlyList<IReadOnlyList<ProjectedChoice>> turns, IReadOnlyDictionary<int, ProjectedRules>? rules, SimWork work,
+        IReadOnlyDictionary<string, ProjectedRules>? joining, AutoPlaysHeld? held, bool listenersOfSkipsUnknown, HashSet<int>? dying, out bool mayDie)
+    {
+        mayDie = false;
         var projection = new Projection();
         var rolling = rules?.ToDictionary(entry => entry.Key, entry => new MoveRoll(entry.Value)) ?? new Dictionary<int, MoveRoll>();
         // Each creature whose class is a roll (decision #599): each candidate's own moves, rolled from its rules.
         var classRolls = new Dictionary<int, List<CandidateRoll>>();
         // An enemy whose moves the projection rolls (its own rules, or its candidates'); the others' moves are given (decision #827: GiveMoves).
         bool Rolls(int enemyId) => rolling.ContainsKey(enemyId) || classRolls.ContainsKey(enemyId);
-        var turnCount =rolling.Count > 0 || joining is { Count: > 0 } ? Math.Max(turns.Count, IntentForecast.MaxTurns) : turns.Count;
+        var turnCount = rolling.Count > 0 || joining is { Count: > 0 } ? Math.Max(turns.Count, IntentForecast.MaxTurns) : turns.Count;
         var onBoard = new HashSet<int>();
         foreach (var enemy in start.Enemies) onBoard.Add(enemy.Id);
         if (turnCount == 0) return projection;
@@ -215,6 +321,7 @@ public static partial class SimEngine
         first.Log = false; // no breakdown: only the hits are read
         first.Forecasting = true;
         first.FollowsEnemyHp = true;
+        first.DiesForCertain = dying;
         first.KeepsAutoPlaysApart = held != null;
         first.ListenersOfSkipsUnknown = listenersOfSkipsUnknown;
         MarkUnread(first);
@@ -236,6 +343,8 @@ public static partial class SimEngine
             JoinedRolls(branches.States, joining, onBoard, rolling, classRolls, projection, rolledAtAdd: true);
             Certainly(branches, uncertain, hitFields, doubts, () => Fighting(branches, () => EnemyTurnStart(branches)));
             Certainly(branches, uncertain, hitFields, doubts, () => TheirTurn(branches, choices: null, row: null, Rolls));
+            foreach (var enemy in branches.States[0].Enemies) mayDie |= enemy.MayHaveDiedUnfollowed;
+            if (dying != null && !TheirDeathsCame(branches.States[0], start, dying)) return null;
             // Past the enemy turn ending yours now, what you'd play changes the enemies' HP: no one's is followed (decisions #308, #571).
             foreach (var state in branches.States) state.FollowsEnemyHp = false;
             for (var turn = 0; turn < turnCount; turn++)
@@ -284,8 +393,6 @@ public static partial class SimEngine
         finally
         {
             work.EndStep();
-            (projection.Steps, projection.Stepped, projection.Copies, projection.PeakHeld) = (work.Steps, work.Stepped, work.Copies, work.PeakHeld);
-            work.Release();
         }
         return projection;
     }
@@ -317,8 +424,9 @@ public static partial class SimEngine
     /// (a death's spawn makes no move the turn it joins), and its next roll follows it; a random one there ends its forecast. One that joined on the
     /// enemies' side rolls at your turn's start (Creature.PrepareForNextTurn). A creature of a monster with no rules read makes no move counted.
     /// One whose class is a roll (decision #599: SimEnemy.ClassCandidates) rolls each candidate's moves from that monster's rules (<paramref name="classRolls"/>).
-    /// No state the game gives the projection has a creature join on the players' side (decision #826: it follows no deaths, and only a death adds one
-    /// there in the game's code); the roll as it joins is kept, as the game's code makes it, for a death's queued creature (PendingSpawn) a state holds.
+    /// Only a death adds a creature on the players' side in the game's code (decision #826): one certain by your turn's end, which the projection follows
+    /// (decision #909). Its rules are read on one in no slot, so a Wriggler's, which ask its slot, may roll another of its moves; nothing it does reaches
+    /// another enemy's moves or hits, and it's on no board yet to show its own.
     /// </summary>
     private static void JoinedRolls(List<SimState> states, IReadOnlyDictionary<string, ProjectedRules>? joining, HashSet<int> onBoard, Dictionary<int, MoveRoll> rolling,
         Dictionary<int, List<CandidateRoll>> classRolls, Projection projection, bool rolledAtAdd)
@@ -332,7 +440,7 @@ public static partial class SimEngine
                     classRolls[enemy.Id] = CandidateRolls(candidates, joining);
                     // Met on the players' side, it rolled each candidate's first move as it joined, which isn't followed (decision #826). No projection
                     // reaches it: a creature's class is a roll only where branches added different monsters, and on the players' side only a death's
-                    // queued creature joins (a projection follows no deaths), the same one in every branch.
+                    // queued creature joins, the same one in every branch (only a death they all share is followed: decision #909).
                     if (rolledAtAdd) foreach (var each in states) each.Unmodelled ??= ClassRolledOnYourSide;
                     continue;
                 }
@@ -924,6 +1032,10 @@ public static partial class SimEngine
         foreach (var id in result.PlayerIds)
             if (states.Any(state => state.Player(id)?.ExtraTurnFrom != result.Player(id)?.ExtraTurnFrom)) result.Unmodelled ??= "a roll decides whether an extra turn comes before the enemies act";
         result.UnmodelledAtTheirTurnEnd ??= states.Select(state => state.UnmodelledAtTheirTurnEnd).FirstOrDefault(why => why != null);
+        // A death the projection follows (decision #909) that comes later in some outcomes: when it came isn't known, so none is followed (TheirDeathsCame).
+        if (result.DiesForCertain is { } dying)
+            foreach (var id in dying)
+                if (states.Any(state => state.Enemy(id)?.Alive != result.Enemy(id)?.Alive)) result.Unmodelled ??= "a death that comes at another point in some outcomes";
         // A creature another branch has and the first doesn't: each branch's as it has it or not, then put in the first's place (decision #601).
         var lacking = LackedByTheFirst(states);
         if (lacking != null) foreach (var (id, inEach) in lacking) AddInIdOrder(result, inEach.First(other => other != null)!.Clone());

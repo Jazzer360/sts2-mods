@@ -104,7 +104,7 @@ public sealed partial class SkipReason
     // what's left is a card played once the enemy turn began, and a teammate's card as the turn ended played other than by an auto-play.
     public static readonly SkipReason ProjectionCardPlayedAfter = Gap("projection: a card was played once the enemy turn began", IntentItem);
     public static readonly SkipReason ProjectionTeammatePlayed = Gap("projection: a teammate's card was played as the turn ended", MultiplayerItem);
-    public static readonly SkipReason ProjectionEnemyDied = Gap("projection: an enemy died, which a projection doesn't work out", IntentItem);
+    public static readonly SkipReason ProjectionEnemyDied = Gap("projection: an enemy died that it didn't have dying", IntentItem);
     public static readonly SkipReason ProjectionItsEnemyDied = NothingToCheck("projection: the enemy died before your turn's play began", "a dead enemy shows no intent");
     public static readonly SkipReason ProjectionMoveNotGiven = Gap("projection: the move rolled isn't one the forecast gave (a stun, a move set)", IntentItem);
     // Between the roll and your turn's play, where the rolled moves' intents are held to the projection (decision #869).

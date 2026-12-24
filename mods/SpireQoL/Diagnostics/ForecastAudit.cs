@@ -311,8 +311,8 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     /// The Intent Forecast's projection (decision #304), frozen as your turn ended, against each enemy's intent as your next turn starts: the move
     /// the game rolled, when the forecast gave it, must read what the projection said its intent would read then (each hit's GetSingleDamage, the
     /// game's own damage math on the board now). What it couldn't hold is counted by reason, never a pass: what the simulator can't follow, a card
-    /// played after your turn ended (a teammate's), an enemy's death (a projection works out none: decision #308), a move the forecast didn't give, an extra
-    /// turn (no roll: decision #888).
+    /// played after your turn ended (a teammate's), an enemy's death that wasn't certain (a projection works out no other: decisions #308, #909), a move the
+    /// forecast didn't give, an extra turn (no roll: decision #888). An enemy it had dying for certain that lives is a mismatch.
     /// Where a roll before it changed what it counts, the projection counted only what's certain, and a mismatch says so (intent-projection-roll).
     /// </summary>
     private void CheckProjection(CombatHistory history, Player me)
@@ -347,13 +347,26 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
             Telemetry.Audits.Skipped(Telemetry.Audits.Intent, unheld);
             return;
         }
-        // An enemy died since (your Thorns, its poison): a projection works out no one's death (decision #308), so what a death sets off isn't in it.
-        // So did one its death's code brought straight back (the Waterfall Giant, alive at 999999999 HP with its move set to About to Blow).
-        if (projected.Ids.Keys.Count(creature => creature.IsAlive) < _aliveAtFreeze
-            || history.Entries.Skip(_frozenAt).OfType<DamageReceivedEntry>().Any(hit => hit.Result.WasTargetKilled && projected.Ids.ContainsKey(hit.Receiver)))
+        // The enemies that died since (your Thorns, its poison), held to the ones the projection had dying for certain (decision #909). Any other's death (a
+        // roll's) isn't in it, so neither is what it sets off. One its death's code brought straight back died too (the Waterfall Giant, alive at
+        // 999999999 HP with its move set to About to Blow).
+        var died = _aliveAtFreeze.Where(entry => !entry.Key.IsAlive).Select(entry => entry.Value).ToHashSet();
+        foreach (var hit in history.Entries.Skip(_frozenAt).OfType<DamageReceivedEntry>())
+            if (hit.Result.WasTargetKilled && _aliveAtFreeze.TryGetValue(hit.Receiver, out var killed)) died.Add(killed);
+        switch (ProjectedIntentCheck.Deaths(projected.Projection.Deaths, died))
         {
-            Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionEnemyDied);
-            return;
+            case ProjectedIntentCheck.DeathHold.OneLived:
+                var lived = _aliveAtFreeze.First(entry => projected.Projection.Deaths.Contains(entry.Value) && !died.Contains(entry.Value)).Key;
+                var livedName = lived.Monster?.GetType().Name ?? "an enemy";
+                var livedDetails = $"{livedName}: projected to die before your turn, it lives at {lived.CurrentHp} HP (turn {_frozenTurn + 1})";
+                ModEntry.Log.Detail($"[audit] [intent] projection: {livedDetails}");
+                Telemetry.Audits.Done(Telemetry.Audits.Intent, false, livedName);
+                Sts2Mods.Core.Diagnostics.ErrorReporter.Instance?.Mismatch("intent", $"Intent forecast's projection had an enemy die that lived: {livedName}",
+                    new[] { "intent-projection-death", livedName }, livedDetails);
+                return;
+            case ProjectedIntentCheck.DeathHold.AnotherDied:
+                Telemetry.Audits.Skipped(Telemetry.Audits.Intent, SkipReason.ProjectionEnemyDied);
+                return;
         }
         var targets = combat.PlayerCreatures.ToList();
         _landingsHeld = new List<Landing>();
@@ -743,8 +756,8 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
     private int _frozenAt;
     private int _frozenTurn;
     private int _frozenRound;
-    /// <summary>How many of the projection's enemies were alive as it was frozen.</summary>
-    private int _aliveAtFreeze;
+    /// <summary>The projection's enemies alive as it was frozen, with their simulator ids.</summary>
+    private Dictionary<MegaCrit.Sts2.Core.Entities.Creatures.Creature, int> _aliveAtFreeze = new();
 
     private CombatHistory? _history;
     private int _checked;
@@ -1126,7 +1139,7 @@ public sealed class ForecastAudit : IFeature, IFrameFeature
                 _projectedJob = SimAdapter.StartProjection(input, "the forecast audit's projection", audit: true);
                 _projectedJob.Pinned = true;
                 _projectedIds = input.Ids;
-                _aliveAtFreeze = input.Ids.Keys.Count(creature => creature.IsAlive);
+                _aliveAtFreeze = input.Ids.Where(entry => entry.Key.IsAlive).ToDictionary(entry => entry.Key, entry => entry.Value);
                 StartHolding(input);
             }
         }

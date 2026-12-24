@@ -343,7 +343,8 @@ public class SpawnTests
     /// <summary>
     /// A projection rolls a creature that joins in it from its monster's rules as they're read on one in no slot (SimAdapter.MonsterRules). Rules that ask
     /// its own slot (`base.Creature.SlotName == "wriggler1"`) would be wrong for it: no monster's move adds one with such rules, on either branch (only
-    /// Infested's death adds the Wrigglers, and a projection follows no death: decisions #308, #826). A game update whose move does fails here.
+    /// Infested's death adds the Wrigglers, whose moves change nothing any other enemy's forecast shows: decisions #826, #909). A game update whose move
+    /// does fails here.
     /// </summary>
     [Theory]
     [MemberData(nameof(Branches))]

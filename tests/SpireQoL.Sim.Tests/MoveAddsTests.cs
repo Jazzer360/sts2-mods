@@ -957,11 +957,11 @@ public class MoveAddsTests
     }
 
     [Fact]
-    public void ADoomedEggLeavesTheEggsUnknown()
+    public void ADoomedEggFreesItsSlotForAnother()
     {
-        // Decision #848: Doom 10 on 6 HP kills it as the enemy turn ending yours ends (DoomPower.BeforeSideTurnEnd), a death the projection works out none
-        // of (decision #308); Doom under its HP kills nothing, and the count is exact.
-        Assert.Equal((null, null), EggsLaid(hp: 6, PowerId.Doom, amount: 10));
+        // Doom 10 on 6 HP kills it as the enemy turn ending yours ends (DoomPower.BeforeSideTurnEnd), in every outcome: the projection follows it (decision
+        // #909; unknown before, decision #848), so three eggs are laid, then none. Doom under its HP kills nothing.
+        Assert.Equal((3, 0), EggsLaid(hp: 6, PowerId.Doom, amount: 10));
         Assert.Equal((2, 0), EggsLaid(hp: 6, PowerId.Doom, amount: 3));
     }
 
@@ -1044,11 +1044,25 @@ public class MoveAddsTests
     }
 
     [Fact]
-    public void ADeathInTheFirstEnemyTurnThatFreesASlotLeavesTheEggsUnknown()
+    public void ADeathInTheFirstEnemyTurnFreesItsSlot()
     {
-        // Decision #848: Poison 5 on 3 HP kills the egg at the tick the projection follows HP through (decision #571), but a loss that kills isn't
-        // followed there (decision #308): the egg stands in the projection, and its free slot would take a third egg.
-        Assert.Equal((null, null), EggsLaid(hp: 3, PowerId.Poison, amount: 5));
+        // Poison 5 on 3 HP kills the egg at the tick the projection follows HP through (decision #571), a certain death it follows too (decision #909;
+        // unknown before, decision #848): its free slot takes a third egg.
+        Assert.Equal((3, 0), EggsLaid(hp: 3, PowerId.Poison, amount: 5));
+    }
+
+    [Fact]
+    public void ADeathInOnlySomeOutcomesLeavesTheEggsUnknown()
+    {
+        // Decision #848: a Lightning orb's 6 at the egg or its layer as your turn ends kills the egg in half the outcomes: its slot is free in those alone.
+        var state = SlottedFight(SimSpawnSlot.Free, slots: 4);
+        state.Enemies[0].Move = Array.Empty<SimAction>();
+        state.Enemies[1].Hp = 6;
+        state.You.Orbs = new() { new SimOrb { Kind = OrbKind.Lightning, Passive = 6, Evoke = 8 } };
+        state.You.OrbCapacity = 3;
+        var projection = SimEngine.Project(state, Array.Empty<IReadOnlyList<ProjectedChoice>>(), LayingEveryTurn());
+        Assert.Null(projection.Of(turn: 0, enemyId: 0, move: "LAY")!.CreaturesAdded);
+        Assert.Empty(projection.Deaths);
     }
 
     [Fact]

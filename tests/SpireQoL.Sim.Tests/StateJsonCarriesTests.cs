@@ -30,7 +30,7 @@ public class StateJsonCarriesTests
     /// <summary>How a run is asked for, set by SimEngine as it begins one (Run, the search, the projection), never by the adapter.</summary>
     private static readonly string[] SetAsARunBegins =
     [
-        "SimState.HandLeftOut", "SimState.Forecasting", "SimState.FollowsEnemyHp", "SimState.KeepsAutoPlaysApart", "SimState.ListenersOfSkipsUnknown", "SimState.EnemyIdsFrom",
+        "SimState.HandLeftOut", "SimState.Forecasting", "SimState.FollowsEnemyHp", "SimState.DiesForCertain", "SimState.KeepsAutoPlaysApart", "SimState.ListenersOfSkipsUnknown", "SimState.EnemyIdsFrom",
     ];
 
     /// <summary>Copy-on-write sharing, caches and the work count: rebuilt on demand, nothing a rule reads.</summary>

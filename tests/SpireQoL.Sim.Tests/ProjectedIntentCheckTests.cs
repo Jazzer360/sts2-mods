@@ -85,4 +85,18 @@ public class ProjectedIntentCheckTests
         // An ally's Strength before its hits (Lands above what its intent read) that the ally may not have lived to give.
         Assert.Equal(ProjectedIntentCheck.LandingHold.AnotherDied, Held(landsAsItReads: false));
     }
+
+    [Fact]
+    public void TheEnemiesThatDiedAreHeldToTheOnesTheProjectionHadDying()
+    {
+        // Decision #909: every death left the turn's projection unchecked.
+        static ProjectedIntentCheck.DeathHold Deaths(int[] projected, int[] died) => ProjectedIntentCheck.Deaths(projected.ToHashSet(), died.ToHashSet());
+        Assert.Equal(ProjectedIntentCheck.DeathHold.AsProjected, Deaths(projected: [], died: []));
+        Assert.Equal(ProjectedIntentCheck.DeathHold.AsProjected, Deaths(projected: [1, 2], died: [2, 1]));
+        Assert.Equal(ProjectedIntentCheck.DeathHold.AnotherDied, Deaths(projected: [1], died: [1, 2]));
+        Assert.Equal(ProjectedIntentCheck.DeathHold.AnotherDied, Deaths(projected: [], died: [2]));
+        // One it had dying for certain lives: a mismatch, whoever else died.
+        Assert.Equal(ProjectedIntentCheck.DeathHold.OneLived, Deaths(projected: [1], died: []));
+        Assert.Equal(ProjectedIntentCheck.DeathHold.OneLived, Deaths(projected: [1], died: [2]));
+    }
 }

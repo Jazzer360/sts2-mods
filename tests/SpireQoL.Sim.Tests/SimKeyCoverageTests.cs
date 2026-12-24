@@ -41,6 +41,7 @@ public class SimKeyCoverageTests
         ["SimPlayer.Character"] = "the same in every branch: the player's character is read from the board and fixed for the fight (decision #694)",
         ["SimPlayer.PotionSlots"] = "the same in every branch: the belt's slots are read from the board and nothing in a fight changes them",
         ["SimState.FollowsEnemyHp"] = "the same in every branch of a run: a projection sets it on its start and clears it on every branch at once (decision #571)",
+        ["SimState.DiesForCertain"] = "the same in every branch of a run: a projection's second pass sets it on its start (decision #909)",
         ["SimState.ListenersOfSkipsUnknown"] = "the same in every branch of a run: the forecast audit's projection sets it on its start (decision #867)",
         ["SimState.KeepsAutoPlaysApart"] = "the same in every branch of a run: a held projection sets it on its start and clears it on every branch it keeps at once (decision #588)",
         ["SimState.EnemyIdsFrom"] = "only a projection's branch without a creature there by a chance has it, and the creature it lacks tells it apart already (decision #601)",

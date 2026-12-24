@@ -32,7 +32,8 @@ Each round: its title, the TRACKER items it closes, what it changes on screen, a
 - **On screen:** nothing from the fold itself (the golden, snapshots and performance counts must hold); after it, fewer `?` for Eidolon and Knife Trap after an upgrade or a copy's return, Soul Storm's damage after a Soul exhausts in the same prediction.
 - **Risk:** medium to high: the state key's makeup (what merges) and the copies' identity change.
 
-### 4. The Intent Forecast: an enemy that dies for certain in the coming enemy turn
+### 4. The Intent Forecast: an enemy that dies for certain in the coming enemy turn — part done (decision #909)
+- **Done:** the others' later turns, and the check. The dying enemy's own later turns still show as if it lives, as before; taking them away is what's asked below.
 - **Items:** from "The intent check's skips": "projection: an enemy died, which a projection doesn't work out" (43 skips in the dev streams, the intent check's most frequent; Phantasmal Gardener and Exoskeleton dying to Poison as the enemies' turn starts). The item spells out the work: `SimState.EnemyLoses` letting a lethal loss through while `FollowsEnemyHp`; the death guards admitting an enemy's death there; `Certain` keeping an enemy alive where only some branches killed it; the check skipping only a death the projection didn't have.
 - **On screen:** an enemy certain to die in the coming enemy turn no longer has later turns in the Intent Forecast.
 - **Risk:** medium to high (the projection's guards). **Ask first:** owner question 13 is about deaths in the projection's later turns; this is the first enemy turn's certain deaths only, but it's close enough that the owner should say it's in scope.

@@ -30,8 +30,12 @@ public class AskedOnceTests
             var first = BoardReads.Keywords(card);
             Assert.Same(first, BoardReads.Keywords(card));
             Assert.False(BoardReads.Retains(card));
-            // Another thread's asks aren't in the game's frame run.
-            var other = Task.Run(() => OverlayHost.InFrameRun).GetAwaiter().GetResult();
+            // Another thread's asks aren't in the game's frame run. A thread of its own: a Task.Run waited for without a timeout on a thread of the pool
+            // (the tests') is mostly run by that thread itself as it waits (Task.InternalWait), which is in this run.
+            var other = true;
+            var thread = new Thread(() => other = OverlayHost.InFrameRun);
+            thread.Start();
+            thread.Join();
             Assert.False(other);
         });
         card.AddKeyword(CardKeyword.Retain);
@@ -40,6 +44,25 @@ public class AskedOnceTests
             Assert.Contains(CardKeyword.Retain, BoardReads.Keywords(card));
             Assert.True(BoardReads.Retains(card));
         });
+    }
+
+    /// <summary>
+    /// The files that wait for a task without a timeout, with why the thread that waits may run it itself: such a wait on a thread of the pool runs a task
+    /// still in that thread's own queue there and then (Task.InternalWait), inside whatever the thread keeps for itself (the board's answers: BoardReads).
+    /// The game's thread is none of the pool's, and a wait with a timeout (SimJob.WaitAll) never does.
+    /// </summary>
+    private static readonly Dictionary<string, string> WaitsWithoutATimeout = new(StringComparer.Ordinal)
+    {
+        ["mods/SpireQoL/Combat/TurnEndModel.cs"] = "a search's Ready, a TaskCompletionSource's task and over by then: it only rethrows",
+        ["mods/SpireQoL/Sim/Models/SimModel.cs"] = "the models' read, which asks nothing of a board",
+    };
+
+    [Fact]
+    public void NoTaskIsWaitedForWhereTheWaitingThreadMayRunItInAScopeOfItsOwn()
+    {
+        var found = Lines(new Regex(@"\.GetAwaiter\(\)\.GetResult\(\)|\bTask\.Wait(All|Any)\((?![^)]*milliseconds)", RegexOptions.CultureInvariant), "mods/SpireQoL", "core")
+            .Select(line => line.File).Distinct().Order(StringComparer.Ordinal);
+        Assert.Equal(WaitsWithoutATimeout.Keys.Order(StringComparer.Ordinal), found);
     }
 
     [Fact]

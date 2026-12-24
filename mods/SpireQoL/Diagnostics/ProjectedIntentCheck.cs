@@ -32,6 +32,23 @@ public static class ProjectedIntentCheck
     /// </summary>
     public static bool EnemiesTurnCame(int roundAtTurnEnd, int roundNow) => roundNow != roundAtTurnEnd;
 
+    /// <summary>What the enemies' deaths between your turn's end and their roll leave of the check (decision #909).</summary>
+    public enum DeathHold
+    {
+        /// <summary>The ones that died are the ones the projection had dying (none, mostly): the others' moves are held to it.</summary>
+        AsProjected,
+        /// <summary>One the projection had dying for certain didn't: a mismatch, and nothing else of it can be held.</summary>
+        OneLived,
+        /// <summary>One died that the projection doesn't have dying (a roll's, or one it couldn't follow): what its death changes isn't in it.</summary>
+        AnotherDied,
+    }
+
+    /// <summary>What the check holds after the deaths since your turn ended (<paramref name="died"/>), the projection having <paramref name="projected"/> die.</summary>
+    public static DeathHold Deaths(IReadOnlySet<int> projected, IReadOnlySet<int> died) =>
+        !projected.IsSubsetOf(died) ? DeathHold.OneLived
+        : died.Count > projected.Count ? DeathHold.AnotherDied
+        : DeathHold.AsProjected;
+
     /// <summary>The rolled move is held to the forecast's moves: once the game has rolled it.</summary>
     public static bool MoveRolled(TurnPoint point) => point != TurnPoint.NotRolled;
 

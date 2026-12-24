@@ -1152,8 +1152,9 @@ public static partial class SimEngine
         {
             // An HP that's a roll (decision #593) isn't followed: what the damage leaves isn't known, where HP is followed.
             if (!state.Forecasting || state.FollowsEnemyHp) HpRollRead(state, enemy, "damage reaches it");
-            // A projection follows no one's HP (decision #308) past its first enemy turn (#571), nor a death there: what it didn't follow is kept (#848).
-            if (state.EnemyLoses(enemy.Hp, toHp)) enemy.Hp -= toHp;
+            // A projection follows no one's HP (decision #308) past its first enemy turn (#571), nor a death there but a certain one (#909): what it didn't
+            // follow is kept (#848).
+            if (state.EnemyLoses(enemy, toHp)) enemy.Hp -= toHp;
             else enemy.LosesUnfollowed(toHp);
             enemy.UnblockedInstances++; // UnblockedDamage is 0 when Hardened Shell stops it
         }
@@ -1222,7 +1223,7 @@ public static partial class SimEngine
         if (toHp > 0)
         {
             if (!state.Forecasting || state.FollowsEnemyHp) HpRollRead(state, enemy, "damage reaches it"); // decision #593
-            if (state.EnemyLoses(enemy.Hp, toHp)) enemy.Hp -= toHp;
+            if (state.EnemyLoses(enemy, toHp)) enemy.Hp -= toHp;
             else enemy.LosesUnfollowed(toHp);
             enemy.UnblockedInstances++;
         }
@@ -1375,14 +1376,16 @@ public static partial class SimEngine
 
     /// <summary>
     /// CreatureCmd.Stun with its stunned move and the move after it (Creature.StunInternal: a STUNNED move whose code is <paramref name="move"/>, its
-    /// follow-up <paramref name="next"/>, or the move it was to make when none is named: decision #307).
+    /// follow-up <paramref name="next"/>, or the last move it rolled when none is named, StateLog.Last(): decision #307). In a projection
+    /// (<paramref name="forecasting"/>) that's its next move as it stands there, which its next roll starts from (decision #909: Ravenous' stun).
     /// </summary>
-    internal static void Stun(SimEnemy enemy, string? next, SimStunnedMove? move)
+    internal static void Stun(SimEnemy enemy, string? next, SimStunnedMove? move, bool forecasting)
     {
+        var lastRolled = forecasting && enemy.NextMoveId != StunnedMoveId ? enemy.NextMoveId : null;
         Stun(enemy);
         enemy.StunnedMove = move;
-        // Kept only for an enemy whose move rules were read (SimEnemy.Rules): nothing else asks it.
-        if (enemy.Rules != null) enemy.NextAfterStun = next ?? enemy.Rules.Current;
+        // Outside a projection kept only for an enemy whose move rules were read (SimEnemy.Rules): nothing else asks it.
+        if (enemy.Rules != null || forecasting) enemy.NextAfterStun = next ?? lastRolled ?? enemy.Rules?.Current;
     }
 
     /// <summary>
@@ -1897,18 +1900,19 @@ public static partial class SimEngine
     /// CreatureCmd.Kill of each creature of a list in turn (DoomPower.DoomKill: the doomed it worked out first), each not dead yet: an enemy dies and
     /// its death's hooks run before the next is killed (CreatureCmd.Kill runs Hook.AfterDeath as it dies: AllyDeaths, a main enemy's Minions with
     /// it), so they run before the kill tells its list (Hook.AfterDiedToDoom, after DoomKill's foreach); a player loses all their HP unless something
-    /// holds the death back (KillPlayer); a living pet dies as any pet's death goes (KillPet). A projection follows no one's death (decision #308): an
-    /// enemy's is kept as a loss it didn't follow, all its HP (decision #848: SimEnemy.HpLossNotFollowed).
+    /// holds the death back (KillPlayer); a living pet dies as any pet's death goes (KillPet). A projection follows no one's death (decision #308) but an enemy's
+    /// certain one (decision #909: SimState.FollowsDeathOf): any other enemy's is kept as a loss it didn't follow, all its HP (decision #848:
+    /// SimEnemy.HpLossNotFollowed).
     /// </summary>
     internal static void KillEach(SimState state, IReadOnlyList<int> creatures)
     {
-        if (state.Forecasting)
-        {
-            foreach (var creature in creatures) if (Who.IsEnemy(creature)) state.LosesUnfollowed(creature, int.MaxValue);
-            return;
-        }
         foreach (var creature in creatures)
         {
+            if (state.Forecasting && !(state.Enemy(creature) is { } followed && state.FollowsDeathOf(followed)))
+            {
+                if (Who.IsEnemy(creature)) state.LosesUnfollowed(creature, int.MaxValue);
+                continue;
+            }
             if (Who.IsPet(creature)) KillPet(state, creature);
             else if (Who.IsPlayer(creature)) KillPlayer(state, creature, forced: false);
             else if (state.Enemy(creature) is { Alive: true } enemy)
@@ -1942,7 +1946,8 @@ public static partial class SimEngine
         }
         if (killed.Count == 0) return new[] { state };
         KillEach(state, killed);
-        if (state.Forecasting) return new[] { state }; // no death followed (decision #308), its losses kept (#848)
+        if (state.Forecasting) killed.RemoveAll(id => state.Enemy(id) is { Alive: true }); // a death not followed (decision #308), its loss kept (#848)
+        if (killed.Count == 0) return new[] { state };
         if (kill.TellsDiedToDoom) TellDiedToDoom(state, killed);
         return DrainPending(state);
     }

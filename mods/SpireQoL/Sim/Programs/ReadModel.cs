@@ -766,7 +766,9 @@ public sealed class ReadModel : SimModel
             {
                 var asked = when;
                 var ofAnEnemy = step is KillEachStep;
-                when = (in HookArgs args) => (ofAnEnemy || !Who.IsPlayer(args.Owner)) && args.State.Forecasting ? HoldsAtEitherHp(asked, in args) ? 1m : 0m : asked(in args);
+                // One whose death the projection follows (decision #909) is asked as the board holds it, as the game asks it.
+                when = (in HookArgs args) => (ofAnEnemy || !Who.IsPlayer(args.Owner)) && args.State.Forecasting && (ofAnEnemy || !FollowsOwnersDeath(in args))
+                    ? HoldsAtEitherHp(asked, in args) ? 1m : 0m : asked(in args);
             }
             compiled.Add(new CompiledStep(when, runner) { RemovesItself = step is RemovePowerStep { Powers: null } && Spec.Kind == ModelKind.Power });
         }
@@ -3498,7 +3500,7 @@ public sealed class ReadModel : SimModel
                     // Its next move can't transition away (one it must make once first): the stun changes nothing (decision #829).
                     if (!SimEngine.StunTakes(args.State, enemy)) return One(args.State);
                     // A move state its monster keeps, by its id as the creature was read (decision #571).
-                    SimEngine.Stun(args.State.MutableEnemy(args.Owner)!, next ?? (nextOf != null ? enemy.Rules?.States?.GetValueOrDefault(nextOf) : null), stunnedMove);
+                    SimEngine.Stun(args.State.MutableEnemy(args.Owner)!, next ?? (nextOf != null ? enemy.Rules?.States?.GetValueOrDefault(nextOf) : null), stunnedMove, args.State.Forecasting);
                     return One(args.State);
                 };
             }
@@ -3720,9 +3722,18 @@ public sealed class ReadModel : SimModel
                     var state = args.State;
                     // A projection follows no one's death (decision #308): each it may kill kept as an HP loss it didn't follow (decision #848), one
                     // whose test isn't known among them, the projection kept known (decision #849).
+                    // The certain deaths among them (decision #909) come where its test holds as the board holds it, as the game's, and are told as its.
                     if (state.Forecasting)
                     {
-                        SimEngine.KillEach(state, MayBeKept(in args, over, where));
+                        var mayDie = MayBeKept(in args, over, where);
+                        var dying = state.DiesForCertain == null ? new List<int>()
+                            : Filtered(in args, over, where).Where(id => state.Enemy(id) is { } enemy && state.FollowsDeathOf(enemy)).ToList();
+                        // One certain to die that the test only may hold for isn't killed here, nor kept as a loss: it dies later, or its death isn't followed.
+                        mayDie.RemoveAll(id => state.Enemy(id) is { } enemy && state.FollowsDeathOf(enemy));
+                        SimEngine.KillEach(state, mayDie);
+                        if (dying.Count == 0) return One(state);
+                        SimEngine.KillEach(state, dying);
+                        if (tellsDoom) SimEngine.TellDiedToDoom(state, dying);
                         return One(state);
                     }
                     var killed = Filtered(in args, over, where);
@@ -3748,9 +3759,9 @@ public sealed class ReadModel : SimModel
                     var enemy = args.State.Enemy(args.Owner);
                     if (enemy == null) return One(args.State);
                     if (fires) args.State.LogFired(Name, amount: 0, args.Owner);
-                    if (args.State.Forecasting)
+                    if (args.State.Forecasting && !args.State.FollowsDeathOf(enemy))
                     {
-                        // A projection follows no one's death (decision #308): kept as an HP loss it didn't follow (decision #848).
+                        // A projection follows no one's death (decision #308) but a certain one (#909): kept as an HP loss it didn't follow (decision #848).
                         args.State.LosesUnfollowed(args.Owner, int.MaxValue);
                         return One(args.State);
                     }
@@ -3880,6 +3891,9 @@ public sealed class ReadModel : SimModel
         }
         return kept;
     }
+
+    /// <summary>The hook's owner is an enemy whose death the projection follows (decision #909: SimState.FollowsDeathOf).</summary>
+    private static bool FollowsOwnersDeath(in HookArgs args) => args.State.Enemy(args.Owner) is { } enemy && args.State.FollowsDeathOf(enemy);
 
     /// <summary>
     /// The items of a list that pass its filter or whose test isn't known (Filtered, the simulation's unknown reason it had left as it was): a projection's
