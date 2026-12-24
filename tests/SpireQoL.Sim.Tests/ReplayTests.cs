@@ -14,6 +14,7 @@ namespace SpireQoL.Sim.Tests;
 /// Expectation fields (all optional): takenMin/takenMax (HP you lose), deadBeforeActing and
 /// aliveBeforeActing (enemy ids, every branch), hpAtTurnEnd ({ id: [min, max] }), throughBlock
 /// ({ id: [min, max] }), teammateTaken (HP each teammate loses: { teammate index: [min, max] }), youDie (in every branch, or in none),
+/// hpAfterPlay ({ id: [min, max] }) and handAfterPlay ([min, max]: the cards in your hand), as the play leaves the board (a case with a "play"),
 /// playFiredInAll and playFiredInNone (what the play set off: model names, in every branch or in none; a case with a "play").
 /// A case's "play" (a play check's report: its sim_play, decision #853) is played from the state before the turn's end.
 /// </summary>
@@ -51,6 +52,20 @@ public class ReplayTests
                 var hits = Enumerable.Range(0, enemy.Intent!.Count).Select(hit => SimEngine.IntentDamage(branch, enemy, hit, Who.You)).ToList();
                 Assert.Equal(jsonProperty.Value.EnumerateArray().Select(hit => hit.GetInt32()).ToList(), hits);
             }
+        }
+
+        // The board as the card's play leaves it (a play check's "after play" lines).
+        if (play != null && (expect.TryGetProperty("hpAfterPlay", out _) || expect.TryGetProperty("handAfterPlay", out _)))
+        {
+            SimEngine.ApplyPlayTo(state, play, out var after, out _);
+            if (expect.TryGetProperty("hpAfterPlay", out var hpAfter))
+                foreach (var jsonProperty in hpAfter.EnumerateObject())
+                {
+                    var hp = after.Select(branch => branch.Enemy(int.Parse(jsonProperty.Name))!.Hp).ToList();
+                    Assert.Equal((jsonProperty.Value[0].GetInt32(), jsonProperty.Value[1].GetInt32()), (hp.Min(), hp.Max()));
+                }
+            if (expect.TryGetProperty("handAfterPlay", out var handAfter))
+                Assert.Equal((handAfter[0].GetInt32(), handAfter[1].GetInt32()), (after.Min(branch => branch.You.HandCount), after.Max(branch => branch.You.HandCount)));
         }
 
         if (expect.TryGetProperty("takenMin", out var tmin)) Assert.Equal(tmin.GetInt32(), outcome.TakenMin);

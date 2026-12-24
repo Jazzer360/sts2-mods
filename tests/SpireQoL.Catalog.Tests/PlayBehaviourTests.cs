@@ -591,6 +591,98 @@ public class PlayBehaviourTests
         Assert.All(branches, branch => Assert.False(branch.Fired.Has(nameof(BurningSticks))));
     }
 
+    /// <summary>
+    /// Flak Cannon with statuses in your hand, draw and discard piles (decision #889): <paramref name="hand"/> Dazed beside it, a Burn and a Dazed among the draw
+    /// pile's five, a Soot and a Burn in the discard pile.
+    /// </summary>
+    private static (GameFight Fight, FlakCannon Card, Creature Enemy) FlakFight(int hand, bool upgraded = false, PileType from = PileType.Hand)
+    {
+        var gameFight = Fight();
+        var enemy = Enemy(gameFight);
+        var card = gameFight.Add<FlakCannon>(from, upgraded: upgraded);
+        Cards<Dazed>(gameFight, count: hand, PileType.Hand);
+        Cards<DefendIronclad>(gameFight, count: 3, PileType.Draw);
+        gameFight.Add<Burn>(PileType.Draw);
+        gameFight.Add<Dazed>(PileType.Draw);
+        gameFight.Add<Soot>(PileType.Discard);
+        gameFight.Add<Burn>(PileType.Discard);
+        gameFight.Add<Burn>(PileType.Exhaust);
+        return (gameFight, card, enemy);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public void FlakCannonTakesEveryPilesStatuses(int hand, bool upgraded)
+    {
+        // FlakCannon.GetStatuses goes over AllCards: every status of your hand, draw and discard piles is exhausted, and it hits once for each (its count read
+        // before them), the exhaust pile's Burn left out. Before: as many as your hand had cards left once its own statuses had gone (none here).
+        var (gameFight, card, _) = FlakFight(hand, upgraded);
+        var after = Only(PlayOut(gameFight, card));
+        Assert.Null(after.Unmodelled);
+        Assert.Equal(hand + 4, after.PlayEvents[CardEvent.Exhausted]);
+        Assert.Equal(200 - (hand + 4) * (int)card.DynamicVars.Damage.BaseValue, after.Enemies[0].Hp);
+        Assert.Equal((0, 3, 1), (after.You.HandCount, after.You.Draw!.Count, after.You.Draw.DiscardCount)); // Flak Cannon itself in the discard pile
+    }
+
+    [Fact]
+    public void AStatusJossPaperDrawsAmongFlakCannonsIsExhaustedToo()
+    {
+        // The owner's report (20261224-073417-5f9bd5): Joss Paper's draw comes among the exhausts (its fifth card exhausted), and a status it draws was
+        // already listed, so it's exhausted from your hand: six hits whatever it draws.
+        var (gameFight, card, _) = FlakFight(hand: 2);
+        AccessTools.PropertySetter(typeof(JossPaper), nameof(JossPaper.CardsExhausted)).Invoke(Relic<JossPaper>(gameFight), new object[] { 3 });
+        var branches = PlayOut(gameFight, card);
+        Assert.All(branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(branches, branch => Assert.Equal(200 - 6 * 8, branch.Enemies[0].Hp));
+        Assert.All(branches, branch => Assert.Equal(1, branch.You.Drawn));
+        Assert.Equal(new[] { 0, 1 }, branches.Select(branch => branch.You.HandCount).Distinct().Order());
+        Assert.Equal(2.0 / 5, branches.Where(branch => branch.You.HandCount == 0).Sum(branch => branch.Weight), precision: 9);
+    }
+
+    [Fact]
+    public void AReplayedFlakCannonTakesTheDazedPersonalHiveMade()
+    {
+        // The owner's Entomancer: each hit makes a Dazed into your draw pile (Personal Hive), so a second play exhausts the first's and hits as many times.
+        var (gameFight, card, enemy) = FlakFight(hand: 0);
+        enemy.SetMaxHpInternal(500);
+        enemy.SetCurrentHpInternal(500);
+        Power<PersonalHivePower>(enemy, amount: 1);
+        var branches = PlayOut(gameFight, card, plays: 2);
+        Assert.All(branches, branch => Assert.Null(branch.Unmodelled));
+        Assert.All(branches, branch => Assert.Equal(500 - (4 + 4) * 8, branch.Enemies[0].Hp));
+    }
+
+    [Fact]
+    public void FlakCannonOffTheTopOfYourDrawPileTakesEveryPiles()
+    {
+        // Havoc plays Flak Cannon, the draw pile's one card: two statuses in the discard pile, two hits.
+        var gameFight = Fight();
+        Enemy(gameFight);
+        var havoc = gameFight.Add<Havoc>();
+        gameFight.Add<DefendIronclad>();
+        gameFight.Add<FlakCannon>(PileType.Draw);
+        gameFight.Add<Burn>(PileType.Discard);
+        gameFight.Add<Soot>(PileType.Discard);
+        var after = Only(PlayOut(gameFight, havoc));
+        Assert.Null(after.Unmodelled);
+        Assert.Equal(200 - 2 * 8, after.Enemies[0].Hp);
+    }
+
+    [Fact]
+    public void EveryCardThatTakesFromEveryPileTakesEachOfThem()
+    {
+        // The simulator follows a take over PlayerCombatState.AllCards as every card of it in turn (SimEngine.TakeFromEveryPile): a pick or a roll over every
+        // pile, or a potion's take of them, would need its own rule.
+        var cards = ModelDb.AllCards.Select(card => card.GetType()).Where(Procs.Programs.CardEffects.TakesEveryPiles).ToList();
+        Assert.Contains(typeof(FlakCannon), cards);
+        Assert.All(cards, type => Assert.All(
+            Procs.Programs.CardEffects.ExhaustsOfOthers(type).Concat(Procs.Programs.CardEffects.Discards(type)).Concat(Procs.Programs.CardEffects.Transforms(type)).Where(Procs.Programs.CardEffects.OfEveryPile),
+            take => Assert.Equal((Procs.Programs.CardEffects.TakeWay.Each, false), (take.Way, take.Single))));
+        Assert.All(ModelDb.AllPotions, potion => Assert.False(Procs.Programs.CardEffects.TakesEveryPiles(potion.GetType()), potion.GetType().Name));
+    }
+
     [Fact]
     public void TheHermitsPickOfACurseIsACurse()
     {

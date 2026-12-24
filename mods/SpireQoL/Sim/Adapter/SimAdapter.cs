@@ -730,8 +730,10 @@ public static partial class SimAdapter
     private static List<string>? TakenByOf(CardModel card, List<(string Key, Func<CardModel, bool, bool?> Takes)> takeFilters)
     {
         List<string>? keys = null;
+        // One in no pile yet (what the board's models make, read as its class's profile) will be in a combat pile: a test of its pile isn't asked of it.
+        var made = card.Pile == null;
         foreach (var (key, takes) in takeFilters)
-            switch (takes(card, false))
+            switch (takes(card, made))
             {
                 case true: (keys ??= new List<string>()).Add(key); break;
                 case null: (keys ??= new List<string>()).AddRange(new[] { key, SimDrawCard.TestUnread(key) }); break;
@@ -846,6 +848,12 @@ public static partial class SimAdapter
             // The filtered takes of the cards in your hand (decision #189): a card drawn or taken into your hand during a play counts for
             // the ones it would be taken by (Second Wind's non-Attacks, The Hermit's Curse).
             var takeFilters = handCards.SelectMany(TakeFiltersOf).ToList();
+            // And of the cards in your piles an auto-play may play from there, where they take every pile's cards (decision #889: Flak Cannon off the top of
+            // your draw pile): the piles' cards are what it takes.
+            if (topPlays || exhaustPlays)
+                takeFilters.AddRange((topPlays ? PileType.Draw.GetPile(me).Cards.Concat(PileType.Discard.GetPile(me).Cards) : Enumerable.Empty<CardModel>())
+                    .Concat(exhaustPlays ? PileType.Exhaust.GetPile(me).Cards : Enumerable.Empty<CardModel>())
+                    .Where(card => Procs.Programs.CardEffects.TakesEveryPiles(card.GetType())).DistinctBy(card => card.GetType()).SelectMany(TakeFiltersOf));
             // A card in your hand that discards from it (Acrobatics, Survivor, Prepared): a Sly card's play as it's discarded matters (decision #441).
             var discardsFromHand = handCards.Any(card => Procs.Programs.CardEffects.Discards(card.GetType()).Count > 0);
             // A card in your hand that auto-plays cards of your exhaust pile (Eidolon, Knife Trap), that pile's cards followed one by one (decision #735): each

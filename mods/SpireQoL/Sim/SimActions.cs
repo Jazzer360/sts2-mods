@@ -695,6 +695,11 @@ public sealed record TakeFromHandAction(HandTakeWay Way) : SimAction
     /// The take's filter (its card and step, SimDrawCard.TakenBy): only the cards in the hand it lets through. Null: any card.
     /// </summary>
     public string? Filter { get; init; }
+    /// <summary>
+    /// Every pile's cards the filter lets through (its name marked: SimDrawCard.EveryPile; Flak Cannon's statuses), its hand's share gone by the take before
+    /// it (decision #889); <see cref="Matching"/> counts them all.
+    /// </summary>
+    internal bool FromEveryPile => Filter?.StartsWith(SimDrawCard.EveryPile, StringComparison.Ordinal) == true;
     /// <summary>The cards in the hand the filter lets through as the card play starts (the adapter's count; the simulator follows it after).</summary>
     public int Matching { get; init; }
     /// <summary>The cards leave the hand (false: transformed where they are).</summary>

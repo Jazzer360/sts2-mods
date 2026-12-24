@@ -473,6 +473,7 @@ public static partial class SimEngine
             state.PlayTaken = count;
             return ExhaustChosenFromDrawPile(state, owner, take, cardEvent, left: count, count, Array.Empty<SimDrawCard>());
         }
+        if (take.FromEveryPile) return TakeFromEveryPile(state, owner, take);
         var inHand = Math.Max(0, player.HandCount - player.PlayingFromHand);
         var known = take.Filter == null || state.TakeMatching.DataOf(take.Filter) == 0;
         var matching = take.Filter == null ? inHand : Math.Min(inHand, state.TakeMatching[take.Filter]);
@@ -590,6 +591,130 @@ public static partial class SimEngine
         // Your whole hand exhausted, where its cards are read (Fiend Fire): each joins your exhaust pile's listed cards as it is there (decision #735).
         if (cardEvent == CardEvent.Exhausted && count > 0 && wholeHandCards.Count == count) ExhaustedIntoPile(state, owner, wholeHandCards, inOrder: count == 1, copiesIn: take.EventIfNot == null);
         return TakenEvents(new[] { state }, take, cardEvent, count, wholeHandCards.Count > 0 ? wholeHandCards : null);
+    }
+
+    /// <summary>
+    /// Every pile's cards a take's filter lets through (Flak Cannon's statuses in your hand, draw and discard piles: decision #889), its hand's share gone
+    /// already by the take before it (what it took: PlayTaken). The game lists them first, your hand's, then your draw pile's from the top, then your discard
+    /// pile's (PlayerCombatState.AllCards), then takes one after another, each leaving the pile it's in then: a status a draw between them brings into your
+    /// hand (Joss Paper's) is still in the list, and the next of your draw pile's, since those above it are gone. How many is the list's, whatever is drawn
+    /// or made meanwhile. Your piles say which cards they are as each play of the card finds them, so a replay takes what's been made since (Personal Hive's
+    /// Dazed); where the piles aren't followed, only how many (what the play started with and made).
+    /// </summary>
+    private static IEnumerable<SimState> TakeFromEveryPile(SimState state, int owner, TakeFromHandAction take)
+    {
+        var filter = take.Filter!;
+        var kind = filter[SimDrawCard.EveryPile.Length..];
+        var counted = state.TakeMatching[filter];
+        var countKnown = state.TakeMatching.DataOf(filter) == 0;
+        var fromHand = state.PlayTaken;
+        state.TakeMatching = state.TakeMatching.With(filter, amount: 0, data: 0);
+        var pile = state.Player(owner)!.Draw;
+        if (pile == null)
+        {
+            if (!countKnown) state.Unmodelled ??= "it takes cards of a kind from every pile, and cards were made whose kind wasn't read";
+            state.PlayTaken = counted;
+            return TakenEvents(new[] { state }, take, take.Event, counted);
+        }
+        var top = 0;
+        var unread = false;
+        foreach (var card in pile.Top)
+        {
+            if (card.TakenByFilter(kind) == true) top++;
+            unread |= card.Unread != null || card.TakenByFilter(kind) == null;
+        }
+        foreach (var group in pile.Rest) unread |= group.Card.Unread != null || group.Card.TakenByFilter(kind) == null;
+        foreach (var group in pile.Discard) unread |= group.Card.Unread != null || group.Card.TakenByFilter(kind) == null;
+        var fromDraw = top + CountTaken(pile.Rest, kind);
+        var count = fromHand + fromDraw + CountTaken(pile.Discard, kind);
+        // The card play's first take finds the cards the board counted as it started, unless some were made since.
+        if (unread || count < counted)
+        {
+            state.Unmodelled ??= "it takes cards of a kind from every pile, and which cards of your piles they are isn't read";
+            state.PlayTaken = counted;
+            return TakenEvents(new[] { state }, take, take.Event, counted);
+        }
+        state.PlayTaken = count;
+        if (count == 0) return new[] { state };
+        var joinedBefore = state.PlayHandChanges?.Count ?? 0;
+        IEnumerable<SimState> states = new[] { state };
+        for (var i = 0; i < count; i++)
+        {
+            var at = i;
+            states = Then(states, branch =>
+            {
+                if (at >= fromHand) NextOfEveryPileGoes(branch, owner, kind, left: count - at, ofDraw: at < fromHand + fromDraw, joinedBefore);
+                return TakenEvents(new[] { branch }, take, take.Event, count: 1);
+            });
+        }
+        return Then(states, branch =>
+        {
+            RestWithoutGone(branch, owner);
+            return new[] { branch };
+        });
+    }
+
+    private static int CountTaken(IReadOnlyList<SimDrawGroup> groups, string filter)
+    {
+        var count = 0;
+        foreach (var group in groups) if (group.Card.TakenByFilter(filter) == true) count += group.Count;
+        return count;
+    }
+
+    /// <summary>
+    /// The next card of a take of every pile's leaves the pile it's in (TakeFromEveryPile): one drawn since it was listed your hand
+    /// (<paramref name="joinedBefore"/>: how many changes of the hand came before the take); your draw pile's its known top, else the first of its kind in the
+    /// unordered rest; your discard pile's the discard pile, or, once shuffled into the draw pile, any of its kind there. <paramref name="left"/>: how many
+    /// of the list are left, this one among them.
+    /// </summary>
+    private static void NextOfEveryPileGoes(SimState state, int owner, string kind, int left, bool ofDraw, int joinedBefore)
+    {
+        var pile = state.Player(owner)!.Draw!;
+        var joinedHand = state.TakeMatching[kind];
+        if (joinedHand > 0)
+        {
+            var joined = WithChanges(Array.Empty<SimDrawGroup>(), state.PlayHandChanges?.Skip(joinedBefore).ToList());
+            var drawn = joined.FirstOrDefault(group => group.Card.TakenByFilter(kind) == true)?.Card;
+            // One made since the take listed its cards isn't in the list, and which of them this is isn't kept.
+            var inPiles = pile.Top.Count(card => card.TakenByFilter(kind) == true) + CountTaken(pile.Rest, kind) - (pile.Gone?.Count ?? 0) + CountTaken(pile.Discard, kind);
+            if (drawn == null || joinedHand + inPiles > left)
+            {
+                state.Unmodelled ??= "it takes cards of a kind from every pile, and one joined your hand meanwhile that isn't known to be among them";
+                return;
+            }
+            state.TakeMatching = state.TakeMatching.Add(kind, -1);
+            state.MutablePlayer(owner).HandCount--;
+            LeaveHandAs(state, owner, drawn, SimCopyPile.Exhaust);
+            PutBack(state, drawn);
+            return;
+        }
+        var discarded = ofDraw ? -1 : pile.Discard.FindIndex(group => group.Card.TakenByFilter(kind) == true);
+        var top = discarded >= 0 ? -1 : pile.Top.FindIndex(card => card.TakenByFilter(kind) == true);
+        var gone = pile.Gone ?? new SimGoneFromRest(kind, First: 0, Anywhere: 0);
+        state.MutablePlayer(owner).Draw = discarded >= 0 ? pile.WithoutOneDiscarded(discarded)
+            : top >= 0 ? pile.WithoutTopAt(top)
+            : pile.WithGone(ofDraw ? gone with { First = gone.First + 1 } : gone with { Anywhere = gone.Anywhere + 1 });
+    }
+
+    /// <summary>
+    /// A take of every pile's cards is over: the cards of the draw pile's rest it took (SimDrawPile.Gone) are every one of their kind there, unless some were
+    /// made meanwhile (Biiig Hug's Soot as a draw between them shuffled): of one profile, the rest of them stay; of several, which stayed isn't kept.
+    /// </summary>
+    private static void RestWithoutGone(SimState state, int owner)
+    {
+        var pile = state.Player(owner)?.Draw;
+        var gone = pile?.Gone;
+        if (pile == null || gone == null) return;
+        var left = CountTaken(pile.Rest, gone.Filter) - gone.Count;
+        var rest = new List<SimDrawGroup>(pile.Rest.Count);
+        var profiles = 0;
+        foreach (var group in pile.Rest)
+        {
+            if (group.Card.TakenByFilter(gone.Filter) != true) rest.Add(group);
+            else if (left > 0 && profiles++ == 0) rest.Add(group with { Count = left });
+        }
+        if (profiles > 1) state.Unmodelled ??= "it takes cards of a kind from every pile, and which of those left in your draw pile were made meanwhile isn't kept";
+        state.MutablePlayer(owner).Draw = pile.WithRest(rest);
     }
 
     /// <summary>What acts when exhausted among the cards of the hand, one at random (a random exhaust whose hand isn't held: as before decision #445).</summary>
@@ -1222,7 +1347,7 @@ public static partial class SimEngine
             if (entry.Name.StartsWith("taken:", StringComparison.Ordinal)) continue;
             // A take of every pile counts what's made anywhere (a card moving from a pile into the hand was counted already); a take of
             // the hand what joins the hand.
-            var everyPile = entry.Name.StartsWith("all:", StringComparison.Ordinal);
+            var everyPile = entry.Name.StartsWith(SimDrawCard.EveryPile, StringComparison.Ordinal);
             if (everyPile ? !made : !intoHand) continue;
             if (!known) state.TakeMatching = state.TakeMatching.With(entry.Name, entry.Amount, data: 1);
             else if (takenBy?.Contains(entry.Name) == true) state.TakeMatching = state.TakeMatching.With(entry.Name, entry.Amount + 1, entry.Data);

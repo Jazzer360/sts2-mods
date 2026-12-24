@@ -271,7 +271,7 @@ public static partial class SimAdapter
             // A made card is in a combat pile (never the exhaust pile): a test of its pile isn't asked of it.
             switch (takes(madeCard, true))
             {
-                case true: keys.Add(key); keys.Add("all:" + key); break;
+                case true: keys.Add(key); keys.Add(SimDrawCard.EveryPile + key); break;
                 case null: return null;
             }
         }

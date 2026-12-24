@@ -244,4 +244,135 @@ public class FilteredTakeTests
         Assert.Equal(7, outcome.TakenMin);
         Assert.Equal(7, outcome.TakenMax);
     }
+
+    // ---- every pile's cards (decision #889)
+
+    private static readonly SimDrawCard Plain = new("plain");
+    private static readonly SimDrawCard Status = new("status") { Type = SimCardType.Status, TakenBy = new[] { Filter } };
+
+    /// <summary>
+    /// Flak Cannon: your hand's statuses leave it, then every pile's are exhausted one after another, then it hits once for 5 a card exhausted.
+    /// <paramref name="hand"/> statuses and one plain card in hand, the piles as they are.
+    /// </summary>
+    private static SimPlay FlakCannon(int hand, SimDrawPile pile)
+    {
+        int Listed(IEnumerable<SimDrawGroup> groups) => groups.Where(group => group.Card.TakenBy != null).Sum(group => group.Count);
+        var every = hand + pile.Top.Count(card => card.TakenBy != null) + Listed(pile.Rest) + Listed(pile.Discard);
+        var play = Taking(
+            new TakeFromHandAction(HandTakeWay.Each) { Filter = Filter, Matching = hand, PickedFrom = new[] { new SimDrawGroup(Plain, Count: 1), new SimDrawGroup(Status, Count: hand) } },
+            new TakeFromHandAction(HandTakeWay.Each) { Event = CardEvent.Exhausted, Leaves = false, Filter = SimDrawCard.EveryPile + Filter, Matching = every, TakenType = SimCardType.Status },
+            new AttackAction(Hits: every, SimPlay.Target.Random, new DamageSpec(Base: 5m, SimProps.Move) { Fixed = true, BaseOn = new Dictionary<int, decimal> { [1] = 5m } }) { HitsFrom = SimCount.CardsTaken });
+        return play;
+    }
+
+    /// <summary>The board of a Flak Cannon: Joss Paper drawing at the <paramref name="jossDrawsAt"/>th card exhausted (none: no Joss Paper).</summary>
+    private static SimState FlakBoard(int hand, SimDrawPile pile, int? jossDrawsAt = null)
+    {
+        var state = Board(handCount: hand + 1, burningSticks: false);
+        state.Enemies[0].Hp = 200;
+        state.You.Draw = pile;
+        if (jossDrawsAt is { } at)
+        {
+            state.WithRelic(Who.You, RelicId.JossPaper, "ExhaustAmount", value: 5);
+            state.You.Fields = state.You.Fields.With(((ReadModel)SimModels.Get(RelicId.JossPaper.Name)!).FieldKey("CardsExhausted"), 5 - at);
+        }
+        return state;
+    }
+
+    private static List<SimState> After(SimState state, SimPlay play)
+    {
+        SimEngine.ApplyPlayTo(state, play, out var branches, out var truncated);
+        Assert.False(truncated);
+        Assert.All(branches, branch => Assert.Null(branch.Unmodelled));
+        return branches;
+    }
+
+    [Fact]
+    public void ATakeOfEveryPilesCardsTakesThemFromThePilesToo()
+    {
+        // Two statuses in hand, two in the draw pile (one known to be on top), three in the discard pile: seven exhausted, seven hits, and the piles left
+        // without them. Before: as many as your hand had cards left (one here), silently.
+        var pile = new SimDrawPile { Top = { Plain, Status }, Rest = { new(Plain, Count: 4), new(Status, Count: 1) }, Discard = { new(Status, Count: 3), new(Plain, Count: 2) } };
+        var branch = Assert.Single(After(FlakBoard(hand: 2, pile), FlakCannon(hand: 2, pile)));
+        Assert.Equal(200 - 7 * 5, branch.Enemies[0].Hp);
+        Assert.Equal(7, branch.PlayEvents[CardEvent.Exhausted]);
+        Assert.Equal((1, 5, 2 + 1), (branch.You.HandCount, branch.You.Draw!.Count, branch.You.Draw.DiscardCount));
+        Assert.Null(branch.You.Draw.Gone); // (the card played joined the discard pile's two)
+        Assert.All(branch.You.Draw.Top.Concat(branch.You.Draw.Rest.Concat(branch.You.Draw.Discard).Select(group => group.Card)), card => Assert.Null(card.TakenBy));
+    }
+
+    [Fact]
+    public void WithNoCardLeftInHandEveryPilesStillGo()
+    {
+        // The owner's play: nothing in hand but the statuses. Before: none exhausted, no hit.
+        var pile = new SimDrawPile { Rest = { new(Plain, Count: 2), new(Status, Count: 2) }, Discard = { new(Status, Count: 2) } };
+        var state = FlakBoard(hand: 2, pile);
+        state.You.HandCount = 3;
+        var play = FlakCannon(hand: 2, pile);
+        play.Body[0] = (TakeFromHandAction)play.Body[0] with { PickedFrom = new[] { new SimDrawGroup(Status, Count: 2) } };
+        var branch = Assert.Single(After(state, play));
+        Assert.Equal(200 - 6 * 5, branch.Enemies[0].Hp);
+        Assert.Equal(0, branch.You.HandCount);
+    }
+
+    [Fact]
+    public void AStatusDrawnBetweenTheExhaustsIsStillTaken()
+    {
+        // Joss Paper draws as the first of your hand's two is exhausted, from a draw pile of one status and three plain cards: a status (1 in 4) is one of the
+        // cards listed, so it's exhausted from your hand and your hand is left as it was; a plain card stays. Four hits whatever is drawn.
+        var pile = new SimDrawPile { Rest = { new(Plain, Count: 3), new(Status, Count: 1) }, Discard = { new(Status, Count: 1) } };
+        var branches = After(FlakBoard(hand: 2, pile, jossDrawsAt: 1), FlakCannon(hand: 2, pile));
+        Assert.All(branches, branch => Assert.Equal(200 - 4 * 5, branch.Enemies[0].Hp));
+        Assert.All(branches, branch => Assert.Equal(1, branch.You.Drawn));
+        Assert.Equal(0.25, branches.Where(branch => branch.You.HandCount == 1).Sum(branch => branch.Weight), precision: 9);
+        Assert.Equal(0.75, branches.Where(branch => branch.You.HandCount == 2).Sum(branch => branch.Weight), precision: 9);
+        Assert.All(branches, branch => Assert.Equal(branch.You.HandCount == 1 ? 3 : 2, branch.You.Draw!.Count));
+    }
+
+    [Fact]
+    public void ADrawBetweenTheDrawPilesOwnKnowsTheyWentFromTheTop()
+    {
+        // No status in hand, two in a draw pile of three: the first exhausted was the topmost of them, then Joss Paper draws the top of what's left. In the six
+        // orders of status, status, plain the plain card is above both or between them in two of three: the draw is the plain card 2 in 3 (not 1 in 2, as if what's
+        // left were in a random order), a status, exhausted next, 1 in 3.
+        var pile = new SimDrawPile { Rest = { new(Plain, Count: 1), new(Status, Count: 2) } };
+        var state = FlakBoard(hand: 0, pile, jossDrawsAt: 1);
+        var play = FlakCannon(hand: 0, pile);
+        play.Body[0] = (TakeFromHandAction)play.Body[0] with { PickedFrom = new[] { new SimDrawGroup(Plain, Count: 1) } };
+        var branches = After(state, play);
+        Assert.All(branches, branch => Assert.Equal(200 - 2 * 5, branch.Enemies[0].Hp));
+        Assert.Equal(2.0 / 3, branches.Where(branch => branch.You.HandCount == 2).Sum(branch => branch.Weight), precision: 9);
+        Assert.Equal(1.0 / 3, branches.Where(branch => branch.You.HandCount == 1).Sum(branch => branch.Weight), precision: 9);
+        Assert.All(branches, branch => Assert.Equal(branch.You.HandCount == 2 ? 0 : 1, branch.You.Draw!.Count));
+    }
+
+    [Fact]
+    public void AStatusShuffledInBetweenTheExhaustsIsStillTaken()
+    {
+        // An empty draw pile, a status in hand, one and a plain card in the discard pile: Joss Paper's draw shuffles them in. Two hits either way, and no
+        // status left anywhere.
+        var pile = new SimDrawPile { Discard = { new(Plain, Count: 1), new(Status, Count: 1) } };
+        var branches = After(FlakBoard(hand: 1, pile, jossDrawsAt: 1), FlakCannon(hand: 1, pile));
+        Assert.All(branches, branch => Assert.Equal(200 - 2 * 5, branch.Enemies[0].Hp));
+        Assert.Equal(0.5, branches.Where(branch => branch.You.HandCount == 1).Sum(branch => branch.Weight), precision: 9);
+        Assert.All(branches, branch => Assert.Equal(branch.You.HandCount == 1 ? 1 : 0, branch.You.Draw!.Count));
+        Assert.All(branches, branch => Assert.DoesNotContain(branch.You.Draw!.Rest, group => group.Card.TakenBy != null));
+    }
+
+    [Fact]
+    public void AReplayTakesWhatsBeenMadeSince()
+    {
+        // Played twice with a status made into your discard pile by each play: the second play exhausts and hits for the first's one only.
+        var pile = new SimDrawPile { Rest = { new(Plain, Count: 2) }, Discard = { new(Status, Count: 2) } };
+        var state = FlakBoard(hand: 0, pile);
+        state.You.MadeCards = new Dictionary<string, SimDrawCard> { ["Dazed"] = Status };
+        var play = FlakCannon(hand: 0, pile);
+        play.Body[0] = (TakeFromHandAction)play.Body[0] with { PickedFrom = new[] { new SimDrawGroup(Plain, Count: 1) } };
+        play.Body.Add(new CardEventAction(CardEvent.Generated, Count: 1) { MadeCard = "Dazed", IntoPile = SimMadeInto.Discard });
+        play.Plays = 2;
+        play.Card = play.Card! with { PlayCount = 2 };
+        var branch = Assert.Single(After(state, play));
+        Assert.Equal(200 - (2 + 1) * 5, branch.Enemies[0].Hp);
+        Assert.Equal(1 + 1, branch.You.Draw!.DiscardCount); // the second play's status and the card played
+    }
 }

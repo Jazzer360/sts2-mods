@@ -2421,7 +2421,7 @@ public static partial class SimAdapter
                         });
                         actions.Add(new TakeFromHandAction(way)
                         {
-                            Event = cardEvent, Made = made, Leaves = false, Most = most, Filter = "all:" + key, Matching = BoardCounts.MatchingAtStart(model, take, everyPile: true), EachCard = EachCardOf(take, play),
+                            Event = cardEvent, Made = made, Leaves = false, Most = most, Filter = SimDrawCard.EveryPile + key, Matching = BoardCounts.MatchingAtStart(model, take, everyPile: true), EachCard = EachCardOf(take, play),
                             TakenType = OneTypeOf(take),
                         });
                     }

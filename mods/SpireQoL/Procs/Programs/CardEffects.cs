@@ -266,6 +266,13 @@ public static class CardEffects
     public static IReadOnlyList<CardsTaken> ExhaustsOfOthers(Type cardType) => Exhausts.GetOrAdd(cardType, type => ExhaustsOfOthers(CardPrograms.Of(type)));
     public static IReadOnlyList<CardsTaken> Discards(Type cardType) => DiscardTakes.GetOrAdd(cardType, type => Discards(CardPrograms.Of(type)));
     public static IReadOnlyList<CardsTaken> Transforms(Type cardType) => TransformTakes.GetOrAdd(cardType, type => Transforms(CardPrograms.Of(type)));
+    /// <summary>The card takes cards of every pile of yours (a collection over PlayerCombatState.AllCards: Flak Cannon's statuses, decision #889).</summary>
+    public static bool TakesEveryPiles(Type cardType) => EveryPileTakes.GetOrAdd(cardType, type => ExhaustsOfOthers(type).Concat(Discards(type)).Concat(Transforms(type)).Any(OfEveryPile));
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> EveryPileTakes = new();
+
+    /// <summary>The take's collection is over every pile's cards (PlayerCombatState.AllCards).</summary>
+    public static bool OfEveryPile(CardsTaken take) => take.Items != null && take.Items.Parts().Any(part => part is QueryValue { Name: "AllCards" });
+
     public static IReadOnlyList<CardsTaken> TakesIntoHandOf(Type cardType) => HandTakeSteps.GetOrAdd(cardType, type =>
         TakesIntoHandOf(CardPrograms.Of(type), potion: typeof(MegaCrit.Sts2.Core.Models.PotionModel).IsAssignableFrom(type)));
 

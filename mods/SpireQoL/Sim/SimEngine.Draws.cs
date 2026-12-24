@@ -308,6 +308,7 @@ public static partial class SimEngine
             onDrawn?.Invoke(state);
             return Drawn(state, player, top, indirect, record);
         }
+        if (pile.Gone != null) return DrawOneLeft(state, player, pile, pile.Gone, indirect, record, onDrawn);
         var total = pile.RestCount;
         var result = new List<SimState>();
         var weight = state.Weight;
@@ -319,6 +320,48 @@ public static partial class SimEngine
             branch.MutablePlayer(player).Draw = pile.WithoutOneOf(i);
             onDrawn?.Invoke(branch);
             result.AddRange(Drawn(branch, player, group.Card, indirect, record));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// One draw in the middle of a take of every pile's cards (decision #889: Joss Paper's as Flak Cannon exhausts your statuses), some of the rest's cards
+    /// gone already (SimDrawPile.Gone). The rest was in a random order as the take started, and the take goes through it from the top, so the cards gone were
+    /// the first of its kind there: the draw finds the first card that isn't one of them. Going down the order as it was, each card is one of the take's kind
+    /// or another by their share of what's below; past every one gone, the next card is any of what's left. One of the take's kind drawn is any of them by its
+    /// profile's share (which of them went isn't kept).
+    /// </summary>
+    private static List<SimState> DrawOneLeft(SimState state, int player, SimDrawPile pile, SimGoneFromRest gone, bool indirect, bool record, Action<SimState>? onDrawn)
+    {
+        var taken = 0;
+        var others = 0;
+        foreach (var group in pile.Rest)
+            if (group.Card.TakenByFilter(gone.Filter) == true) taken += group.Count;
+            else others += group.Count;
+        var result = new List<SimState>();
+        var weight = state.Weight;
+        void Draws(int groupIndex, double chance, int passed)
+        {
+            if (chance <= 0) return;
+            var branch = state.Clone();
+            branch.Weight = weight * chance;
+            branch.MutablePlayer(player).Draw = pile.WithoutOneOf(groupIndex).WithGone(new SimGoneFromRest(gone.Filter, gone.First - passed, gone.Anywhere + passed));
+            onDrawn?.Invoke(branch);
+            result.AddRange(Drawn(branch, player, pile.Rest[groupIndex].Card, indirect, record));
+        }
+        var reached = 1.0;
+        for (var passed = 0; passed <= gone.First; passed++)
+        {
+            var kindBelow = taken - gone.Anywhere - passed;
+            double below = kindBelow + others;
+            if (below <= 0 || reached <= 0) break;
+            for (var i = 0; i < pile.Rest.Count; i++)
+            {
+                var group = pile.Rest[i];
+                if (group.Card.TakenByFilter(gone.Filter) != true) Draws(i, reached * group.Count / below, passed);
+                else if (passed == gone.First) Draws(i, reached * kindBelow / below * group.Count / taken, passed);
+            }
+            reached *= kindBelow / below;
         }
         return result;
     }

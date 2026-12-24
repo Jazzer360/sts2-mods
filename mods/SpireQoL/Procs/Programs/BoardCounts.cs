@@ -217,7 +217,7 @@ public static class BoardCounts
     internal static bool TakesFromEveryPile(AbstractModel model, Programs.CardEffects.CardsTaken take)
     {
         if (take.Items == null || Programs.ProgramEvaluator.Items(take.Items, Programs.ProgramBoard.For(model), Programs.CardPrograms.Of(model.GetType())) is not { } items) return false;
-        return take.Items.Parts().Any(part => part is Programs.QueryValue { Name: "AllCards" }) || items.OfType<CardModel>().Any(item => item.Pile?.Type is not (null or PileType.Hand));
+        return Programs.CardEffects.OfEveryPile(take) || items.OfType<CardModel>().Any(item => item.Pile?.Type is not (null or PileType.Hand));
     }
 
     /// <summary>The cards one play transforms outside your hand (Charge, Seance: a pick from your draw pile), on the board: they stay in place.</summary>
